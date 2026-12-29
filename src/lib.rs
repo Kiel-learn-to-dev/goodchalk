@@ -1,6 +1,11 @@
 //! Phần tính toán của trang thử, không phụ thuộc Windows để kiểm thử được ở mọi máy.
 //! Đơn vị: "đơn vị bảng", cùng thang với trang Scrble (rộng 2500).
 
+pub mod geo;
+pub mod store;
+use std::rc::Rc;
+use geo::{Geo, NONE};
+
 pub const PAGE_W: f32 = 2500.0;
 pub const PAGE_H0: f32 = 3535.0;
 const CELL: f32 = 128.0;
@@ -20,10 +25,11 @@ impl Rect {
         self.x0 = self.x0.min(s.a[0].min(s.b[0]) - m); self.y0 = self.y0.min(s.a[1].min(s.b[1]) - m);
         self.x1 = self.x1.max(s.a[0].max(s.b[0]) + m); self.y1 = self.y1.max(s.a[1].max(s.b[1]) + m);
     }
+    pub fn join(&mut self, o: &Rect) { self.x0 = self.x0.min(o.x0); self.y0 = self.y0.min(o.y0); self.x1 = self.x1.max(o.x1); self.y1 = self.y1.max(o.y1); }
     pub fn hits(&self, o: &Rect) -> bool { self.x0 <= o.x1 && o.x0 <= self.x1 && self.y0 <= o.y1 && o.y0 <= self.y1 }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Feel {
     /// 0 = nét đều, 1 = thanh đậm rõ nhất
     pub contrast: f32,
@@ -104,37 +110,67 @@ impl Builder {
 }
 fn mid(a: Pt, b: Pt) -> Pt { Pt { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5, p: (a.p + b.p) * 0.5 } }
 
-pub struct Stroke { pub color: u8, pub kind: u8, pub first: u32, pub count: u32, pub bbox: Rect, pub alive: bool }
+/// Loại riêng cho ảnh dán, không phải đầu bút.
+pub const IMAGE: u8 = 100;
+/// Một vật trên bảng: nét viết, nét của hình sống, hoặc ảnh (`img` khác NONE, nằm trọn trong `bbox`).
+pub struct Stroke { pub color: u8, pub kind: u8, pub first: u32, pub count: u32, pub bbox: Rect, pub alive: bool, pub img: u32 }
 
-#[derive(Clone)]
-pub enum Op { Add(u32), Erase(Vec<u32>) }
+/// Một bước hoàn tác được: bỏ `off`, thêm `on`, kèm hình sống trước và sau.
+#[derive(Clone, Default)]
+pub struct Op { pub off: Vec<u32>, pub on: Vec<u32>, pub geo: Option<(Rc<Geo>, Rc<Geo>)> }
+/// Việc cần ghi xuống file, theo đúng thứ tự xảy ra.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Log { Item(u32), Vis(u32, bool), Geo }
 
-/// Bảng: nét chỉ được thêm vào cuối, lưới ô giúp tìm nét gần đầu tẩy.
+/// Phép dời và phóng: x' = k·x + d
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Xf { pub k: f32, pub d: [f32; 2] }
+impl Xf { pub fn at(&self, p: [f32; 2]) -> [f32; 2] { [self.k * p[0] + self.d[0], self.k * p[1] + self.d[1]] } }
+
+/// Bảng: vật chỉ được thêm vào cuối, sửa là ẩn bản cũ và thêm bản mới. Lưới ô giúp tìm vật gần đầu tẩy.
 #[derive(Default)]
 pub struct Board {
-    pub segs: Vec<Seg>, pub strokes: Vec<Stroke>, pub alive: usize,
+    pub segs: Vec<Seg>, pub strokes: Vec<Stroke>, pub alive: usize, pub geo: Rc<Geo>, pub log: Vec<Log>,
     grid: std::collections::HashMap<(i32, i32), Vec<u32>>, undo: Vec<Op>, redo: Vec<Op>, pub bottom: f32,
 }
 impl Board {
-    pub fn add(&mut self, color: u8, kind: u8, segs: &[Seg]) -> u32 {
+    /// Thêm một vật, chưa tính là một bước hoàn tác.
+    pub fn put(&mut self, color: u8, kind: u8, segs: &[Seg], img: Option<(u32, Rect)>) -> u32 {
         let id = self.strokes.len() as u32;
-        let mut bbox = Rect::EMPTY;
+        let mut bbox = img.map_or(Rect::EMPTY, |i| i.1);
         let mut seen: Vec<(i32, i32)> = Vec::new();
-        for s in segs {
-            bbox.add_seg(s);
-            let mut r = Rect::EMPTY; r.add_seg(s);
-            for cy in (r.y0 / CELL).floor() as i32..=(r.y1 / CELL).floor() as i32 {
-                for cx in (r.x0 / CELL).floor() as i32..=(r.x1 / CELL).floor() as i32 {
-                    if !seen.contains(&(cx, cy)) { seen.push((cx, cy)); }
-                }
-            }
-        }
+        let mut cells = |r: &Rect| for cy in (r.y0 / CELL).floor() as i32..=(r.y1 / CELL).floor() as i32 { for cx in (r.x0 / CELL).floor() as i32..=(r.x1 / CELL).floor() as i32 { if !seen.contains(&(cx, cy)) { seen.push((cx, cy)); } } };
+        if img.is_some() { cells(&bbox); }
+        for s in segs { bbox.add_seg(s); let mut r = Rect::EMPTY; r.add_seg(s); cells(&r); }
         for c in seen { self.grid.entry(c).or_default().push(id); }
-        self.strokes.push(Stroke { color, kind, first: self.segs.len() as u32, count: segs.len() as u32, bbox, alive: true });
+        self.strokes.push(Stroke { color, kind, first: self.segs.len() as u32, count: segs.len() as u32, bbox, alive: true, img: img.map_or(NONE, |i| i.0) });
         self.segs.extend_from_slice(segs);
-        self.alive += 1; self.bottom = self.bottom.max(bbox.y1);
-        self.undo.push(Op::Add(id)); self.redo.clear();
+        self.alive += 1; self.bottom = self.bottom.max(bbox.y1); self.log.push(Log::Item(id));
         id
+    }
+    pub fn push_op(&mut self, o: Op) { if o.off.is_empty() && o.on.is_empty() && o.geo.is_none() { return; } self.undo.push(o); self.redo.clear(); }
+    pub fn add(&mut self, color: u8, kind: u8, segs: &[Seg]) -> u32 { let id = self.put(color, kind, segs, None); self.push_op(Op { on: vec![id], ..Default::default() }); id }
+    /// Bản sao đã dời của một vật.
+    pub fn put_moved(&mut self, id: u32, x: Xf, recolor: Option<u8>) -> u32 {
+        let s = &self.strokes[id as usize]; let (c, k, img, b) = (recolor.unwrap_or(s.color), s.kind, s.img, s.bbox);
+        let v: Vec<Seg> = self.segs[s.first as usize..(s.first + s.count) as usize].iter().map(|g| Seg { a: x.at(g.a), b: x.at(g.b), r: [g.r[0] * x.k, g.r[1] * x.k], d: g.d }).collect();
+        let (p, q) = (x.at([b.x0, b.y0]), x.at([b.x1, b.y1]));
+        self.put(c, k, &v, if img == NONE { None } else { Some((img, Rect { x0: p[0], y0: p[1], x1: q[0], y1: q[1] })) })
+    }
+    /// Tẩy một đoạn: trả về các mảnh còn lại, None nếu không chạm.
+    pub fn cut(&mut self, id: u32, p: [f32; 2], rad: f32) -> Option<Vec<u32>> {
+        let s = &self.strokes[id as usize]; if s.img != NONE { return None; } let (c, k) = (s.color, s.kind);
+        let v: Vec<Seg> = self.segs[s.first as usize..(s.first + s.count) as usize].to_vec(); let mut runs: Vec<Vec<Seg>> = vec![vec![]]; let mut any = false;
+        for g in v {
+            if dist_seg(p, g.a, g.b) > rad + g.r[0].max(g.r[1]) * 0.5 { runs.last_mut().unwrap().push(g); continue; }
+            any = true;
+            // chia nhỏ đoạn dài để vết tẩy gọn
+            let n = ((g.a[0] - g.b[0]).hypot(g.a[1] - g.b[1]) / 2.0).ceil().max(1.0) as i32; let l = |a: f32, b: f32, t: f32| a + (b - a) * t;
+            for i in 0..n { let (t, u) = (i as f32 / n as f32, (i + 1) as f32 / n as f32); let h = Seg { a: [l(g.a[0], g.b[0], t), l(g.a[1], g.b[1], t)], b: [l(g.a[0], g.b[0], u), l(g.a[1], g.b[1], u)], r: [l(g.r[0], g.r[1], t), l(g.r[0], g.r[1], u)], d: [l(g.d[0], g.d[1], t), l(g.d[0], g.d[1], u)] };
+                if dist_seg(p, h.a, h.b) > rad { runs.last_mut().unwrap().push(h); } else if !runs.last().unwrap().is_empty() { runs.push(vec![]); } }
+        }
+        if !any { return None; }
+        Some(runs.into_iter().filter(|r| !r.is_empty()).map(|r| self.put(c, k, &r, None)).collect())
     }
     /// Các nét còn sống chạm vùng, đúng thứ tự vẽ.
     pub fn query(&self, r: &Rect, out: &mut Vec<u32>) {
@@ -148,6 +184,7 @@ impl Board {
         out.retain(|&i| { let s = &self.strokes[i as usize]; s.alive && s.bbox.hits(r) });
     }
     pub fn hit(&self, x: f32, y: f32, rad: f32) -> Vec<u32> {
+        // ảnh là nền, tẩy không làm mất
         let mut v = Vec::new();
         self.query(&Rect { x0: x - rad, y0: y - rad, x1: x + rad, y1: y + rad }, &mut v);
         v.retain(|&i| {
@@ -158,15 +195,75 @@ impl Board {
     }
     fn set(&mut self, id: u32, on: bool) -> Rect {
         let s = &mut self.strokes[id as usize];
-        if s.alive != on { s.alive = on; if on { self.alive += 1 } else { self.alive -= 1 } }
+        if s.alive != on { s.alive = on; if on { self.alive += 1 } else { self.alive -= 1 } self.log.push(Log::Vis(id, on)); }
         s.bbox
     }
     pub fn hide(&mut self, id: u32) -> Rect { self.set(id, false) }
-    pub fn commit_erase(&mut self, ids: Vec<u32>) { if !ids.is_empty() { self.undo.push(Op::Erase(ids)); self.redo.clear(); } }
+    pub fn show(&mut self, id: u32) -> Rect { self.set(id, true) }
     pub fn undo(&mut self) -> Vec<Rect> { match self.undo.pop() { Some(o) => { let r = self.apply(&o, false); self.redo.push(o); r } None => vec![] } }
     pub fn redo(&mut self) -> Vec<Rect> { match self.redo.pop() { Some(o) => { let r = self.apply(&o, true); self.undo.push(o); r } None => vec![] } }
-    fn apply(&mut self, o: &Op, forward: bool) -> Vec<Rect> {
-        match o { Op::Add(i) => vec![self.set(*i, forward)], Op::Erase(v) => v.iter().map(|&i| self.set(i, !forward)).collect() }
+    fn apply(&mut self, o: &Op, fwd: bool) -> Vec<Rect> {
+        if let Some((a, b)) = &o.geo { self.geo = if fwd { b.clone() } else { a.clone() }; self.log.push(Log::Geo); }
+        let mut r: Vec<Rect> = o.off.iter().map(|&i| self.set(i, !fwd)).collect(); r.extend(o.on.iter().map(|&i| self.set(i, fwd))); r
+    }
+    /// Thay hình sống bằng bản mới: chỉ dựng lại những nút thay đổi. Trả về vùng cần vẽ lại.
+    pub fn set_geo(&mut self, mut new: Geo, dirty: &[bool], mut extra: Op) -> Vec<Rect> {
+        let old = self.geo.clone(); let pos = new.eval(); let mut r = vec![];
+        for i in 0..new.n.len() {
+            let fresh = new.n[i].item == NONE && new.n[i].vis; let gone = !new.n[i].vis && new.n[i].item != NONE;
+            if !(fresh || gone || dirty.get(i).copied().unwrap_or(false)) { continue; }
+            let it = new.n[i].item; if it != NONE { if self.strokes[it as usize].alive { extra.off.push(it); } r.push(self.hide(it)); new.n[i].item = NONE; }
+            if !new.n[i].vis { continue; }
+            let mut v = vec![]; new.build(i as u32, &pos, &mut v); if v.is_empty() { continue; }
+            let p = new.n[i].pen; let id = self.put(p.color, p.feel.kind, &v, None); new.n[i].item = id; extra.on.push(id); r.push(self.strokes[id as usize].bbox);
+        }
+        let new = Rc::new(new); self.geo = new.clone(); self.log.push(Log::Geo); extra.geo = Some((old, new)); self.push_op(extra); r
+    }
+    /// Nút hình sống ứng với một vật.
+    pub fn node_of(&self, item: u32) -> Option<u32> { self.geo.n.iter().position(|n| n.item == item && n.vis).map(|i| i as u32) }
+    /// Xong một lượt tẩy: vật thuộc hình sống thì đánh dấu đã xóa để không tự hiện lại.
+    pub fn commit_erase(&mut self, off: Vec<u32>, on: Vec<u32>) {
+        if off.is_empty() { return; }
+        // mảnh sinh ra rồi lại bị tẩy ngay trong lượt này thì không cần nhớ
+        let on2: Vec<u32> = on.iter().copied().filter(|i| !off.contains(i)).collect(); let off2: Vec<u32> = off.iter().copied().filter(|i| !on.contains(i)).collect();
+        let mut op = Op { off: off2, on: on2, geo: None };
+        if op.off.iter().any(|&i| self.node_of(i).is_some()) {
+            let old = self.geo.clone(); let mut g = (*old).clone(); for n in &mut g.n { if n.item != NONE && op.off.contains(&n.item) { n.vis = false; n.item = NONE; } }
+            let g = Rc::new(g); self.geo = g.clone(); self.log.push(Log::Geo); op.geo = Some((old, g));
+        }
+        self.push_op(op);
+    }
+    /// Dời, phóng, chép hoặc đổi màu một nhóm. Hình sống dời cả hình. Trả về (nhóm mới, vùng vẽ lại).
+    pub fn transform(&mut self, ids: &[u32], x: Xf, copy: bool, recolor: Option<u8>) -> (Vec<u32>, Vec<Rect>) {
+        let (mut geo, mut plain) = (vec![], vec![]); for &i in ids { match self.node_of(i) { Some(n) if !copy => geo.push(n), _ => plain.push(i) } }
+        let (mut r, mut op, mut out) = (vec![], Op::default(), vec![]);
+        for i in plain { if !copy { r.push(self.hide(i)); op.off.push(i); } let n = self.put_moved(i, x, recolor); r.push(self.strokes[n as usize].bbox); op.on.push(n); out.push(n); }
+        if geo.is_empty() { self.push_op(op); return (out, r); }
+        let mut g = (*self.geo).clone(); let mut roots: Vec<u32> = geo.iter().flat_map(|&n| g.roots(n)).collect(); roots.sort_unstable(); roots.dedup();
+        let moved = x != Xf { k: 1.0, d: [0.0; 2] }; let mut d = vec![false; g.n.len()];
+        if moved { for &q in &roots { g.n[q as usize].f = x.at(g.n[q as usize].f); } d = g.affected(&roots); if x.k != 1.0 { for (n, d) in g.n.iter_mut().zip(&d) { if *d { n.pen.base = (n.pen.base * x.k).max(0.6); } } } }
+        if let Some(c) = recolor { for &n in &geo { g.n[n as usize].pen.color = c; d[n as usize] = true; } }
+        r.extend(self.set_geo(g, &d, op)); out.extend(self.geo.n.iter().enumerate().filter(|(i, n)| (d[*i] || geo.contains(&(*i as u32))) && n.item != NONE && n.vis).map(|(_, n)| n.item)); (out, r)
+    }
+    pub fn delete(&mut self, ids: &[u32]) -> Vec<Rect> { let r = ids.iter().map(|&i| self.hide(i)).collect(); self.commit_erase(ids.to_vec(), vec![]); r }
+    /// Các vật nằm phần lớn trong vùng khoanh.
+    pub fn inside(&self, poly: &[[f32; 2]]) -> Vec<u32> {
+        let mut b = Rect::EMPTY; for p in poly { b.x0 = b.x0.min(p[0]); b.y0 = b.y0.min(p[1]); b.x1 = b.x1.max(p[0]); b.y1 = b.y1.max(p[1]); }
+        if b.is_empty() { return vec![]; } let mut v = vec![]; self.query(&b, &mut v);
+        let has = |p: [f32; 2]| { let mut c = false; let mut j = poly.len() - 1; for i in 0..poly.len() { let (a, d) = (poly[i], poly[j]); if (a[1] > p[1]) != (d[1] > p[1]) && p[0] < (d[0] - a[0]) * (p[1] - a[1]) / (d[1] - a[1]) + a[0] { c = !c; } j = i; } c };
+        v.retain(|&i| { let s = &self.strokes[i as usize]; if s.img != NONE { return has([(s.bbox.x0 + s.bbox.x1) / 2.0, (s.bbox.y0 + s.bbox.y1) / 2.0]); }
+            let g = &self.segs[s.first as usize..(s.first + s.count) as usize]; g.iter().filter(|g| has(g.a)).count() * 2 >= g.len().max(1) }); v
+    }
+    /// Vật trên cùng tại một điểm.
+    pub fn top_at(&self, p: [f32; 2], rad: f32) -> Option<u32> {
+        if let Some(&i) = self.hit(p[0], p[1], rad).last() { return Some(i); }
+        let mut v = vec![]; self.query(&Rect { x0: p[0], y0: p[1], x1: p[0], y1: p[1] }, &mut v); v.into_iter().rev().find(|&i| self.strokes[i as usize].img != NONE)
+    }
+    pub fn bounds(&self, ids: &[u32]) -> Rect { let mut r = Rect::EMPTY; for &i in ids { r.join(&self.strokes[i as usize].bbox); } r }
+    /// Chèn khoảng trống: mọi vật bắt đầu từ `y` trở xuống dời thêm `dy`.
+    pub fn insert_space(&mut self, y: f32, dy: f32) -> Vec<Rect> {
+        let ids: Vec<u32> = (0..self.strokes.len() as u32).filter(|&i| { let s = &self.strokes[i as usize]; s.alive && (s.bbox.y0 + s.bbox.y1) / 2.0 > y }).collect();
+        self.transform(&ids, Xf { k: 1.0, d: [0.0, dy] }, false, None).1
     }
 }
 
@@ -179,7 +276,7 @@ pub fn layers(b: &Board, ids: &[u32], pad: f32) -> Vec<Vec<u32>> {
         let r = Rect { x0: s.bbox.x0 - pad, y0: s.bbox.y0 - pad, x1: s.bbox.x1 + pad, y1: s.bbox.y1 + pad };
         lv[i] = (0..i).filter(|&j| b.strokes[ids[j] as usize].bbox.hits(&r)).map(|j| lv[j] + 1).max().unwrap_or(0);
         if out.len() <= lv[i] { out.push(vec![]); }
-        let (l, k) = (&mut out[lv[i]], (s.color, s.kind));
+        let (l, k) = (&mut out[lv[i]], (s.color, s.kind)); if s.img != NONE { l.push((k, vec![ids[i]])); continue; }
         match l.iter_mut().find(|g| g.0 == k) { Some(g) => g.1.push(ids[i]), None => l.push((k, vec![ids[i]])) }
     }
     out.into_iter().flatten().map(|g| g.1).collect()
@@ -201,72 +298,50 @@ pub fn tangents(o: [f32; 2], r: f32, m: [f32; 2]) -> Option<([f32; 2], [f32; 2])
     Some(([o[0] + k * dx - h * dy, o[1] + k * dy + h * dx], [o[0] + k * dx + h * dy, o[1] + k * dy - h * dx]))
 }
 
-/// Hình sống: đường tròn tâm O và hai tiếp tuyến kẻ từ M.
-#[derive(Clone, Copy)]
-pub struct Figure { pub o: [f32; 2], pub r: f32, pub m: [f32; 2] }
-impl Figure {
-    pub fn handles(&self) -> [[f32; 2]; 3] { [self.o, [self.o[0], self.o[1] - self.r], self.m] }
-    pub fn drag(&mut self, h: usize, p: [f32; 2]) {
-        match h {
-            0 => { let v = [p[0] - self.o[0], p[1] - self.o[1]]; self.o = p; self.m = [self.m[0] + v[0], self.m[1] + v[1]]; }
-            1 => self.r = (p[0] - self.o[0]).hypot(p[1] - self.o[1]).max(20.0),
-            _ => self.m = p,
-        }
-    }
-    /// (nét trắng, nét vàng)
-    pub fn build(&self, w: &mut Vec<Seg>, y: &mut Vec<Seg>) {
-        w.clear(); y.clear();
-        let line = |v: &mut Vec<Seg>, a: [f32; 2], b: [f32; 2], r: f32| v.push(Seg { a, b, r: [r, r], d: [0.86, 0.86] });
-        let n = 120;
-        for i in 0..n {
-            let f = |i: i32| { let t = i as f32 / n as f32 * std::f32::consts::TAU; [self.o[0] + self.r * t.cos(), self.o[1] + self.r * t.sin()] };
-            line(w, f(i), f(i + 1), 2.6);
-        }
-        line(w, self.o, self.o, 6.0); line(w, self.m, self.m, 6.0);
-        glyph('O', [self.o[0] - 34.0, self.o[1] + 8.0], 30.0, w);
-        glyph('M', [self.m[0] + 14.0, self.m[1] - 36.0], 30.0, w);
-        if let Some((a, b)) = tangents(self.o, self.r, self.m) {
-            line(w, self.o, a, 2.0); line(w, self.o, b, 2.0);
-            for (t, c) in [(a, 'A'), (b, 'B')] {
-                line(y, self.m, t, 2.8); line(w, t, t, 6.0);
-                let u = unit(t, self.o); let v = unit(t, self.m); let k = 18.0;
-                let (p, q, s) = ([t[0] + u[0] * k, t[1] + u[1] * k], [t[0] + (u[0] + v[0]) * k, t[1] + (u[1] + v[1]) * k], [t[0] + v[0] * k, t[1] + v[1] * k]);
-                line(w, p, q, 1.8); line(w, q, s, 1.8);
-                glyph(c, [t[0] - u[0] * 34.0 - 12.0, t[1] - u[1] * 34.0 - 15.0], 30.0, w);
-            }
-        }
-    }
-}
-fn unit(a: [f32; 2], b: [f32; 2]) -> [f32; 2] { let (x, y) = (b[0] - a[0], b[1] - a[1]); let l = x.hypot(y).max(1e-6); [x / l, y / l] }
-
 /// Vài ký tự toán vẽ bằng đường gấp khúc trong ô 1x1, mỗi phần tử là một nét bút.
 pub fn glyph_lines(c: char) -> Vec<Vec<[f32; 2]>> {
     let arc = |cx: f32, cy: f32, rx: f32, ry: f32, a0: f32, a1: f32| -> Vec<[f32; 2]> {
         (0..=14).map(|i| { let t = (a0 + (a1 - a0) * i as f32 / 14.0).to_radians(); [cx + rx * t.cos(), cy + ry * t.sin()] }).collect()
     };
+    let l = |v: &[[f32; 2]]| v.to_vec(); let j = |a: Vec<Vec<[f32; 2]>>| -> Vec<[f32; 2]> { a.concat() };
     match c {
-        'A' => vec![vec![[0.4, 0.0], [0.0, 1.0]], vec![[0.4, 0.0], [0.8, 1.0]], vec![[0.15, 0.62], [0.65, 0.62]]],
-        'B' => vec![vec![[0.1, 0.0], [0.1, 1.0]], { let mut v = arc(0.1, 0.25, 0.5, 0.25, -90.0, 90.0); v.extend(arc(0.1, 0.75, 0.6, 0.25, -90.0, 90.0)); v }],
+        'A' => vec![l(&[[0.4, 0.0], [0.0, 1.0]]), l(&[[0.4, 0.0], [0.8, 1.0]]), l(&[[0.15, 0.62], [0.65, 0.62]])],
+        'B' => vec![l(&[[0.1, 0.0], [0.1, 1.0]]), j(vec![arc(0.1, 0.25, 0.5, 0.25, -90.0, 90.0), arc(0.1, 0.75, 0.6, 0.25, -90.0, 90.0)])],
+        'C' => vec![arc(0.45, 0.5, 0.4, 0.5, -50.0, -310.0)],
+        'D' => vec![l(&[[0.1, 0.0], [0.1, 1.0]]), arc(0.1, 0.5, 0.65, 0.5, -90.0, 90.0)],
+        'E' => vec![l(&[[0.65, 0.0], [0.1, 0.0]]), l(&[[0.1, 0.0], [0.1, 1.0]]), l(&[[0.1, 1.0], [0.68, 1.0]]), l(&[[0.1, 0.48], [0.55, 0.48]])],
+        'F' => vec![l(&[[0.65, 0.0], [0.1, 0.0]]), l(&[[0.1, 0.0], [0.1, 1.0]]), l(&[[0.1, 0.48], [0.55, 0.48]])],
+        'G' => vec![arc(0.45, 0.5, 0.4, 0.5, -50.0, -360.0), l(&[[0.5, 0.52], [0.86, 0.52]]), l(&[[0.86, 0.52], [0.86, 1.0]])],
+        'H' => vec![l(&[[0.1, 0.0], [0.1, 1.0]]), l(&[[0.72, 0.0], [0.72, 1.0]]), l(&[[0.1, 0.5], [0.72, 0.5]])],
+        'I' => vec![l(&[[0.35, 0.0], [0.35, 1.0]]), l(&[[0.15, 0.0], [0.55, 0.0]]), l(&[[0.15, 1.0], [0.55, 1.0]])],
+        'J' => vec![j(vec![l(&[[0.55, 0.0], [0.55, 0.7]]), arc(0.3, 0.72, 0.25, 0.28, 0.0, 170.0)])],
+        'K' => vec![l(&[[0.1, 0.0], [0.1, 1.0]]), l(&[[0.68, 0.0], [0.1, 0.58]]), l(&[[0.28, 0.42], [0.72, 1.0]])],
+        'L' => vec![l(&[[0.1, 0.0], [0.1, 1.0], [0.65, 1.0]])],
+        'M' => vec![l(&[[0.0, 1.0], [0.1, 0.0], [0.45, 0.7], [0.8, 0.0], [0.9, 1.0]])],
+        'N' => vec![l(&[[0.1, 1.0], [0.1, 0.0], [0.72, 1.0], [0.72, 0.0]])],
         'O' => vec![arc(0.4, 0.5, 0.4, 0.5, -90.0, 270.0)],
-        'M' => vec![vec![[0.0, 1.0], [0.1, 0.0], [0.45, 0.7], [0.8, 0.0], [0.9, 1.0]]],
-        'x' => vec![vec![[0.05, 0.35], [0.6, 1.0]], vec![[0.6, 0.35], [0.05, 1.0]]],
-        'y' => vec![vec![[0.05, 0.35], [0.3, 0.85]], vec![[0.6, 0.35], [0.1, 1.3]]],
-        '=' => vec![vec![[0.05, 0.5], [0.65, 0.5]], vec![[0.05, 0.75], [0.65, 0.75]]],
-        '+' => vec![vec![[0.35, 0.3], [0.35, 0.95]], vec![[0.02, 0.62], [0.68, 0.62]]],
-        '2' => vec![{ let mut v = arc(0.32, 0.27, 0.28, 0.27, 180.0, 390.0); v.extend([[0.05, 1.0], [0.65, 1.0]]); v }],
-        '3' => vec![{ let mut v = arc(0.3, 0.25, 0.28, 0.25, 200.0, 450.0); v.extend(arc(0.3, 0.74, 0.32, 0.26, -90.0, 160.0)); v }],
+        'P' => vec![l(&[[0.1, 0.0], [0.1, 1.0]]), arc(0.1, 0.28, 0.58, 0.28, -90.0, 90.0)],
+        'Q' => vec![arc(0.4, 0.5, 0.4, 0.5, -90.0, 270.0), l(&[[0.5, 0.7], [0.85, 1.08]])],
+        'R' => vec![l(&[[0.1, 0.0], [0.1, 1.0]]), arc(0.1, 0.27, 0.56, 0.27, -90.0, 90.0), l(&[[0.32, 0.54], [0.72, 1.0]])],
+        'S' => vec![j(vec![arc(0.4, 0.26, 0.3, 0.26, -30.0, -250.0), arc(0.38, 0.75, 0.33, 0.25, -70.0, 160.0)])],
+        'T' => vec![l(&[[0.02, 0.0], [0.78, 0.0]]), l(&[[0.4, 0.0], [0.4, 1.0]])],
+        'U' => vec![j(vec![l(&[[0.08, 0.0], [0.08, 0.65]]), arc(0.4, 0.67, 0.32, 0.33, 180.0, 0.0), l(&[[0.72, 0.65], [0.72, 0.0]])])],
+        'V' => vec![l(&[[0.02, 0.0], [0.4, 1.0], [0.78, 0.0]])],
+        'W' => vec![l(&[[0.0, 0.0], [0.2, 1.0], [0.45, 0.3], [0.7, 1.0], [0.9, 0.0]])],
+        'X' => vec![l(&[[0.05, 0.0], [0.75, 1.0]]), l(&[[0.75, 0.0], [0.05, 1.0]])],
+        'Y' => vec![l(&[[0.02, 0.0], [0.4, 0.5]]), l(&[[0.78, 0.0], [0.4, 0.5]]), l(&[[0.4, 0.5], [0.4, 1.0]])],
+        'Z' => vec![l(&[[0.06, 0.0], [0.72, 0.0], [0.05, 1.0], [0.75, 1.0]])],
+        'x' => vec![l(&[[0.05, 0.35], [0.6, 1.0]]), l(&[[0.6, 0.35], [0.05, 1.0]])],
+        'y' => vec![l(&[[0.05, 0.35], [0.3, 0.85]]), l(&[[0.6, 0.35], [0.1, 1.3]])],
+        '=' => vec![l(&[[0.05, 0.5], [0.65, 0.5]]), l(&[[0.05, 0.75], [0.65, 0.75]])],
+        '+' => vec![l(&[[0.35, 0.3], [0.35, 0.95]]), l(&[[0.02, 0.62], [0.68, 0.62]])],
+        '2' => vec![j(vec![arc(0.32, 0.27, 0.28, 0.27, 180.0, 390.0), l(&[[0.05, 1.0], [0.65, 1.0]])])],
+        '3' => vec![j(vec![arc(0.3, 0.25, 0.28, 0.25, 200.0, 450.0), arc(0.3, 0.74, 0.32, 0.26, -90.0, 160.0)])],
         '(' => vec![arc(0.6, 0.55, 0.4, 0.65, 240.0, 120.0)],
         ')' => vec![arc(0.0, 0.55, 0.4, 0.65, -60.0, 60.0)],
         _ => vec![vec![[0.1, 0.5], [0.6, 0.5]]],
     }
 }
-fn glyph(c: char, at: [f32; 2], h: f32, out: &mut Vec<Seg>) {
-    for l in glyph_lines(c) { for w in l.windows(2) {
-        let f = |p: [f32; 2]| [at[0] + p[0] * h, at[1] + p[1] * h];
-        out.push(Seg { a: f(w[0]), b: f(w[1]), r: [2.0, 2.0], d: [0.85, 0.85] });
-    } }
-}
-
 pub struct Rng(pub u32);
 impl Rng { pub fn f(&mut self) -> f32 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 17; self.0 ^= self.0 << 5; (self.0 >> 8) as f32 / 16777216.0 } }
 
@@ -356,6 +431,26 @@ mod tests {
         let s = |x: f32, y: f32| stroke_from(&(0..20).map(|i| Pt { x: x * i as f32 * 6.0, y: y * i as f32 * 6.0, p: 0.5 }).collect::<Vec<_>>(), 5.0, f).last().unwrap().r[0];
         assert!(s(1.0, 1.0) > 4.0 * s(1.0, -1.0));
     }
+    #[test] fn figure_edit_and_undo() {
+        use geo::*; let pen = Pen { color: 13, base: 3.0, feel: F }; let fr = |x, y| Snap::New(K::Free, [0; 4], [x, y]);
+        let mut b = Board::default(); b.add(0, 0, &[Seg { a: [900.0, 900.0], b: [950.0, 900.0], r: [3.0; 2], d: [1.0; 2] }]);
+        let mut g = Geo::default(); make(&mut g, T::Equi, fr(100.0, 400.0), fr(400.0, 400.0), 0, pen); b.set_geo(g, &[], Op::default());
+        assert_eq!(b.alive, 1 + 6); let before = b.geo.eval();
+        // xóa một cạnh rồi kéo đỉnh: cạnh đã xóa không được hiện lại
+        let e = b.geo.n.iter().find(|n| n.k == K::Seg).unwrap().item; b.delete(&[e]); assert_eq!(b.alive, 6);
+        let mut g = (*b.geo).clone(); let r = g.drag(1, [500.0, 300.0], [0.0; 2]); let d = g.affected(&r); b.set_geo(g, &d, Op::default()); assert_eq!(b.alive, 6);
+        b.undo(); b.undo(); b.undo(); assert_eq!(b.alive, 1); assert!(b.geo.n.is_empty()); b.redo(); assert_eq!(b.alive, 7); assert_eq!(b.geo.eval(), before);
+        // dời cả nhóm có hình sống và chữ
+        let all: Vec<u32> = (0..b.strokes.len() as u32).filter(|&i| b.strokes[i as usize].alive).collect(); b.transform(&all, Xf { k: 2.0, d: [10.0, 0.0] }, false, None); assert_eq!(b.alive, 7); assert_eq!(b.geo.eval()[0], [210.0, 800.0]); b.undo(); assert_eq!(b.geo.eval(), before);
+    }
+    #[test] fn cut_splits_a_stroke() {
+        let mut b = Board::default(); let s = stroke_from(&(0..40).map(|i| Pt { x: i as f32 * 10.0, y: 50.0, p: 0.5 }).collect::<Vec<_>>(), 3.0, F); let id = b.add(0, 0, &s);
+        let v = b.cut(id, [200.0, 50.0], 10.0).unwrap(); assert_eq!(v.len(), 2); b.hide(id); b.commit_erase(vec![id], v); assert_eq!(b.alive, 2); assert!(b.hit(200.0, 50.0, 3.0).is_empty()); assert!(!b.hit(150.0, 50.0, 3.0).is_empty()); b.undo(); assert_eq!(b.alive, 1);
+    }
+    #[test] fn space_and_lasso() {
+        let mut b = Board::default(); fill(&mut b, 1500, 60.0, F); let n = b.alive; let low = b.bottom; b.insert_space(200.0, 300.0); assert_eq!(b.alive, n); assert!(b.bottom >= low + 299.0);
+        let mut v = vec![]; b.query(&Rect { x0: 0.0, y0: 260.0, x1: 2500.0, y1: 470.0 }, &mut v); assert!(v.is_empty(), "{:?}", v.iter().map(|&i| b.strokes[i as usize].bbox).collect::<Vec<_>>()); assert!(!b.inside(&[[0.0, 0.0], [1200.0, 0.0], [1200.0, 130.0], [0.0, 130.0]]).is_empty()); b.undo(); assert_eq!(b.bottom, low + 300.0);
+    }
     #[test] fn direction_thickens_down() {
         let f = Feel { contrast: 0.5, direction: true, kind: 0 };
         let s = |k: f32| stroke_from(&(0..30).map(|i| Pt { x: 0.0, y: k * i as f32 * 6.0, p: 0.5 }).collect::<Vec<_>>(), 3.0, f).last().unwrap().r[0];
@@ -373,7 +468,7 @@ mod tests {
         assert!(b.bottom < 6000.0, "{}", b.bottom);
         let s = b.segs[b.strokes[10].first as usize];
         let h = b.hit(s.a[0], s.a[1], 4.0); assert!(h.contains(&10));
-        for &i in &h { b.hide(i); } let n = h.len(); b.commit_erase(h);
+        for &i in &h { b.hide(i); } let n = h.len(); b.commit_erase(h, vec![]);
         assert_eq!(b.alive, 5000 - n);
         assert!(!b.hit(s.a[0], s.a[1], 4.0).contains(&10));
         b.undo(); assert_eq!(b.alive, 5000); b.redo(); assert_eq!(b.alive, 5000 - n);
