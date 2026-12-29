@@ -228,7 +228,15 @@ impl Geo {
         let mut d = vec![false; self.n.len()]; let gone = |i: usize| old.n[i].vis && !self.n[i].vis;
         for i in 0..self.n.len() { if !gone(i) { continue; } if self.n[i].item != NONE { d[i] = true; } if self.n[i].k == K::Hatch { let a = self.axes_of(i as u32); for j in i + 1..self.n.len() { if self.n[j].k == K::Hatch && self.n[j].vis && self.axes_of(j as u32) == a { d[j] = true; } } } } d
     }
+    /// Nét gạch nào đổi thì các nét gạch sau nó trên cùng hệ trục cũng phải dựng lại.
+    pub fn spread(&self, old: &Geo, d: &mut [bool]) {
+        for i in 0..self.n.len() { if self.n[i].k != K::Hatch || !(d[i] || old.n.get(i).is_some_and(|o| o.vis != self.n[i].vis)) { continue; } let a = self.axes_of(i as u32); for j in i + 1..self.n.len() { if self.n[j].k == K::Hatch && self.axes_of(j as u32) == a { d[j] = true; } } }
+    }
     pub fn scale(&mut self, d: &[bool], k: f32) { for (n, d) in self.n.iter_mut().zip(d) { if *d { match n.k { K::Axes => n.f[0] *= k, K::Off => { n.f[0] *= k; n.f[1] *= k; } _ => {} } } } }
+    /// Điểm có tọa độ tròn ngay dưới bút, để kẻ đường biên.
+    pub fn grid_snap(&self, pos: &[P], p: P) -> Option<Snap> { let a = self.axes_at(pos, p)?; Some(Snap::New(K::Grid, [a, 0, 0, 0], self.tick(a, p, pos))) }
+    /// Phía nào của đường biên: 1 hay -1.
+    pub fn side_of(&self, half: u32, p: P, pos: &[P]) -> f32 { let n = &self.n[half as usize]; let (a, b) = (pos[n.i[1] as usize], pos[n.i[2] as usize]); if cross(sub(b, a), sub(p, a)) > 0.0 { 1.0 } else { -1.0 } }
     pub fn half_at(&self, pos: &[P], p: P, rad: f32) -> Option<u32> { let near = |far: f32| self.n.iter().enumerate().filter(|(_, n)| n.k == K::Half && n.vis && self.axes_at(pos, p) == Some(n.i[0])).map(|(i, n)| (dist(foot(p, pos[n.i[1] as usize], pos[n.i[2] as usize]), p), i)).filter(|d| d.0 < far).min_by(|a, b| a.0.total_cmp(&b.0)).map(|d| d.1 as u32); near(rad) }
     /// Viết một dòng chữ số bằng nét bút. `at` là góc trên trái.
     pub fn write(pen: Pen, s: &str, at: P, h: f32, out: &mut Vec<Seg>) {
