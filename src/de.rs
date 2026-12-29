@@ -51,12 +51,12 @@ impl Ctx<'_> {
     fn word(&mut self, t: &str, z: f32, st: Sty, math: bool) -> Bx {
         let mut b = Bx { a: z * 0.5, ..Default::default() }; let (kz, ky) = (z * (1.0 + (self.rng.f() - 0.5) * 0.03), (self.rng.f() - 0.5) * z * 0.025);
         for c in t.chars() {
-            let c = match c { 'x' if math => '𝑥', '\u{a0}' => ' ', '‐' | '‑' => '-', '⟨' => '<', '⟩' => '>', '´' => '\'', '¬' => '−', '·' => '⋅', c => c }; if c == ' ' { b.w += z * 0.3; continue; }
+            let c = match c { 'x' if math => '𝑥', '\u{a0}' => ' ', '‐' | '‑' => '-', '⟨' => '<', '⟩' => '>', '´' => '\'', '·' => '⋅', c => c }; if c == ' ' { b.w += z * 0.3; continue; }
             let Some(g) = chu::glyph(c) else { self.lost += 1; let w = z * 0.4; let x = b.w; b.line(&[[x + 2.0, 0.0], [x + 2.0, -z * 0.7], [x + w, -z * 0.7], [x + w, 0.0], [x + 2.0, 0.0]]); b.w += z * 0.12; continue };
             let (x, k) = (b.w, kz / 1000.0); let jy = ky + (self.rng.f() - 0.5) * z * 0.02;
             for l in &g.lines { let l: Line = l.iter().map(|p| [x + p[0] * k, jy - p[1] * k]).collect(); for p in &l { b.a = b.a.max(-p[1]); b.d = b.d.max(p[1]); } b.ink.push(Ink { l: chu::smooth(&l, 5.0), hi: st.hi, bold: st.bold }); }
             // số và chữ in hoa đứng thoáng hơn chữ thường trong phông gốc
-            b.w = x + (g.adv + if c.is_ascii_digit() { 20.0 } else if c.is_uppercase() && !math { 5.0 } else { 0.0 }) * k;
+            let tight = matches!(c, ')' | ']') as u8 as f32 * 45.0 + matches!(c, '.' | ':') as u8 as f32 * if math { 75.0 } else { 15.0 }; b.w = x + (g.adv + tight + if c.is_ascii_digit() { 20.0 } else if c.is_uppercase() && !math { 5.0 } else { 0.0 }) * k;
         }
         if st.under { let w = b.w; b.line(&[[0.0, z * 0.17], [w, z * 0.15]]); } b
     }
@@ -109,9 +109,9 @@ impl Ctx<'_> {
                 let base = self.atom(b, z, disp, script); let q = if script { z * 0.8 } else { Self::small(z) }; let lim = *lim || matches!(**b, M::Op(_, true)); let mut o = Bx::default();
                 let u = if sup.is_empty() { None } else { Some(self.math(sup, q, false, true)) }; let l = if sub.is_empty() { None } else { Some(self.math(sub, q, false, true)) };
                 if lim { let w = base.w.max(u.as_ref().map_or(0.0, |b| b.w)).max(l.as_ref().map_or(0.0, |b| b.w)); let (bw, ba, bd) = (base.w, base.a, base.d); o.put(base, (w - bw) / 2.0, 0.0); if let Some(u) = u { let (uw, ud) = (u.w, u.d); o.put(u, (w - uw) / 2.0, -ba - z * 0.1 - ud); } if let Some(l) = l { let (lw, la) = (l.w, l.a); o.put(l, (w - lw) / 2.0, bd + z * 0.1 + la); } o.w = w; return o; }
-                let (bw, ba, bd) = (base.w, base.a, base.d); let int = matches!(**b, M::Op(..)); let prime = matches!(sup[..], [M::Ch('′' | '″' | '‴', _)]); o.put(base, 0.0, 0.0); let mut w = bw;
+                let (bw, ba, bd) = (base.w, base.a, base.d); let int = matches!(&**b, M::Op(s, _) if s.starts_with(['∫', '∬'])); let prime = matches!(sup[..], [M::Ch('′' | '″' | '‴', _)]); o.put(base, 0.0, 0.0); let mut w = bw;
                 if let Some(u) = u { let y = if prime { 0.0 } else { -(ba - q * 0.42).max(z * 0.42) }; let u = if prime { self.math(sup, z, false, script) } else { u }; let y = if prime { -(ba - z * 0.95).max(0.0) } else { y.min(-(z * 0.3 + u.d)) }; w = w.max(bw + u.w); o.put(u, bw + if int { z * 0.05 } else { 0.0 }, y); }
-                if let Some(l) = l { let y = (bd + q * 0.1).max(l.a - z * 0.28).max(z * 0.16); let x = bw - if int { z * 0.22 } else { 0.0 }; w = w.max(x + l.w); o.put(l, x, y); } o.w = w + z * 0.04; o
+                if let Some(l) = l { let y = (bd + q * 0.1).max(l.a - z * if sup.is_empty() { 0.28 } else { 0.16 }).max(z * 0.16); let x = bw - if int { z * 0.22 } else { 0.0 }; w = w.max(x + l.w); o.put(l, x, y); } o.w = w + z * 0.04; o
             }
             M::Acc(c, v) => {
                 let a = self.math(v, z, disp, script); let (w, t) = (a.w, -a.a - z * 0.13); let mid = w / 2.0; let bd = a.d; let mut b = Bx::default(); b.put(a, 0.0, 0.0); let (x0, x1) = if w < z * 0.45 { (mid - z * 0.2, mid + z * 0.26) } else { (z * 0.03, w) }; let h = z * 0.1; let sm = |b: &mut Bx, l: &[[f32; 2]]| { let l = chu::smooth(l, 5.0); b.line(&l); };
@@ -128,7 +128,7 @@ impl Ctx<'_> {
             M::Del(l, v, r) => { let q = self.math(v, z, disp, script); let half = (q.a + ax).max(q.d - ax).max(z * 0.55) + z * 0.05; let (a, d) = if q.h() < z * 1.35 { (z * 0.95, z * 0.24) } else { (half - ax, half + ax) }; let mut b = self.delim(*l, a, d, z); b.w += z * 0.03; b.next(q, 0.0); let r = self.delim(*r, a, d, z); b.next(r, z * 0.03); b }
             M::Tab(t) => self.table(t, z, true),
             M::Over { b, top, bot } => { let q = Self::small(z); let b = self.math(b, z, disp, script); let (t, u) = (self.math(top, q, false, true), self.math(bot, q, false, true)); let w = b.w.max(t.w).max(u.w); let (bw, ba, bd) = (b.w, b.a, b.d); let mut o = Bx::default(); o.put(b, (w - bw) / 2.0, 0.0); if !top.is_empty() { let (tw, td) = (t.w, t.d); o.put(t, (w - tw) / 2.0, -ba - z * 0.1 - td); } if !bot.is_empty() { let (uw, ua) = (u.w, u.a); o.put(u, (w - uw) / 2.0, bd + z * 0.1 + ua); } o.w = w; o }
-            M::Arrow(c, t, u) => { let q = Self::small(z); let (t, u) = (self.math(t, q, false, true), self.math(u, q, false, true)); let w = t.w.max(u.w).max(z * 0.7) + z * 0.4; let mut o = Bx::default(); let (h, k) = (z * 0.11, z * 0.15); o.line(&[[0.0, ax], [w, ax]]); if *c == '←' { o.line(&[[k, ax - h], [0.0, ax], [k, ax + h]]); } else { o.line(&[[w - k, ax - h], [w, ax], [w - k, ax + h]]); } let (tw, td, uw, ua) = (t.w, t.d, u.w, u.a); o.put(t, (w - tw) / 2.0 - z * 0.05, ax - z * 0.12 - td); o.put(u, (w - uw) / 2.0 - z * 0.05, ax + z * 0.12 + ua); o.w = w; o }
+            M::Arrow(c, t, u) => { let q = Self::small(z); let (t, u) = (self.math(t, q, false, true), self.math(u, q, false, true)); let w = t.w.max(u.w).max(z * 0.7) + z * 0.4; let mut o = Bx::default(); let (h, k) = (z * 0.11, z * 0.15); o.line(&[[0.0, ax], [w, ax]]); if *c == '←' { o.line(&[[k, ax - h], [0.0, ax], [k, ax + h]]); } else { o.line(&[[w - k, ax - h], [w, ax], [w - k, ax + h]]); } let (tw, td, uw, ua) = (t.w, t.d, u.w, u.a); o.put(t, (w - tw) / 2.0 - z * 0.05, ax - z * 0.2 - td); o.put(u, (w - uw) / 2.0 - z * 0.05, ax + z * 0.12 + ua); o.w = w; o }
             M::Boxed(v) => { let q = self.math(v, z, disp, script); let p = z * 0.18; let (w, a, d) = (q.w + 2.0 * p, q.a + p, q.d + p); let mut o = Bx::default(); o.put(q, p, 0.0); o.line(&[[0.0, -a], [w, -a], [w, d], [0.0, d], [0.0, -a]]); o }
             M::Strike(v) => { let mut q = self.math(v, z, disp, script); let (w, a, d) = (q.w, q.a, q.d); q.line(&[[0.0, d], [w, -a]]); q }
         }
@@ -149,7 +149,7 @@ impl Ctx<'_> {
     }
     /// Bảng biến thiên.
     fn vary(&mut self, t: &Vary, z: f32) -> Bx {
-        let heads: Vec<Bx> = t.heads.iter().map(|h| self.inline(&h.0, z)).collect(); let xs: Vec<Bx> = t.xs.iter().map(|x| self.inline(x, z)).collect(); let n = xs.len(); let hw = heads.iter().map(|b| b.w).fold(0.0, f32::max) + z * 0.8; let mut o = Bx::default();
+        let heads: Vec<Bx> = t.heads.iter().map(|h| self.inline(&h.0, z)).collect(); let xs: Vec<Bx> = t.xs.iter().map(|x| self.inline(x, z)).collect(); let n = xs.len(); let hw = heads.iter().map(|b| b.w).fold(0.0, f32::max) + z * 1.1; let mut o = Bx::default();
         let mut wide = xs.iter().map(|b| b.w).fold(0.0, f32::max); let mut vals = vec![]; for r in &t.rows { if let VRow::Var(v) = r { let q: Vec<Vec<Bx>> = v.iter().map(|(_, p)| p.iter().map(|c| self.inline(c, z)).collect()).collect(); for b in q.iter().flatten() { wide = wide.max(b.w); } vals.push(q); } else { vals.push(vec![]); } }
         let step = (wide + z * 1.6).max(z * 3.4); let px = |k: usize| hw + z * 0.5 + wide / 2.0 + step * k as f32; let w = px(n - 1) + wide / 2.0 + z * 0.4; let mut y = 0.0;
         for (i, h) in heads.into_iter().enumerate() {
@@ -174,13 +174,13 @@ impl Ctx<'_> {
         o.line(&[[hw, 0.0], [hw, y]]); o.line(&[[0.0, 0.0], [w, 0.0], [w, y], [0.0, y], [0.0, 0.0]]); let mut c = Bx::default(); c.put(o, 0.0, -z); c.a = z; c.d = y - z; c.w = w; c
     }
     fn els(&mut self, v: &[In], z: f32) -> Vec<El> {
-        let mut o: Vec<El> = vec![]; let (mut sp, mut br) = (false, false);
+        let mut o: Vec<El> = vec![]; let (mut sp, mut br, mut was_hi) = (false, false, false);
         for i in v {
             let (gap, cut) = (if sp { z * 0.3 } else { 0.0 }, sp);
             match i {
                 In::Sp => { sp = true; continue; } In::Br => { br = true; continue; }
-                In::Word(w, s) => { let b = self.word(w, z, *s, false); o.push(El { b, gap, cut, br, own: false }); }
-                In::Math(m, d) => for (k, b) in self.pieces(m, z, *d, false).into_iter().enumerate() { o.push(El { b, gap: if k == 0 { gap } else { 0.0 }, cut: k > 0 || cut, br: k == 0 && br, own: false }); },
+                In::Word(w, s) => { let b = self.word(w, z, *s, false); let gap = if sp && was_hi && !s.hi { z * 0.45 } else { gap }; was_hi = s.hi; o.push(El { b, gap, cut, br, own: false }); }
+                In::Math(m, d) => { let gap = if sp && std::mem::take(&mut was_hi) { z * 0.45 } else { gap }; for (k, b) in self.pieces(m, z, *d, false).into_iter().enumerate() { o.push(El { b, gap: if k == 0 { gap } else { 0.0 }, cut: k > 0 || cut, br: k == 0 && br, own: false }); } }
                 In::Tab(t) => { let b = self.table(t, z, false); let own = b.h() > z * 2.0; o.push(El { b, gap, cut: true, br, own }); }
                 In::Vary(t) => { let b = self.vary(t, z); o.push(El { b, gap: 0.0, cut: true, br: true, own: true }); }
                 In::Fig(f) => { let b = match f.as_deref().and_then(|f| (self.img)(f)) { Some((id, w, h)) => { let k = (1100.0 / w).min(650.0 / h).min(if w < 700.0 { 1.6 } else { 1.0 }); let (w, h) = (w * k, h * k); Bx { w, a: h, d: 0.0, ink: vec![], img: vec![(id, Rect { x0: 0.0, y0: -h, x1: w, y1: 0.0 })] } }
@@ -221,6 +221,8 @@ pub fn write(doc: &Doc, st: &Style, img: ImgFn) -> Report {
     let z = st.size; let half = ROW / 2.0; let snap = |y: f32| (y / half - 0.02).ceil() * half; let pitch = snap(z * 1.42); let maxw = RIGHT - LEFT; let mut c = Ctx { s: z, rng: Rng(0x51ED27), img, lost: 0 };
     struct Part { rows: Vec<(f32, Row)>, q: bool }
     let mut parts: Vec<Part> = vec![Part { rows: vec![], q: false }]; let mut head: Vec<In> = vec![]; let mut n = 0;
+    // chữ thường cách đều nhau; chỉ hàng có phân số, căn, bảng mới giãn thêm
+    let lead = |pd: f32, a: f32| if pd > z * 0.52 || a > z * 1.32 { pitch.max(pd + a + z * 0.16) } else { pitch };
     let glue = |mut h: Vec<In>, v: &[In]| { if !h.is_empty() && !v.is_empty() { h.push(In::Sp); } h.extend_from_slice(v); h };
     for b in &doc.b { match b {
         Bl::Title(v) => { if !head.is_empty() { let e = c.els(&std::mem::take(&mut head), z); let p = parts.last_mut().unwrap(); p.rows.extend(rows_of(e, maxw, 0.0).into_iter().map(|r| (LEFT, r))); } if parts.last().unwrap().q { parts.push(Part { rows: vec![], q: false }); } let mut v = v.clone(); for w in &mut v { if let In::Word(_, s) = w { s.bold = true; } } let e = c.els(&v, z * 1.1); let p = parts.last_mut().unwrap(); for r in rows_of(e, maxw, 0.0) { p.rows.push((LEFT + (maxw - r.w) / 2.0, r)); } }
@@ -240,18 +242,18 @@ pub fn write(doc: &Doc, st: &Style, img: ImgFn) -> Report {
     // xếp vào trang: dòng kẻ chữ luôn rơi vào lưới, câu không bị cắt đôi
     let mut pages = vec![Board::default()]; let mut y = TOP; let lone = parts.len();
     let mut keep: Option<usize> = None; // đề mục đi cùng câu ngay sau nó
-    let size: Vec<f32> = parts.iter().map(|p| { let mut h = 0.0; let mut pd = 0.0; for (k, (_, r)) in p.rows.iter().enumerate() { h = if k == 0 { snap(r.a) } else { h + snap(pitch.max(pd + r.a + z * 0.16)) }; pd = r.d; } if p.rows.is_empty() { 0.0 } else { snap(h + pd + z * 0.2) } }).collect();
+    let size: Vec<f32> = parts.iter().map(|p| { let mut h = 0.0; let mut pd = 0.0; for (k, (_, r)) in p.rows.iter().enumerate() { h = if k == 0 { snap(r.a) } else { h + snap(lead(pd, r.a)) }; pd = r.d; } if p.rows.is_empty() { 0.0 } else { snap(h + pd + z * 0.2) } }).collect();
     for (i, p) in parts.into_iter().enumerate() {
         if p.rows.is_empty() && !p.q { continue; } let blank = if p.q { st.blank as f32 * ROW } else { 0.0 }; let mut need = size[i] + blank; if !p.q && i + 1 < lone { need += size[i + 1] + st.blank as f32 * ROW; }
         if y > TOP && y + need > PAGE_H0 - ROW && keep != Some(i) { pages.push(Board::default()); y = TOP; } keep = if p.q { None } else { Some(i + 1) };
         let b = pages.last_mut().unwrap(); let y0 = y; let mut on = vec![]; let mut base = 0.0; let mut pd = 0.0;
         for (k, (x0, r)) in p.rows.into_iter().enumerate() {
-            base = if k == 0 { snap(y0 + r.a) } else { base + snap(pitch.max(pd + r.a + z * 0.16)) }; pd = r.d;
+            base = if k == 0 { snap(y0 + r.a) } else { base + snap(lead(pd, r.a)) }; pd = r.d;
             for (x, bx) in r.v { for (im, r) in &bx.img { on.push(b.put(0, IMAGE, &[], Some((*im, Rect { x0: r.x0 + x0 + x, y0: r.y0 + base, x1: r.x1 + x0 + x, y1: r.y1 + base })))); }
                 // mỗi chữ, mỗi cụm công thức là một vật để tẩy và dời cho gọn
                 for hi in [true, false] { let mut v = vec![]; for i in bx.ink.iter().filter(|i| i.hi == hi) { let l: Line = i.l.iter().map(|p| [p[0] + x0 + x, p[1] + base]).collect(); ink(&l, st.base * if i.bold { 1.35 } else { 1.0 }, st.feel, &mut v); } if !v.is_empty() { on.push(b.put(if hi { st.accent } else { st.color }, st.feel.kind, &v, None)); } } }
         }
-        y = y0 + size[i]; if p.q { let y1 = (y / ROW).ceil() * ROW + blank; on.push(put_mark(b, y0, y1)); y = y1; } let _ = on;
+        y = y0 + size[i]; if p.q { let low = on.iter().map(|i| b.strokes[*i as usize].bbox.y1).fold(y0 + 1.0, f32::max); let y1 = row_end(low) + blank; on.push(put_mark(b, y0, y1)); y = y1; }
     }
     for b in &mut pages { settle(b); } Report { pages, questions: n, lost: c.lost + (c.s * 0.0) as usize }
 }
@@ -262,7 +264,9 @@ pub fn is_mark(b: &Board, id: u32) -> bool { b.strokes[id as usize].bbox.x1 < MA
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Part { pub id: u32, pub y0: f32, pub y1: f32, /// đáy của nét cuối cùng trong câu
     pub ink: f32 }
-impl Part { pub fn blank(&self) -> i32 { ((self.y1 - self.ink) / ROW + 0.15).floor().max(0.0) as i32 } }
+impl Part { pub fn blank(&self) -> i32 { ((self.y1 - row_end(self.ink)) / ROW + 0.01).floor().max(0.0) as i32 } }
+/// Dòng kẻ ngay dưới nét cuối; đuôi chữ thò xuống một chút không tính là chiếm thêm dòng.
+fn row_end(ink: f32) -> f32 { ((ink - 8.0) / ROW).ceil() * ROW }
 /// Các câu trên trang, từ trên xuống.
 pub fn parts(b: &Board) -> Vec<Part> {
     let mut v: Vec<Part> = b.strokes.iter().enumerate().filter(|(i, s)| s.alive && is_mark(b, *i as u32)).map(|(i, s)| { let g = &b.segs[s.first as usize]; Part { id: i as u32, y0: g.a[1], y1: g.b[1], ink: g.a[1] } }).collect(); if v.is_empty() { return v; }
@@ -285,3 +289,35 @@ pub fn set_rows(b: &mut Board, f: impl Fn(i32) -> i32) -> Vec<Rect> {
 pub fn settle(b: &mut Board) { b.bottom = b.strokes.iter().filter(|s| s.alive).map(|s| s.bbox.y1).fold(0.0, f32::max); }
 /// Đánh dấu một câu mới tại chỗ đang viết, cho bài không nhập từ file .tex.
 pub fn add_mark(b: &mut Board, y0: f32, y1: f32) { let i = put_mark(b, y0, y1); b.push_op(Op { on: vec![i], ..Default::default() }); }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const F: Feel = Feel { contrast: 0.6, direction: false, kind: 0 };
+    fn page(src: &str, blank: u32) -> Report { write(&parse(src), &Style::of((WHITE, 2.2, F), 54.0, blank), &mut |f| if f == "co.png" { Some((0, 400.0, 300.0)) } else { None }) }
+    fn look(b: &Board) -> Vec<(i32, i32)> { let mut v: Vec<_> = b.strokes.iter().filter(|s| s.alive).map(|s| (s.bbox.y0.round() as i32, s.bbox.y1.round() as i32)).collect(); v.sort(); v }
+    #[test] fn sample_exam_is_fully_understood() {
+        let d = parse(include_str!("../de-mau.tex")); assert!(d.unknown.is_empty(), "{:?}", d.unknown); assert_eq!(d.b.iter().filter(|b| matches!(b, Bl::Q(_))).count(), 8); let r = page(include_str!("../de-mau.tex"), 4); assert_eq!((r.questions, r.lost), (8, 0));
+        for b in &r.pages { for (i, s) in b.strokes.iter().enumerate() { if !is_mark(b, i as u32) { assert!(s.bbox.x0 > 100.0 && s.bbox.x1 < PAGE_W - 100.0 && s.bbox.y0 > 0.0 && s.bbox.y1 < page_height(b.bottom), "{:?}", s.bbox); } } }
+    }
+    #[test] fn blank_rows_grow_shrink_and_undo() {
+        let mut b = page("\\begin{document}Câu 1. Một.\n\nCâu 2. Hai.\n\nCâu 3. Ba.\\end{document}", 5).pages.remove(0); let p = parts(&b); assert_eq!(p.len(), 3); assert!(p.iter().all(|p| p.blank() == 5), "{p:?}"); let a = look(&b);
+        let r = add_rows(&mut b, p[0], 3); assert!(!r.is_empty()); let q = parts(&b); assert_eq!(q[0].blank(), 8); assert_eq!((q[1].y0 - p[1].y0, q[2].y0 - p[2].y0), (165.0, 165.0)); assert_eq!(q[0].y0, p[0].y0); b.undo(); assert_eq!(look(&b), a);
+        // đã viết lời giải thì chỉ bỏ được phần thừa bên dưới
+        let y = p[1].ink + 100.0; b.add(0, 0, &[Seg { a: [300.0, y], b: [500.0, y], r: [2.0; 2], d: [1.0; 2] }]); let q = parts(&b); assert!(q[1].ink > y && q[1].blank() < 5); let n = b.alive;
+        set_rows(&mut b, |k| k.min(1)); let q = parts(&b); assert!(q.iter().all(|p| p.blank() == 1), "{q:?}"); assert!(q[1].ink > q[1].y0 && q[1].y1 > q[1].ink && q[2].y0 >= q[1].y1 - 1.0); assert_eq!(b.alive, n); b.undo(); assert_eq!(parts(&b).iter().map(|p| p.blank()).collect::<Vec<_>>()[0], 5); b.redo(); assert_eq!(parts(&b)[2].blank(), 1);
+        let p = parts(&b)[0]; assert!(add_rows(&mut b, p, -9).len() > 0); let p = parts(&b)[0]; assert_eq!(p.blank(), 0); assert!(add_rows(&mut b, p, -1).is_empty());
+    }
+    #[test] fn blank_rows_survive_saving() {
+        let mut l = crate::store::Lesson::default(); l.pages[0].1 = page("Câu 1. A.\n\nCâu 2. B.", 6).pages.remove(0); let p = parts(&l.pages[0].1); let (m, _, _) = crate::store::Lesson::parse(&l.full()).unwrap(); let q = parts(&m.pages[0].1); assert_eq!(p.iter().map(|p| (p.y0, p.y1, p.blank())).collect::<Vec<_>>(), q.iter().map(|p| (p.y0, p.y1, p.blank())).collect::<Vec<_>>());
+    }
+    #[test] fn figures_move_with_the_question() {
+        let mut b = page("Câu 1. A \\includegraphics{co.png} \\includegraphics{mat.png}\n\nCâu 2. B \\includegraphics{co.png}", 3).pages.remove(0); let im = |b: &Board| b.strokes.iter().filter(|s| s.alive && s.img != geo::NONE).map(|s| s.bbox.y0).collect::<Vec<_>>(); let a = im(&b); assert_eq!(a.len(), 2); let p = parts(&b)[0]; add_rows(&mut b, p, 2); let c = im(&b); assert_eq!((c[0] - a[0], c[1] - a[1]), (0.0, 110.0));
+    }
+    #[test] fn odd_input_never_panics() {
+        let s = include_str!("../de-mau.tex"); let c: Vec<char> = s.chars().collect(); let mut r = Rng(9);
+        for k in 0..150 { let a = (r.f() * c.len() as f32) as usize; let n = (r.f() * 900.0) as usize; let mut t: Vec<char> = c[a..(a + n).min(c.len())].to_vec(); for _ in 0..6 { if t.is_empty() { break; } let i = (r.f() * t.len() as f32) as usize % t.len(); match k % 3 { 0 => { t.remove(i); } 1 => t[i] = ['{', '}', '$', '\\', '&', '[', ']', '%', '^'][(r.f() * 9.0) as usize % 9], _ => t.insert(i, '\\') } } let t: String = t.into_iter().collect(); page(&t, 2); }
+        for t in ["", "\\", "$", "{", "}", "\\begin{ex}", "\\choice", "\\frac", "$\\left($", "\\newcommand{\\a}{\\a}\\a", "\\newcommand{\\a}{\\b x}\\newcommand{\\b}{\\a y}\\a", "$x^{y^{z^{w}}}_$", "\\begin{tabular}", "\\tkzTabInit", "\\begin{tikzpicture}\\tkzTabInit{}{}\\end{tikzpicture}", "\\ce{", "😀"] { page(t, 1); }
+        page(&"{".repeat(5000), 1); page(&"\\sqrt{".repeat(3000), 1); page(&format!("${}$", "\\frac{a}{".repeat(300)), 1);
+    }
+}

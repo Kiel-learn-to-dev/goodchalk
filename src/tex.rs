@@ -127,7 +127,7 @@ impl P {
         self.trim(); let mut v = std::mem::take(&mut self.cur); let mut lead = std::mem::take(&mut self.lead); if v.is_empty() && lead.is_empty() { return; }
         let w = |k: usize, v: &[In]| if let Some(In::Word(w, _)) = v.get(k) { w.to_lowercase() } else { String::new() };
         if self.list == 0 && lead.is_empty() && !self.center {
-            let k = match (w(0, &v).as_str(), w(2, &v).as_str()) { ("câu" | "bài" | "question", _) => 2, ("ví", "dụ") => 4, ("bài", "tập") => 4, _ => 0 };
+            let k = match (w(0, &v).as_str(), w(2, &v).as_str()) { ("bài", "tập") | ("ví", "dụ") => 4, ("câu" | "bài" | "question", _) => 2, _ => 0 };
             if k > 0 && w(k, &v).starts_with(|c: char| c.is_ascii_digit()) && matches!(v.get(k - 1), Some(In::Sp)) {
                 let end = v.iter().take(k + 7).enumerate().skip(k).take_while(|(_, x)| matches!(x, In::Word(..) | In::Sp)).find(|(_, x)| matches!(x, In::Word(w, _) if w.ends_with(['.', ':', ')']))).map_or(k, |x| x.0);
                 let mut rest = v.split_off(end + 1); while matches!(rest.first(), Some(In::Sp | In::Br)) { rest.remove(0); } self.d.b.push(Bl::Q(hi(v))); self.inq = true; v = rest;
@@ -263,7 +263,7 @@ impl P {
             if v.iter().all(|c| c.is_empty()) && line && t.rows.len() + 1 > 1 && row.len() == 1 { t.hl.push(true); line = false; continue; } while t.hl.len() < t.rows.len() { t.hl.push(false); } if t.hl.len() == t.rows.len() { t.hl.push(line); } line = false; t.rows.push(v);
         }
         t.hl.resize(t.rows.len() + 1, false); if line { *t.hl.last_mut().unwrap() = true; } let n = t.rows.iter().map(|r| r.len()).max().unwrap_or(0);
-        while t.cols.len() < n { let c = if pair { if t.cols.len() % 2 == 0 { 'r' } else { 'l' } } else { 'c' }; t.cols.push(c); t.vl.push(false); } t.vl.resize(t.cols.len() + 1, false); if pair { t.gap = 0.0; } t
+        while t.cols.len() < n { let c = if pair { if t.cols.len() % 2 == 0 { 'r' } else { 'l' } } else { 'c' }; t.cols.push(c); t.vl.push(false); } t.vl.resize(t.cols.len() + 1, false); if pair { t.gap = 0.24; } t
     }
 
     // ---- công thức ----
@@ -336,6 +336,7 @@ impl P {
             '0'..='9' => { let mut s = String::new(); while i < q.len() && q[i].is_ascii_digit() { s.push(q[i]); i += 1; } let v = s.chars().map(|c| M::Ch(c, Cls::Ord)).collect::<Vec<_>>(); if tail { script(&mut o, false, v); } else { o.extend(v); o.push(M::Sp(0.08)); } }
             '+' | '-' if tail && q.get(i + 1).is_none_or(|c| c.is_whitespace()) && i > 0 && !q[i - 1].is_whitespace() => { i += 1; script(&mut o, true, vec![M::Ch(if c == '-' { '−' } else { '+' }, Cls::Ord)]); }
             '+' => { i += 1; o.push(M::Ch('+', Cls::Bin)); tail = false; } '-' => { i += 1; o.push(M::Ch('−', Cls::Ord)); } '=' => { i += 1; o.push(M::Ch('=', Cls::Ord)); } ' ' => { i += 1; tail = false; } '(' | '[' => { i += 1; o.push(M::Ch(c, Cls::Ord)); tail = false; } ')' | ']' => { i += 1; o.push(M::Ch(c, Cls::Ord)); tail = true; }
+            'v' if q.get(i + 1).is_none_or(|c| c.is_whitespace()) && (i == 0 || q[i - 1].is_whitespace()) => { i += 1; o.push(M::Ch('↓', Cls::Ord)); }
             _ if c.is_alphabetic() => { let mut s = String::from(c); i += 1; while i < q.len() && q[i].is_lowercase() && c.is_uppercase() { s.push(q[i]); i += 1; } o.push(up(&s)); tail = true; }
             _ => { i += 1; o.push(M::Ch(if c == '*' { '⋅' } else { c }, Cls::Ord)); } } }
         o
@@ -401,11 +402,38 @@ pub fn symbol(n: &str) -> Option<(char, Cls)> {
         "pm" => ('±', Bin), "mp" => ('∓', Bin), "times" => ('×', Bin), "div" => ('÷', Bin), "cdot" => ('⋅', Bin), "circ" => ('∘', Bin), "cup" => ('∪', Bin), "cap" => ('∩', Bin), "setminus" | "backslash" | "smallsetminus" => ('∖', Bin), "ast" | "star" => ('*', Bin), "bullet" => ('•', Bin), "wedge" | "land" => ('Λ', Bin), "vee" | "lor" => ('V', Bin),
         "infty" => ('∞', Ord), "varnothing" | "emptyset" => ('∅', Ord), "forall" => ('∀', Ord), "exists" => ('∃', Ord), "partial" => ('∂', Ord), "nabla" => ('∇', Ord), "degree" => ('°', Ord), "prime" => ('′', Ord), "angle" => ('∠', Ord), "triangle" | "vartriangle" => ('△', Ord), "square" | "Box" => ('□', Ord), "ell" => ('ℓ', Ord), "hbar" => ('ℏ', Ord),
         "ldots" | "dots" | "dotsc" => ('…', Ord), "cdots" | "dotsb" => ('⋯', Ord), "vdots" => ('⋮', Ord), "ddots" => ('⋱', Ord), "colon" => (':', Punct), "vert" | "lvert" | "rvert" => ('|', Ord),
-        "sum" => ('∑', Ord), "prod" => ('∏', Ord), "int" | "oint" => ('∫', Ord), "iint" => ('∬', Ord), "therefore" => ('⇒', Rel), "imath" => ('ı', Ord), "jmath" => ('ȷ', Ord), "R" => ('ℝ', Ord), "N" => ('ℕ', Ord), "Z" => ('ℤ', Ord), "Q" => ('ℚ', Ord), _ => return None })
+        "sum" => ('∑', Ord), "prod" => ('∏', Ord), "int" | "oint" => ('∫', Ord), "iint" => ('∬', Ord), "lnot" | "neg" => ('¬', Ord), "therefore" => ('⇒', Rel), "imath" => ('ı', Ord), "jmath" => ('ȷ', Ord), "R" => ('ℝ', Ord), "N" => ('ℕ', Ord), "Z" => ('ℤ', Ord), "Q" => ('ℚ', Ord), _ => return None })
 }
 
 /// Đề không đánh dấu câu nào thì coi mỗi mục, hoặc mỗi đoạn, là một câu để vẫn thêm bớt dòng được.
 pub fn ensure_questions(d: &mut Doc) {
     if d.b.iter().any(|b| matches!(b, Bl::Q(_))) { return; } let leads = d.b.iter().any(|b| matches!(b, Bl::P { lead, indent: 0, .. } if !lead.is_empty()));
     let mut o = vec![]; for b in std::mem::take(&mut d.b) { match b { Bl::P { lead, ins, center, indent: 0 } if !lead.is_empty() => { o.push(Bl::Q(lead)); o.push(Bl::P { lead: vec![], ins, center, indent: 0 }); } b => { if !leads && matches!(b, Bl::P { center: false, .. }) { o.push(Bl::Q(vec![])); } o.push(b); } } } d.b = o;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn plain(v: &[In]) -> String { v.iter().map(|i| match i { In::Word(w, _) => w.clone(), In::Sp => " ".into(), In::Math(m, _) => format!("${}", m.len()), In::Br => "/".into(), _ => "#".into() }).collect() }
+    fn qs(s: &str) -> Vec<String> { parse(s).b.iter().filter_map(|b| if let Bl::Q(v) = b { Some(plain(v)) } else { None }).collect() }
+    fn opts(s: &str) -> Vec<Vec<String>> { parse(s).b.iter().filter_map(|b| if let Bl::Ch { opts, .. } = b { Some(opts.iter().map(|o| plain(o)).collect()) } else { None }).collect() }
+    #[test] fn questions_in_every_common_form() {
+        assert_eq!(qs("\\begin{ex}A\\end{ex}\\begin{ex}%[2D1]\nB\\end{ex}\\begin{bt}C\\end{bt}"), ["Câu 1.", "Câu 2.", "Bài 1."]);
+        assert_eq!(qs("\\begin{enumerate}\\item A \\begin{enumerate}\\item x\\end{enumerate}\\item B\\end{enumerate}"), ["Câu 1.", "Câu 2."]);
+        assert_eq!(qs("\\begin{enumerate}[label=\\textbf{Câu \\arabic*:}, start=4]\\item A\\item B\\end{enumerate}"), ["Câu 4:", "Câu 5:"]);
+        assert_eq!(qs("\\textbf{Câu 7.} Cho\n\nBài 2 (1,5 điểm): Tính\n\nCâu này không phải nhãn"), ["Câu 7.", "Bài 2 (1,5 điểm):"]);
+        assert_eq!(qs("\\begin{questions}\\question A \\begin{choices}\\choice 1\\CorrectChoice 2\\end{choices}\\question B\\end{questions}"), ["Câu 1.", "Câu 2."]);
+        assert_eq!(qs("Đoạn một.\n\nĐoạn hai.").len(), 2);
+    }
+    #[test] fn choices_in_every_common_form() {
+        let w = vec![vec!["một", "hai", "ba", "bốn"]]; for s in ["\\choice{một}{\\True hai}{ba}{bốn}", "\\choice\n{một}\n{hai}% ghi chú\n{ba}\n{\\True bốn}", "Câu 1. Hỏi?\\\\ A. một \\quad B. hai \\quad C. ba \\quad D. bốn", "Hỏi\n\n\\textbf{A.} một\\hfill \\textbf{B.} hai \\textbf{C.} ba \\textbf{D.} bốn", "\\begin{enumerate}[label=\\Alph*.]\\item một\\item hai\\item ba\\item bốn\\end{enumerate}", "\\begin{enumerate}[A.]\\item một\\item hai\\item ba\\item bốn\\end{enumerate}"] { assert_eq!(opts(s), w, "{s}"); }
+    }
+    #[test] fn answers_and_comments_stay_hidden() { let d = parse("\\begin{ex}Đề % bí mật\n\\choice{a}{b}{c}{\\True d}\\loigiai{Đáp số \\begin{tikzpicture}\\end{tikzpicture}}\\end{ex}\\begin{solution}zz\\end{solution}"); let t = format!("{:?}", d.b); assert!(!t.contains("bí") && !t.contains("Đáp") && !t.contains("zz")); assert_eq!((d.solutions, d.tikz), (2, 0)); assert!(d.unknown.is_empty()); }
+    #[test] fn math_structure() {
+        let mut p = P::default(); let f = p.mlist("\\frac12"); assert!(matches!(&f[..], [M::Frac(a, b, 0)] if a.len() == 1 && b.len() == 1)); assert!(matches!(&p.mlist("x_1^2")[..], [M::Scr { sup, sub, .. }] if sup.len() == 1 && sub.len() == 1)); assert!(matches!(&p.mlist("f''")[..], [_, ..]));
+        assert!(matches!(&p.mlist("2,5")[1], M::Ch(',', Cls::Ord))); assert!(matches!(&p.mlist("a, b")[1], M::Ch(',', Cls::Punct))); assert!(matches!(&p.mlist("\\left(\\left[a\\right]\\right.")[..], [M::Del('(', v, '.')] if matches!(v[..], [M::Del('[', _, ']')])));
+        assert!(matches!(&p.mlist("\\heva{&x=1\\\\&y=2}")[..], [M::Tab(t)] if t.rows.len() == 2 && t.l == '{')); assert!(matches!(&p.mlist("\\lim\\limits_{x\\to0}")[..], [M::Scr { lim: true, .. }])); assert!(matches!(&p.mlist("a\\not=b")[1], M::Ch('≠', _)));
+        let c = p.ce("Fe2(SO4)3"); assert_eq!(c.iter().filter(|m| matches!(m, M::Scr { .. })).count(), 3); assert!(matches!(&p.ce("SO4^2-")[..], [M::Txt(_), M::Scr { sup, sub, .. }] if sup.len() == 2 && sub.len() == 1));
+    }
+    #[test] fn own_macros() { let d = parse("\\newcommand{\\R}{\\mathbb{R}}\\newcommand{\\cb}[2][3]{\\sqrt[#1]{#2}}\\begin{document}Cho $\\R, \\cb{x}, \\cb[4]{y}$\\end{document}"); let t = format!("{:?}", d.b); assert!(t.contains('ℝ') && t.contains("Ch('3'") && t.contains("Ch('4'"), "{t}"); }
 }

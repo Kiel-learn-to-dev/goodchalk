@@ -1,9 +1,9 @@
-//! Xem trước một đề .tex dưới dạng SVG: cargo run --release --example xem_de -- de.tex ra.svg [cỡ chữ] [số dòng trống]
+//! Xem trước một đề .tex dưới dạng SVG: cargo run --release --example xem_de -- de.tex ra.svg [cỡ chữ] [số dòng trống] [chỉ trang này]
 use bangphan::*;
 fn main() {
     let a: Vec<String> = std::env::args().collect(); let src = std::fs::read_to_string(&a[1]).unwrap(); let d = tex::parse(&src);
     let f = |i: usize, d: f32| a.get(i).and_then(|v| v.parse().ok()).unwrap_or(d); let st = de::Style::of((WHITE, 2.2, Feel { contrast: 0.6, direction: false, kind: 0 }), f(3, 54.0), f(4, 4.0) as u32);
-    let r = de::write(&d, &st, &mut |_| None); println!("{} trang, {} câu, lệnh lạ {:?}, thiếu chữ {}, tikz {}, giấu {} lời giải", r.pages.len(), r.questions, d.unknown, r.lost, d.tikz, d.solutions);
+    let mut r = de::write(&d, &st, &mut |_| None); if let Some(k) = a.get(5).and_then(|v| v.parse::<usize>().ok()) { r.pages = vec![r.pages.remove(k)]; } println!("{} trang, {} câu, lệnh lạ {:?}, thiếu chữ {}, tikz {}, giấu {} lời giải", r.pages.len(), r.questions, d.unknown, r.lost, d.tikz, d.solutions);
     let mut o = String::new(); let h: f32 = r.pages.iter().map(|b| page_height(b.bottom) + GAP).sum(); let n: usize = r.pages.iter().map(|b| b.segs.len()).sum(); println!("{n} đoạn");
     o += &format!("<svg xmlns='http://www.w3.org/2000/svg' width='1250' height='{}' viewBox='0 0 2500 {h}'><rect width='2500' height='{h}' fill='#036e34'/><g stroke='#26734d' stroke-width='2'>", h / 2.0); let mut y0 = 0.0;
     for b in &r.pages { let ph = page_height(b.bottom); let mut y = 0.0; while y < ph { o += &format!("<path d='M0 {0}H2500'/>", y0 + y); y += 55.0; } let mut x = 0.0; while x < 2500.0 { o += &format!("<path d='M{x} {y0}V{}'/>", y0 + ph); x += 55.0; } y0 += ph + GAP; }
