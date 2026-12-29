@@ -5,10 +5,12 @@ use windows::core::Result;
 
 /// Đang hỏi việc gì. Thêm công cụ cần gõ chữ thì thêm một biến ở đây, một dòng ở `keys`, và một nhánh trong `App::answer`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum Ask { PdfPages, System }
+pub enum Ask { PdfPages, System, /// phương trình hóa học
+    HoaPt, /// tên chất hữu cơ
+    HuuCo }
 impl Ask {
     /// Các hàng phím bấm. `⌫` xóa, `↵` xuống dòng.
-    fn keys(self) -> &'static [&'static str] { match self { Ask::PdfPages => &["12345⌫", "67890-,"], Ask::System => &["789xy≤≥⌫", "456+-<>↵", "1230,/;="] } }
+    fn keys(self) -> &'static [&'static str] { match self { Ask::PdfPages => &["12345⌫", "67890-,"], Ask::System => &["789xy≤≥⌫", "456+-<>↵", "1230,/;="], Ask::HoaPt => &["CHONSPKFI⌫", "ABMZaeglnu", "0123456789", "+→⇌|()[]^v", "°,x "], Ask::HuuCo => &["qwertyuiop⌫", "asdfghjkl-", "zxcvbnm, ", "CONBFS=#()", "0123456789"] } }
     /// Nhiều dòng thì Enter là xuống dòng, xong bấm nút hoặc Ctrl+Enter.
     fn lines(self) -> usize { match self { Ask::System => 6, _ => 1 } }
 }
@@ -20,7 +22,7 @@ impl App {
         let s = self.s; let text: Vec<char> = if start.is_empty() { self.typed.get(&kind).cloned().unwrap_or_default() } else { start.into() }.chars().collect();
         let rows = kind.keys(); let cols = rows.iter().map(|r| r.chars().count()).max().unwrap_or(1) as f32; let (kw, kh) = (52.0, 44.0); let w = (cols * kw + 28.0).max(440.0); let box_h = kind.lines() as f32 * 28.0 + 14.0; let y0 = 44.0 + box_h + 30.0; let h = y0 + rows.len() as f32 * kh + 62.0;
         let mut keys = vec![]; let x0 = (w - cols * kw) / 2.0; let mut add = |x: f32, y: f32, w: f32, h: f32, a: Act, l: String| keys.push(Btn { r: [x * s, y * s, (x + w) * s, (y + h) * s], a, label: l });
-        for (j, r) in rows.iter().enumerate() { for (i, c) in r.chars().enumerate() { add(x0 + i as f32 * kw, y0 + j as f32 * kh, kw - 4.0, kh - 4.0, Act::Type(c), match c { '↵' => "Dòng".into(), '⌫' => "Xóa".into(), '-' if kind == Ask::System => "−".into(), c => c.to_string() }); } }
+        for (j, r) in rows.iter().enumerate() { for (i, c) in r.chars().enumerate() { add(x0 + i as f32 * kw, y0 + j as f32 * kh, kw - 4.0, kh - 4.0, Act::Type(c), match c { '↵' => "Dòng".into(), '⌫' => "Xóa".into(), ' ' => "Cách".into(), '-' if kind == Ask::System => "−".into(), c => c.to_string() }); } }
         add(w - 240.0, h - 50.0, 106.0, 38.0, Act::EntryEnd(false), "Thôi".into()); add(w - 126.0, h - 50.0, 112.0, 38.0, Act::EntryEnd(true), "Xong".into());
         self.pop = None; self.entry = Some(Entry { kind, p: self.g.panel(w * s, h * s)?, title: title.into(), hint: hint.into(), at: text.len(), text, err: String::new(), keys, dirty: true }); self.dirty = true; Ok(())
     }
