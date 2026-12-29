@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 const MAGIC: &[u8; 8] = b"BPHAN01\n";
 
 /// Một trang: `uid` không đổi suốt đời bài, thứ tự trang nằm trong `Lesson::order`.
-pub struct Lesson { pub pages: Vec<(u32, Board)>, pub images: Vec<Vec<u8>>, pub next_uid: u32 }
-impl Default for Lesson { fn default() -> Self { Lesson { pages: vec![(0, Board::default())], images: vec![], next_uid: 1 } } }
+pub struct Lesson { pub pages: Vec<(u32, Board)>, pub images: Vec<Vec<u8>>, pub next_uid: u32, /// số ảnh đã nằm trong file
+    pub saved: usize, pub order_dirty: bool }
+impl Default for Lesson { fn default() -> Self { Lesson { pages: vec![(0, Board::default())], images: vec![], next_uid: 1, saved: 0, order_dirty: false } } }
 
 #[derive(Default)]
 struct W(Vec<u8>);
@@ -55,6 +56,8 @@ fn read_geo(r: &mut Rd) -> Option<Geo> {
 impl Lesson {
     pub fn page_list(&self) -> Vec<u8> { let mut w = W::default(); w.u8(PAGES); w.u32(self.pages.len() as u32); for p in &self.pages { w.u32(p.0); } let mut o = vec![]; frame(&mut o, &w.0); o }
     pub fn image_rec(&self, i: usize) -> Vec<u8> { let mut b = vec![IMG]; b.extend(&self.images[i]); let mut o = vec![]; frame(&mut o, &b); o }
+    /// Phần đầu của file mới; nội dung các trang ghi nối sau bằng `drain`.
+    pub fn header(&self) -> Vec<u8> { let mut o = MAGIC.to_vec(); for i in 0..self.images.len() { o.extend(self.image_rec(i)); } o.extend(self.page_list()); o }
     /// Lấy ra những gì trang `p` vừa thay đổi, sẵn để ghi thêm vào file.
     pub fn drain(&mut self, p: usize) -> Vec<u8> {
         let (uid, b) = &mut self.pages[p]; let uid = *uid; let log = std::mem::take(&mut b.log); let mut o = vec![]; let last_geo = log.iter().rposition(|l| *l == Log::Geo);
@@ -78,7 +81,7 @@ impl Lesson {
     /// Đọc bài. Trả về cả số byte lành: phần đuôi ghi dở bị bỏ qua. Số cuối là tỉ lệ đã chết trong file.
     pub fn parse(d: &[u8]) -> Option<(Lesson, usize, f32)> {
         if d.len() < 8 || &d[..8] != MAGIC { return None; }
-        let mut l = Lesson { pages: vec![], images: vec![], next_uid: 0 }; let mut store: std::collections::HashMap<u32, Board> = Default::default(); let mut order = vec![0u32]; let mut at = 8;
+        let mut l = Lesson { pages: vec![], images: vec![], next_uid: 0, saved: 0, order_dirty: false }; let mut store: std::collections::HashMap<u32, Board> = Default::default(); let mut order = vec![0u32]; let mut at = 8;
         while d.len() - at >= 8 {
             let n = u32::from_le_bytes(d[at..at + 4].try_into().unwrap()) as usize; let c = u32::from_le_bytes(d[at + 4..at + 8].try_into().unwrap());
             if n > d.len() - at - 8 || n == 0 || crc(&d[at + 8..at + 8 + n]) != c { break; }

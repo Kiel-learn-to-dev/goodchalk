@@ -2,6 +2,7 @@
 //! Đơn vị: "đơn vị bảng", cùng thang với trang Scrble (rộng 2500).
 
 pub mod geo;
+pub mod sound;
 pub mod store;
 use std::rc::Rc;
 use geo::{Geo, NONE};
@@ -407,6 +408,39 @@ pub fn grain(n: usize, blotch: f32) -> Vec<u8> {
     o
 }
 
+/// Con trỏ viên phấn, ảnh RGBA cạnh `n`, đầu phấn nằm ở `CHALK_TIP * n`. `k` là tỉ lệ màn hình.
+pub const CHALK_TIP: [f32; 2] = [0.06, 0.90];
+pub fn chalk_cursor(n: usize, k: f32, col: [f32; 3]) -> Vec<u8> {
+    let (sn, cs) = (-50.0f32).to_radians().sin_cos(); let tip = [CHALK_TIP[0] * n as f32, CHALK_TIP[1] * n as f32]; let (len, hw) = (100.0 * k, 7.2 * k); let coat = 30.0 * k; let mut rng = Rng(77);
+    // nửa bề rộng tại khoảng cách t tính từ đầu phấn: đầu đã mòn tròn, thân thẳng
+    let half = |t: f32| { let nose = hw * 1.15; if t < 0.0 || t > len { 0.0 } else if t < nose { let q = 1.0 - t / nose; hw * (1.0 - q * q).max(0.0).sqrt() } else { hw } };
+    let lum = 0.3 * col[0] + 0.59 * col[1] + 0.11 * col[2]; let mut o = vec![0u8; n * n * 4];
+    for y in 0..n { for x in 0..n {
+        let g = (rng.f() - 0.5) * 0.05; let mut a = [0.0f32; 4];
+        for sy in 0..4 { for sx in 0..4 {
+            let p = [x as f32 + (sx as f32 + 0.5) / 4.0 - tip[0], y as f32 + (sy as f32 + 0.5) / 4.0 - tip[1]];
+            let (t, d) = (p[0] * cs + p[1] * sn, -p[0] * sn + p[1] * cs); let h = half(t);
+            // nắp sau hình bầu dục cho thấy đây là một thỏi tròn
+            let e = ((t - len) / (hw * 0.38)).powi(2) + (d / hw).powi(2);
+            let c = if e <= 1.0 { let v = 1.0 - 0.10 * (d / hw + 0.3); Some([v, v, v]) }
+            else if h > 0.0 && d.abs() <= h {
+                let q = d / hw; let gloss = (-((q + 0.38) / if t > coat { 0.16 } else { 0.42 }).powi(2)).exp();
+                let mut v = 0.90 - 0.34 * ((q + 0.15).max(0.0)).powi(2) - 0.10 * (-(q + 0.55)).max(0.0) + g; let w = if t > coat { 0.42 } else { 0.16 } * gloss;
+                if (t - coat).abs() < 0.7 * k { v *= 0.82; } if h - d.abs() < 0.8 * k { v *= 0.80; }
+                v += w * 0.25; Some([v + w * 0.25, v + w * 0.25, v + w * 0.25])
+            } else { None };
+            match c {
+                Some(v) => { for i in 0..3 { let b = if lum < 0.2 { col[i] * 0.8 + 0.16 } else { col[i] }; let m = b * v[i] + (v[i] - 0.95).max(0.0) * 0.9; a[i] += m.clamp(0.0, 1.0); } a[3] += 1.0; }
+                None => { // bóng đổ nhẹ xuống mặt bảng, càng xa đầu phấn càng rời ra
+                    let q = [p[0] - 2.0 * k - t.max(0.0) * 0.05, p[1] - 2.0 * k - t.max(0.0) * 0.07]; let (t2, d2) = (q[0] * cs + q[1] * sn, -q[0] * sn + q[1] * cs);
+                    if t2 > 0.0 && t2 < len { a[3] += 0.26 * (1.0 - ((d2.abs() - hw * 0.4) / (hw * 0.95)).clamp(0.0, 1.0)); } }
+            }
+        } }
+        let i = (y * n + x) * 4; let w = a[3]; if w > 0.0 { for c in 0..3 { o[i + c] = (a[c] / w * 255.0) as u8; } o[i + 3] = (w / 16.0 * 255.0) as u8; }
+    } }
+    o
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -488,6 +522,11 @@ mod tests {
         assert_eq!(l.iter().map(|v| v.len()).sum::<usize>(), ids.len());
         for (i, &x) in ids.iter().enumerate() { for &y in &ids[i + 1..] { if b.strokes[x as usize].bbox.hits(&b.strokes[y as usize].bbox) { assert!(pos(x) < pos(y)); } } }
         assert!(l.len() * 5 < ids.len(), "{} luot cho {} net", l.len(), ids.len());
+    }
+    #[test] fn chalk_cursor_touches_its_tip() {
+        let n = 128; let c = chalk_cursor(n, 1.0, [1.0, 0.9, 0.0]); if let Ok(p) = std::env::var("CHALK_OUT") { for (i, q) in [[0.96, 0.97, 0.94], [1.0, 0.9, 0.0], [0.18, 0.94, 1.0], [1.0, 0.62, 0.72], [0.06, 0.08, 0.07]].iter().enumerate() { std::fs::write(format!("{p}{i}.rgba"), chalk_cursor(n, 1.0, *q)).unwrap(); } }
+        let a = |x: i32, y: i32| c[((y * n as i32 + x) * 4 + 3) as usize]; let (x, y) = ((CHALK_TIP[0] * 128.0) as i32, (CHALK_TIP[1] * 128.0) as i32);
+        assert!(a(x + 2, y - 2) > 200); assert!(a(x - 3, y + 1) < 90); assert_eq!(a(3, 3), 0); assert_eq!(a(120, 120), 0);
     }
     #[test] fn grain_uniform() { let g = grain(128, 1.1); assert_eq!(g.iter().filter(|&&x| x < 128).count(), 128 * 64); }
 }

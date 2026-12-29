@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 #[cfg(windows)] mod gpu;
 #[cfg(windows)] mod app;
+#[cfg(windows)] mod audio;
 #[cfg(windows)]
 fn main() {
     // app sập thì để lại lý do thay vì tắt im lặng

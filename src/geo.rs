@@ -246,7 +246,7 @@ pub fn make(g: &mut Geo, t: T, a: Snap, b: Snap, line: u8, pen: Pen) {
     use std::f32::consts::*; let z = [0.0; 2];
     let named = !matches!(t, T::Circle); let a = g.point(a, pen, false); if t == T::Circle { g.name(a, b'O'); } else if named { g.name(a, 0); }
     let b = g.point(b, pen, named); if a == b { return; }
-    let mut ring = |g: &mut Geo, v: &[u32]| { for i in 0..v.len() { g.name(v[i], 0); } for i in 0..v.len() { g.seg(v[i], v[(i + 1) % v.len()], line, pen); } };
+    let ring = |g: &mut Geo, v: &[u32]| { for i in 0..v.len() { g.name(v[i], 0); } for i in 0..v.len() { g.seg(v[i], v[(i + 1) % v.len()], line, pen); } };
     match t {
         T::Seg => { g.seg(a, b, line, pen); }
         T::Circle => { let c = g.push(K::Circle, [a, b, 0, 0], z, pen); g.n[c as usize].line = line; if g.n[b as usize].k == K::Free && g.n[b as usize].name == 0 && !g.n.iter().any(|n| n.k == K::Seg && n.i[..2].contains(&b)) { g.n[b as usize].vis = false; } }

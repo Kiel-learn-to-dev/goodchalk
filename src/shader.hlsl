@@ -35,7 +35,7 @@ float4 ps_board(float4 pos:SV_Position):SV_Target {
   float2 p=(pos.xy+origin)/zoom;
   float3 c=float3(0x03,0x6e,0x34)/255.0;
   float2 q=p-55*round(p/55);
-  c=lerp(c,float3(0x26,0x73,0x4d)/255.0,max(grid(q.x,2),grid(q.y,2)));
+  if(zoom>0.15) c=lerp(c,float3(0x26,0x73,0x4d)/255.0,max(grid(q.x,2),grid(q.y,2)));
   c=lerp(c,float3(0xc4,0x72,0x8d)/255.0,max(grid(p.x-120,2.5),grid(p.x-(page.x-120),2.5)));
   if(any(p<0)||any(p>page)) c=float3(0.02,0.17,0.09);
   return float4(c,1);
@@ -58,3 +58,5 @@ float4 ps_ink(float4 pos:SV_Position):SV_Target {
   return float4(c*a,a);
 }
 float4 ps_copy(float4 pos:SV_Position):SV_Target { return t0.Load(int3(pos.xy-rect.xy,0)); }
+
+float4 ps_img(float4 pos:SV_Position):SV_Target { return t0.Sample(smp,(pos.xy-rect.xy)/(rect.zw-rect.xy)); }

@@ -1,5 +1,5 @@
 //! Direct3D 11: ô mực giữ sẵn, lớp nét đang viết, và bảng nút vẽ bằng Direct2D.
-use bangphan::{Board, Rect, Seg, PAGE_W};
+use bangphan::{geo::NONE, Board, Rect, Seg, PAGE_W};
 use std::collections::HashMap;
 use windows::core::{s, w, Interface, Result, PCSTR};
 use windows::Win32::Foundation::*;
@@ -8,6 +8,8 @@ use windows::Win32::Graphics::Direct3D::{Fxc::*, *};
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::DirectWrite::*;
 use windows::Win32::Graphics::Dxgi::{Common::*, *};
+use windows::Win32::Graphics::Imaging::*;
+use windows::Win32::System::Com::*;
 
 pub const TILE: i32 = 512;
 const DYN: usize = 8192;
@@ -21,6 +23,10 @@ struct Cb { origin: [f32; 2], zoom: f32, kind: f32, target: [f32; 2], page: [f32
 
 pub struct Tex { pub rtv: ID3D11RenderTargetView, pub srv: ID3D11ShaderResourceView, tex: ID3D11Texture2D }
 struct Tile { t: Tex, used: u64, valid: bool }
+/// Một hình chữ nhật dán lên màn hình.
+pub type Quad = (ID3D11ShaderResourceView, [f32; 4]);
+/// Nhóm nét cùng màu, cùng loại, vẽ đè lên bảng theo khung nhìn riêng.
+pub type Over = (Vec<Seg>, u8, u8, View);
 pub struct Panel { t: Tex, bmp: ID2D1Bitmap1, pub w: f32, pub h: f32 }
 
 /// Khung nhìn: `ox, oy` là góc trên trái cửa sổ theo px của trang, luôn là số nguyên.
@@ -31,13 +37,13 @@ pub struct Gpu {
     dev: ID3D11Device, ctx: ID3D11DeviceContext, swap: IDXGISwapChain1, pub wait: HANDLE, adapter: IDXGIAdapter,
     back: Option<ID3D11RenderTargetView>, pub w: i32, pub h: i32,
     vs_seg: ID3D11VertexShader, vs_quad: ID3D11VertexShader, ps_seg: ID3D11PixelShader, ps_board: ID3D11PixelShader,
-    ps_ink: ID3D11PixelShader, ps_copy: ID3D11PixelShader, layout: ID3D11InputLayout,
+    ps_ink: ID3D11PixelShader, ps_copy: ID3D11PixelShader, ps_img: ID3D11PixelShader, layout: ID3D11InputLayout,
     bmax: ID3D11BlendState, bover: ID3D11BlendState, bnone: ID3D11BlendState, rast: ID3D11RasterizerState,
     cb: ID3D11Buffer, dynb: ID3D11Buffer, grain: ID3D11ShaderResourceView, samp: ID3D11SamplerState,
     segb: ID3D11Buffer, seg_cap: usize, seg_len: usize,
     tile_mask: Tex, wet: Option<Tex>, tail: Option<Tex>, wet_drawn: usize, wet_view: Option<View>,
     tiles: HashMap<(i32, i32), Tile>, pool: Vec<Tex>, tile_key: (f32, f32), frame: u64,
-    pub d2: ID2D1DeviceContext, dw: IDWriteFactory,
+    pub d2: ID2D1DeviceContext, dw: IDWriteFactory, wic: IWICImagingFactory, imgs: HashMap<u32, ID3D11ShaderResourceView>,
 }
 
 fn sv(b: &ID3DBlob) -> &[u8] { unsafe { std::slice::from_raw_parts(b.GetBufferPointer() as *const u8, b.GetBufferSize()) } }
@@ -111,11 +117,11 @@ impl Gpu {
         let el = |n: PCSTR, o: u32| D3D11_INPUT_ELEMENT_DESC { SemanticName: n, SemanticIndex: 0, Format: DXGI_FORMAT_R32G32_FLOAT, InputSlot: 0, AlignedByteOffset: o, InputSlotClass: D3D11_INPUT_PER_INSTANCE_DATA, InstanceDataStepRate: 1 };
         dev.CreateInputLayout(&[el(s!("A"), 0), el(s!("B"), 8), el(s!("R"), 16), el(s!("D"), 24)], sv(&vb), Some(&mut layout))?;
         let ps = |e: PCSTR| -> Result<ID3D11PixelShader> { let b = compile(e, s!("ps_4_0"))?; let mut p = None; dev.CreatePixelShader(sv(&b), None, Some(&mut p))?; Ok(p.unwrap()) };
-        let (ps_seg, ps_board, ps_ink, ps_copy) = (ps(s!("ps_seg"))?, ps(s!("ps_board"))?, ps(s!("ps_ink"))?, ps(s!("ps_copy"))?);
+        let ps_img = ps(s!("ps_img"))?; let (ps_seg, ps_board, ps_ink, ps_copy) = (ps(s!("ps_seg"))?, ps(s!("ps_board"))?, ps(s!("ps_ink"))?, ps(s!("ps_copy"))?);
         let mut rast = None;
         dev.CreateRasterizerState(&D3D11_RASTERIZER_DESC { FillMode: D3D11_FILL_SOLID, CullMode: D3D11_CULL_NONE, DepthClipEnable: true.into(), ..Default::default() }, Some(&mut rast))?;
         let mut samp = None;
-        dev.CreateSamplerState(&D3D11_SAMPLER_DESC { Filter: D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT, AddressU: D3D11_TEXTURE_ADDRESS_WRAP, AddressV: D3D11_TEXTURE_ADDRESS_WRAP, AddressW: D3D11_TEXTURE_ADDRESS_WRAP, MaxLOD: f32::MAX, ComparisonFunc: D3D11_COMPARISON_NEVER, ..Default::default() }, Some(&mut samp))?;
+        dev.CreateSamplerState(&D3D11_SAMPLER_DESC { Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR, AddressU: D3D11_TEXTURE_ADDRESS_WRAP, AddressV: D3D11_TEXTURE_ADDRESS_WRAP, AddressW: D3D11_TEXTURE_ADDRESS_WRAP, MaxLOD: f32::MAX, ComparisonFunc: D3D11_COMPARISON_NEVER, ..Default::default() }, Some(&mut samp))?;
         let (g0, g1) = (bangphan::grain(512, 1.1), bangphan::grain(512, 0.15));
         let gd: Vec<u8> = g0.iter().zip(&g1).flat_map(|(a, b)| [*a, *b]).collect();
         let td = D3D11_TEXTURE2D_DESC { Width: 512, Height: 512, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_R8G8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_IMMUTABLE, BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32, ..Default::default() };
@@ -130,9 +136,9 @@ impl Gpu {
             bmax: blend(&dev, true, D3D11_BLEND_OP_MAX, D3D11_BLEND_ONE)?, bover: blend(&dev, true, D3D11_BLEND_OP_ADD, D3D11_BLEND_INV_SRC_ALPHA)?, bnone: blend(&dev, false, D3D11_BLEND_OP_ADD, D3D11_BLEND_ZERO)?,
             cb: buffer(&dev, std::mem::size_of::<Cb>(), D3D11_BIND_CONSTANT_BUFFER, true)?, dynb: buffer(&dev, DYN * 32, D3D11_BIND_VERTEX_BUFFER, true)?,
             segb: buffer(&dev, seg_cap * 32, D3D11_BIND_VERTEX_BUFFER, false)?, seg_cap, seg_len: 0, tile_mask: tex(&dev, TILE, TILE, DXGI_FORMAT_R8G8_UNORM)?,
-            dev, ctx, swap, wait, adapter, back: None, w, h, vs_seg: vs_seg.unwrap(), vs_quad: vs_quad.unwrap(), ps_seg, ps_board, ps_ink, ps_copy, layout: layout.unwrap(),
+            dev, ctx, swap, wait, adapter, back: None, w, h, vs_seg: vs_seg.unwrap(), vs_quad: vs_quad.unwrap(), ps_seg, ps_board, ps_ink, ps_copy, ps_img, layout: layout.unwrap(),
             rast: rast.unwrap(), grain: gs.unwrap(), samp: samp.unwrap(), wet: None, tail: None, wet_drawn: 0, wet_view: None,
-            tiles: HashMap::new(), pool: vec![], tile_key: (0.0, 0.0), frame: 0, d2, dw: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?,
+            tiles: HashMap::new(), pool: vec![], tile_key: (0.0, 0.0), frame: 0, d2, dw: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?, wic: CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?, imgs: HashMap::new(),
         };
         g.size_targets()?;
         Ok(g)
@@ -216,6 +222,8 @@ impl Gpu {
     /// Chồng một nhóm nét cùng màu, không đè nhau, lên một ô đã có.
     unsafe fn ink_tile(&self, k: (i32, i32), t: &Tex, b: &Board, ids: &[u32], v: &View) {
         let o = [(k.0 * TILE) as f32, (k.1 * TILE) as f32];
+        let im = b.strokes[ids[0] as usize].img;
+        if im != NONE { self.image(&t.rtv, TILE, TILE, im, &b.strokes[ids[0] as usize].bbox, &View { ox: o[0], oy: o[1], ..*v }); return; }
         let mut c = self.cb0(o, v, TILE, TILE); let mut bb = Rect::EMPTY;
         for &i in ids { let q = b.strokes[i as usize].bbox; bb = Rect { x0: bb.x0.min(q.x0), y0: bb.y0.min(q.y0), x1: bb.x1.max(q.x1), y1: bb.y1.max(q.y1) }; }
         let r = |x: f32, o: f32| (x * v.zoom - o).clamp(0.0, TILE as f32);
@@ -227,6 +235,60 @@ impl Gpu {
         for &i in ids { let s = &b.strokes[i as usize]; self.segs(&self.segb, s.first, s.count); }
         self.to(&t.rtv, TILE, TILE);
         self.quad(&self.ps_ink, &self.bover, &[Some(self.tile_mask.srv.clone()), None, Some(self.grain.clone())]);
+    }
+    unsafe fn image(&self, to: &ID3D11RenderTargetView, w: i32, h: i32, im: u32, r: &Rect, v: &View) {
+        let Some(t) = self.imgs.get(&im) else { return };
+        let mut c = self.cb0([v.ox, v.oy], v, w, h); c.rect = [r.x0 * v.zoom - v.ox, r.y0 * v.zoom - v.oy, r.x1 * v.zoom - v.ox, r.y1 * v.zoom - v.oy]; self.cbuf(c);
+        self.to(to, w, h); self.quad(&self.ps_img, &self.bover, &[Some(t.clone())]);
+    }
+    // ---- ảnh ----
+    pub fn drop_images(&mut self) { self.imgs.clear(); }
+    /// Giải mã ảnh, đưa lên card. Trả về kích thước điểm ảnh.
+    pub unsafe fn load_image(&mut self, id: u32, data: &[u8]) -> Result<(u32, u32)> {
+        let src = self.decode(data)?; let (mut w, mut h) = (0, 0); src.GetSize(&mut w, &mut h)?;
+        let mut px = vec![0u8; w as usize * h as usize * 4]; src.CopyPixels(std::ptr::null(), w * 4, &mut px)?;
+        let d = D3D11_TEXTURE2D_DESC { Width: w, Height: h, MipLevels: 0, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32, MiscFlags: D3D11_RESOURCE_MISC_GENERATE_MIPS.0 as u32, ..Default::default() };
+        let (mut t, mut s) = (None, None); self.dev.CreateTexture2D(&d, None, Some(&mut t))?; let t: ID3D11Texture2D = t.unwrap();
+        self.ctx.UpdateSubresource(&t, 0, None, px.as_ptr() as _, w * 4, 0); self.dev.CreateShaderResourceView(&t, None, Some(&mut s))?; let s = s.unwrap(); self.ctx.GenerateMips(&s);
+        self.imgs.insert(id, s); Ok((w, h))
+    }
+    /// Ảnh dạng PBGRA, cạnh dài tối đa 4096 điểm.
+    unsafe fn decode(&self, data: &[u8]) -> Result<IWICBitmapSource> {
+        let st = self.wic.CreateStream()?; st.InitializeFromMemory(data)?;
+        let f = self.wic.CreateDecoderFromStream(&st, std::ptr::null(), WICDecodeMetadataCacheOnLoad)?.GetFrame(0)?; let c = self.wic.CreateFormatConverter()?;
+        c.Initialize(&f, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?;
+        let (mut w, mut h) = (0, 0); c.GetSize(&mut w, &mut h)?; if w == 0 || h == 0 { return Err(E_INVALIDARG.into()); }
+        let k = 4096.0 / w.max(h) as f32; if k >= 1.0 { return c.cast(); }
+        let q = self.wic.CreateBitmapScaler()?; q.Initialize(&c, ((w as f32 * k) as u32).max(1), ((h as f32 * k) as u32).max(1), WICBitmapInterpolationModeFant)?; q.cast()
+    }
+    /// Nén lại thành PNG, dùng cho ảnh chụp từ bộ nhớ tạm.
+    pub unsafe fn to_png(&self, data: &[u8]) -> Result<Vec<u8>> {
+        let src = self.decode(data)?; let (mut w, mut h) = (0, 0); src.GetSize(&mut w, &mut h)?;
+        let st = windows::Win32::System::Com::StructuredStorage::CreateStreamOnHGlobal(HGLOBAL::default(), true)?; let e = self.wic.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?; e.Initialize(&st, WICBitmapEncoderNoCache)?;
+        let mut f = None; let mut bag = None; e.CreateNewFrame(&mut f, &mut bag)?; let f = f.unwrap(); f.Initialize(None)?; f.SetSize(w, h)?; let mut pf = GUID_WICPixelFormat32bppBGRA; f.SetPixelFormat(&mut pf)?; f.WriteSource(&src, std::ptr::null())?; f.Commit()?; e.Commit()?;
+        let mut st2 = STATSTG::default(); st.Stat(&mut st2, STATFLAG_NONAME)?; let n = st2.cbSize as usize; st.Seek(0, STREAM_SEEK_SET, None)?;
+        let mut o = vec![0u8; n]; let mut got = 0; st.Read(o.as_mut_ptr() as _, n as u32, Some(&mut got)).ok()?; o.truncate(got as usize); Ok(o)
+    }
+    /// Ảnh thu nhỏ của một trang, rộng `w` điểm.
+    pub unsafe fn thumb(&mut self, b: &Board, w: f32, h: f32, old: Option<Tex>) -> Result<Tex> {
+        self.begin(); let t = match old { Some(t) => t, None => tex(&self.dev, TILE, TILE, DXGI_FORMAT_B8G8R8A8_UNORM)? };
+        let v = View { ox: 0.0, oy: 0.0, zoom: w / PAGE_W, page_h: 1e6 }; let r = Rect { x0: 0.0, y0: 0.0, x1: PAGE_W, y1: h / v.zoom };
+        self.cbuf(self.cb0([0.0; 2], &v, TILE, TILE)); self.to(&t.rtv, TILE, TILE); self.quad(&self.ps_board, &self.bnone, &[]);
+        let mut ids = vec![]; b.query(&r, &mut ids); let mut g: Vec<((u8, u8), Vec<Seg>)> = vec![];
+        for i in ids { let s = &b.strokes[i as usize]; if s.img != NONE { self.image(&t.rtv, TILE, TILE, s.img, &s.bbox, &v); continue; }
+            let q = &b.segs[s.first as usize..(s.first + s.count) as usize]; let k = (s.color, s.kind); match g.iter_mut().find(|x| x.0 == k) { Some(x) => x.1.extend_from_slice(q), None => g.push((k, q.to_vec())) } }
+        for ((color, kind), q) in g {
+            let mut c = self.cb0([0.0; 2], &v, TILE, TILE); c.color = COLORS[color as usize]; c.kind = kind.max(2) as f32; self.cbuf(c);
+            self.to(&self.tile_mask.rtv, TILE, TILE); self.ctx.ClearRenderTargetView(&self.tile_mask.rtv, &[0.0; 4]); self.dyn_segs(&q);
+            self.to(&t.rtv, TILE, TILE); self.quad(&self.ps_ink, &self.bover, &[Some(self.tile_mask.srv.clone()), None, Some(self.grain.clone())]);
+        }
+        Ok(t)
+    }
+    /// Vẽ dụng cụ, khung chọn, laser thẳng lên khung hình sắp hiện.
+    pub unsafe fn overlay(&self, f: impl FnOnce(&Paint)) -> Result<()> {
+        let sf: IDXGISurface = self.swap.GetBuffer(0)?; self.ctx.OMSetRenderTargets(None, None);
+        let p = D2D1_BITMAP_PROPERTIES1 { pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_IGNORE }, dpiX: 96.0, dpiY: 96.0, bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW, ..Default::default() };
+        let b = self.d2.CreateBitmapFromDxgiSurface(&sf, Some(&p))?; self.d2.SetTarget(&b); self.d2.BeginDraw(); f(&Paint(&self.d2)); let r = self.d2.EndDraw(None, None); self.d2.SetTarget(None); r
     }
     /// Nét vừa viết xong: chỉ chồng lên các ô nó chạm, không vẽ lại nét cũ.
     pub unsafe fn commit(&mut self, b: &Board, id: u32, v: &View) -> Result<()> {
@@ -244,7 +306,7 @@ impl Gpu {
         t.valid = true; t.used = self.frame; self.tiles.insert(k, t); Ok(())
     }
     /// Vẽ một khung. Trả về true nếu còn ô chưa dựng xong.
-    pub unsafe fn frame(&mut self, b: &Board, v: &View, wet: Option<(&[Seg], Seg, u8, u8)>, figs: &[(&[Seg], u8, u8)], panels: &[(&Panel, f32, f32)], samples: &[(Vec<Seg>, u8, u8)], prefetch: bool) -> Result<bool> {
+    pub unsafe fn frame(&mut self, b: &Board, v: &View, wet: Option<(&[Seg], Seg, u8, u8)>, overs: &[Over], imgs: &[(u32, Rect, View)], panels: &[Quad], samples: &[Over], prefetch: bool) -> Result<bool> {
         self.frame += 1; self.begin(); self.sync_segs(&b.segs)?;
         if self.tile_key != (v.zoom, v.page_h) { self.drop_tiles(); self.tile_key = (v.zoom, v.page_h); }
         let (tx0, tx1) = ((v.ox.max(0.0) as i32).div_euclid(TILE), ((v.ox + self.w as f32).min(PAGE_W * v.zoom) as i32 - 1).div_euclid(TILE));
@@ -284,25 +346,26 @@ impl Gpu {
             c.rect = [px, py, px + TILE as f32, py + TILE as f32]; self.cbuf(c);
             match self.tiles.get(&(x, y)) { Some(t) => self.quad(&self.ps_copy, &self.bnone, &[Some(t.t.srv.clone())]), None => self.quad(&self.ps_board, &self.bnone, &[]) }
         } }
-        let tl = self.tail.as_ref().unwrap();
-        let over = |list: &[Seg], bb: Rect, color: u8, kind: u8, v: &View, base: Option<ID3D11ShaderResourceView>| {
-            let mut c = self.cb0([v.ox, v.oy], v, w, h); c.kind = kind as f32;
-            c.rect = [(bb.x0 * v.zoom - v.ox).floor().max(0.0), (bb.y0 * v.zoom - v.oy).floor().max(0.0), (bb.x1 * v.zoom - v.ox).ceil().min(w as f32), (bb.y1 * v.zoom - v.oy).ceil().min(h as f32)];
-            if c.rect[2] <= c.rect[0] || c.rect[3] <= c.rect[1] { return; }
-            c.color = COLORS[color as usize]; self.cbuf(c);
-            self.to(&tl.rtv, w, h); self.ctx.ClearRenderTargetView(&tl.rtv, &[0.0; 4]); self.dyn_segs(list);
-            self.to(&back, w, h); self.quad(&self.ps_ink, &self.bover, &[Some(tl.srv.clone()), base, Some(self.grain.clone())]);
-        };
-        for (l, c, k) in figs { let mut bb = Rect::EMPTY; for s in *l { bb.add_seg(s); } over(l, bb, *c, *k, v, None); }
-        if let Some((segs, tail, color, kind)) = wet { let mut bb = Rect::EMPTY; for s in segs { bb.add_seg(s); } bb.add_seg(&tail); over(&[tail], bb, color, kind, v, Some(self.wet.as_ref().unwrap().srv.clone())); }
-        for (p, x, y) in panels {
-            let mut c = self.cb0(o, v, w, h); c.rect = [*x, *y, x + p.w, y + p.h]; self.cbuf(c);
-            self.quad(&self.ps_copy, &self.bover, &[Some(p.t.srv.clone())]);
-        }
-        // nét mẫu trong bảng chọn bút, vẽ bằng đúng lớp mực của bảng
-        let sv = View { ox: 0.0, oy: 0.0, zoom: 1.0, page_h: 1e6 };
-        for (l, c, k) in samples { let mut bb = Rect::EMPTY; for s in l { bb.add_seg(s); } over(l, bb, *c, *k, &sv, None); }
+        for (i, r, iv) in imgs { self.image(&back, w, h, *i, r, iv); }
+        for (l, c, k, ov) in overs { let mut bb = Rect::EMPTY; for s in l { bb.add_seg(s); } self.over(l, bb, *c, *k, ov, None); }
+        if let Some((segs, tail, color, kind)) = wet { let mut bb = Rect::EMPTY; for s in segs { bb.add_seg(s); } bb.add_seg(&tail); self.over(&[tail], bb, color, kind, v, Some(self.wet.as_ref().unwrap().srv.clone())); }
+        self.paste(panels, samples, v);
         Ok(more)
+    }
+    /// Một nhóm nét vẽ đè lên khung hình; `base` là phần mặt nạ đã có sẵn.
+    unsafe fn over(&self, list: &[Seg], bb: Rect, color: u8, kind: u8, v: &View, base: Option<ID3D11ShaderResourceView>) {
+        let (back, tl) = (self.back.as_ref().unwrap(), self.tail.as_ref().unwrap()); let (w, h) = (self.w, self.h); let mut c = self.cb0([v.ox, v.oy], v, w, h); c.kind = kind as f32;
+        c.rect = [(bb.x0 * v.zoom - v.ox).floor().max(0.0), (bb.y0 * v.zoom - v.oy).floor().max(0.0), (bb.x1 * v.zoom - v.ox).ceil().min(w as f32), (bb.y1 * v.zoom - v.oy).ceil().min(h as f32)];
+        if c.rect[2] <= c.rect[0] || c.rect[3] <= c.rect[1] { return; }
+        c.color = COLORS[color as usize]; self.cbuf(c);
+        self.to(&tl.rtv, w, h); self.ctx.ClearRenderTargetView(&tl.rtv, &[0.0; 4]); self.dyn_segs(list);
+        self.to(back, w, h); self.quad(&self.ps_ink, &self.bover, &[Some(tl.srv.clone()), base, Some(self.grain.clone())]);
+    }
+    /// Dán thanh công cụ và nét mẫu lên trên cùng.
+    pub unsafe fn paste(&self, panels: &[Quad], samples: &[Over], v: &View) {
+        let back = self.back.as_ref().unwrap(); self.begin(); self.to(back, self.w, self.h);
+        for (t, r) in panels { let mut c = self.cb0([v.ox, v.oy], v, self.w, self.h); c.rect = *r; self.cbuf(c); self.quad(&self.ps_copy, &self.bover, &[Some(t.clone())]); }
+        for (l, c, k, sv) in samples { let mut bb = Rect::EMPTY; for s in l { bb.add_seg(s); } self.over(l, bb, *c, *k, sv, None); }
     }
     pub unsafe fn present(&self) -> Result<()> { self.swap.Present(1, DXGI_PRESENT(0)).ok() }
 
@@ -324,11 +387,23 @@ impl Gpu {
         f(&Paint(&self.d2)); let r = self.d2.EndDraw(None, None); self.d2.SetTarget(None); r
     }
 }
+impl Panel { pub fn at(&self, x: f32, y: f32) -> Quad { (self.t.srv.clone(), [x, y, x + self.w, y + self.h]) } }
 pub fn tile_rect(k: (i32, i32), z: f32) -> Rect {
     let t = TILE as f32; Rect { x0: k.0 as f32 * t / z, y0: k.1 as f32 * t / z, x1: (k.0 + 1) as f32 * t / z, y1: (k.1 + 1) as f32 * t / z }
 }
 pub struct Paint<'a>(&'a ID2D1DeviceContext);
 impl Paint<'_> {
+    /// Đặt hệ toạ độ xoay quanh một điểm; `None` là trở về bình thường.
+    pub unsafe fn turn(&self, t: Option<(f32, f32, f32)>) {
+        let m = match t { Some((x, y, a)) => { let (s, c) = a.sin_cos(); windows_numerics::Matrix3x2 { m11: c, m12: s, m21: -s, m22: c, m31: x, m32: y } } None => windows_numerics::Matrix3x2 { m11: 1.0, m12: 0.0, m21: 0.0, m22: 1.0, m31: 0.0, m32: 0.0 } };
+        self.0.SetTransform(&m);
+    }
+    /// Tô kín một hình lồi.
+    pub unsafe fn fan(&self, pts: &[[f32; 2]], c: [f32; 4]) {
+        let v = |p: [f32; 2]| windows_numerics::Vector2 { x: p[0], y: p[1] };
+        let go = || -> Result<()> { let f = self.0.GetFactory()?; let g = f.CreatePathGeometry()?; let s = g.Open()?; s.BeginFigure(v(pts[0]), D2D1_FIGURE_BEGIN_FILLED); for p in &pts[1..] { s.AddLine(v(*p)); } s.EndFigure(D2D1_FIGURE_END_CLOSED); s.Close()?; if let Some(b) = self.br(c) { self.0.FillGeometry(&g, &b, None); } Ok(()) }; let _ = go();
+    }
+    pub unsafe fn frame(&self, r: [f32; 4], w: f32, c: [f32; 4]) { if let Some(b) = self.br(c) { self.0.DrawRectangle(&rc(r), &b, w, None); } }
     unsafe fn br(&self, c: [f32; 4]) -> Option<ID2D1SolidColorBrush> { self.0.CreateSolidColorBrush(&D2D1_COLOR_F { r: c[0], g: c[1], b: c[2], a: c[3] }, None).ok() }
     pub unsafe fn round(&self, r: [f32; 4], rad: f32, c: [f32; 4]) {
         if let Some(b) = self.br(c) { self.0.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: rc(r), radiusX: rad, radiusY: rad }, &b); }
