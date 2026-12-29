@@ -9,13 +9,16 @@ const MAGIC: &[u8; 8] = b"BPHAN01\n";
 
 /// Một trang: `uid` không đổi suốt đời bài, thứ tự trang nằm trong `Lesson::order`.
 pub struct Lesson { pub pages: Vec<(u32, Board)>, pub images: Vec<Arc<Vec<u8>>>, pub next_uid: u32, /// số ảnh đã nằm trong file
-    pub saved: usize, pub order_dirty: bool }
-impl Default for Lesson { fn default() -> Self { Lesson { pages: vec![(0, Board::default())], images: vec![], next_uid: 1, saved: 0, order_dirty: false } } }
+    pub saved: usize, pub order_dirty: bool, /// giữa file có chỗ hỏng đã phải nhảy qua
+    pub hurt: bool }
+impl Default for Lesson { fn default() -> Self { Lesson { pages: vec![(0, Board::default())], images: vec![], next_uid: 1, saved: 0, order_dirty: false, hurt: false } } }
 
 #[derive(Default)]
 struct W(Vec<u8>);
 impl W {
-    fn u8(&mut self, v: u8) { self.0.push(v); } fn u32(&mut self, v: u32) { self.0.extend(v.to_le_bytes()); } fn f(&mut self, v: f32) { self.0.extend(v.to_le_bytes()); }
+    fn u8(&mut self, v: u8) { self.0.push(v); } fn u32(&mut self, v: u32) { self.0.extend(v.to_le_bytes()); } 
+    /// Số hỏng (vô cực, không xác định) mà lọt vào file thì cả bản ghi không đọc lại được, nên thay bằng 0.
+    fn f(&mut self, v: f32) { self.0.extend(if v.is_finite() { v } else { 0.0 }.to_le_bytes()); }
 }
 struct Rd<'a>(&'a [u8]);
 impl Rd<'_> {
@@ -82,11 +85,15 @@ impl Lesson {
     /// Đọc bài. Trả về cả số byte lành: phần đuôi ghi dở bị bỏ qua. Số cuối là tỉ lệ đã chết trong file.
     pub fn parse(d: &[u8]) -> Option<(Lesson, usize, f32)> {
         if d.len() < 8 || &d[..8] != MAGIC { return None; }
-        let mut l = Lesson { pages: vec![], images: vec![], next_uid: 0, saved: 0, order_dirty: false }; let mut store: std::collections::HashMap<u32, Board> = Default::default(); let mut order = vec![0u32]; let mut at = 8;
-        while d.len() - at >= 8 {
-            let n = u32::from_le_bytes(d[at..at + 4].try_into().unwrap()) as usize; let c = u32::from_le_bytes(d[at + 4..at + 8].try_into().unwrap());
-            if n > d.len() - at - 8 || n == 0 || crc(&d[at + 8..at + 8 + n]) != c { break; }
-            if Self::rec(&d[at + 8..at + 8 + n], &mut l, &mut store, &mut order).is_none() { break; } at += 8 + n;
+        let mut l = Lesson { pages: vec![], images: vec![], next_uid: 0, saved: 0, order_dirty: false, hurt: false }; let mut store: std::collections::HashMap<u32, Board> = Default::default(); let mut order = vec![0u32]; let mut at = 8;
+        // bản ghi hỏng giữa file: nhảy tới bản ghi lành kế tiếp, chỉ mất đúng chỗ hỏng
+        let mut from = at; let mut budget = 400_000_000usize;
+        while d.len() - from >= 8 {
+            let n = u32::from_le_bytes(d[from..from + 4].try_into().unwrap()) as usize; let c = u32::from_le_bytes(d[from + 4..from + 8].try_into().unwrap()); let lost = from > at;
+            let fits = n != 0 && n <= d.len() - from - 8 && (!lost || (n >= 9 || d[from + 8] == IMG) && (1..=IMG).contains(&d[from + 8]) && n <= budget);
+            if lost && fits { budget -= n; }
+            if !fits || crc(&d[from + 8..from + 8 + n]) != c { from += 1; if budget == 0 { break; } continue; }
+            if Self::rec(&d[from + 8..from + 8 + n], &mut l, &mut store, &mut order).is_none() || lost { l.hurt = true; } from += 8 + n; at = from;
         }
         let (mut dead, mut all) = (0usize, 0usize); for b in store.values() { all += b.strokes.len(); dead += b.strokes.len() - b.alive; }
         l.next_uid = store.keys().chain(&order).max().map_or(0, |m| m + 1); if order.is_empty() { order.push(l.next_uid); l.next_uid += 1; }
@@ -99,7 +106,7 @@ impl Lesson {
         match r.u8()? {
             PAGES => { let n = r.u32()?; let mut v = vec![]; for _ in 0..n { v.push(r.u32()?); } *order = v; }
             ITEM => {
-                let b = st.entry(r.u32()?).or_default(); let id = r.u32()?; if id as usize != b.strokes.len() { return None; } let (c, k, img) = (r.u8()?, r.u8()?, r.u32()?); if c >= 30 { return None; }
+                let b = st.entry(r.u32()?).or_default(); let id = r.u32()?; if (id as usize) < b.strokes.len() || id as usize > b.strokes.len() + 1_000_000 { return None; } while b.strokes.len() < id as usize { let k = b.put(0, 0, &[], None); b.hide(k); } let (c, k, img) = (r.u8()?, r.u8()?, r.u32()?); if c >= 30 { return None; }
                 let im = if img != NONE { if img as usize >= l.images.len() { return None; } Some((img, Rect { x0: r.f()?, y0: r.f()?, x1: r.f()?, y1: r.f()? })) } else { None };
                 let n = r.u32()?; let mut v: Vec<Seg> = Vec::with_capacity(n.min(1 << 20) as usize);
                 for _ in 0..n { let (a, ra, da) = if r.u8()? != 0 { let q = v.last()?; (q.b, q.r[1], q.d[1]) } else { let a = [r.f()?, r.f()?]; (a, r.f()?, r.f()?) }; let e = [r.f()?, r.f()?]; v.push(Seg { a, b: e, r: [ra, r.f()?], d: [da, r.f()?] }); }
@@ -159,7 +166,14 @@ mod tests {
     }
     #[test] fn cut_anywhere_still_opens() {
         let mut l = Lesson::default(); let j = scene(&mut l); let mut last = 0; for n in (8..j.len()).step_by(37) { let (a, ok, _) = Lesson::parse(&j[..n]).unwrap(); assert!(ok <= n); let c: usize = a.pages.iter().map(|p| p.1.strokes.len()).sum(); assert!(c >= last || a.pages.len() > 1); last = c; }
-        let mut bad = j.clone(); let m = bad.len() / 2; bad[m] ^= 0x55; assert!(Lesson::parse(&bad).unwrap().1 < j.len()); assert!(Lesson::parse(b"xin chao cac ban").is_none());
+        let mut bad = j.clone(); let m = bad.len() / 2; bad[m] ^= 0x55; let q = Lesson::parse(&bad).unwrap(); assert!(q.0.hurt || q.1 < j.len()); assert!(Lesson::parse(b"xin chao cac ban").is_none());
+    }
+    #[test] fn damage_in_the_middle_loses_only_that_part() {
+        let mut l = Lesson::default(); let _ = scene(&mut l); let full = l.full(); let n = look(&Lesson::parse(&full).unwrap().0).iter().map(|p| p.1.len()).sum::<usize>();
+        for at in (full.len() / 3..full.len() * 2 / 3).step_by(97) { let mut d = full.clone(); d[at] ^= 0x55; let (q, ok, _) = Lesson::parse(&d).unwrap(); assert!(q.hurt); assert_eq!(ok, d.len()); let m = look(&q).iter().map(|p| p.1.len()).sum::<usize>(); assert!(m + 1 >= n, "{m} {n}"); let again = Lesson::parse(&q.full()).unwrap().0; assert!(!again.hurt); assert_eq!(look(&again), look(&q)); }
+    }
+    #[test] fn a_broken_number_does_not_break_the_file() {
+        let mut l = Lesson::default(); let b = &mut l.pages[0].1; let s = |x: f32| Seg { a: [x, 1.0], b: [9.0, 9.0], r: [2.0; 2], d: [1.0; 2] }; b.put(0, 0, &[s(f32::NAN)], None); b.put(1, 0, &[s(5.0)], None); let q = Lesson::parse(&l.full()).unwrap().0; assert!(!q.hurt); assert_eq!(q.pages[0].1.alive, 2);
     }
     #[test] fn saver_appends_after_a_torn_tail() {
         let p = std::env::temp_dir().join(format!("bp-{}.bang", std::process::id())); let mut l = Lesson::default(); let j = scene(&mut l); write_all(&p, &j[..j.len() - 5]).unwrap();

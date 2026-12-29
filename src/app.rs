@@ -506,8 +506,8 @@ impl App {
     unsafe fn close_lesson(&mut self) { self.flush(); if let Some(mut v) = self.saver.take() { if !v.finish() { fatal(&format!("Chưa ghi xong bài {}. Kiểm tra ổ đĩa rồi mở lại bài để xem còn đủ không.", stem(&v.path))); } } }
     unsafe fn open(&mut self, f: &Path) -> Result<()> {
         if self.saver.as_ref().is_some_and(|v| v.path == f) { return Ok(()); } self.close_lesson(); let keep = std::mem::take(&mut self.l); self.l = Lesson::default(); self.p = 0; self.b = Board::default(); drop(keep);
-        let r = Lesson::open(f).and_then(|(l, ok, dead)| if dead > 0.4 { let d = l.full(); write_all(f, &d)?; let (l, ok, _) = Lesson::parse(&d).ok_or(std::io::ErrorKind::InvalidData)?; Ok((l, ok)) } else { Ok((l, ok)) }).and_then(|(l, ok)| Ok((l, Saver::new(f.to_path_buf(), ok as u64)?)));
-        match r { Ok((mut l, v)) => { l.saved = l.images.len(); remember(f); self.set_lesson(l, Some(v)) } Err(e) => { self.set_lesson(Lesson::default(), None)?; self.message(format!("Không mở được {}\n{e}\n\nChạm để đóng.", f.display())) } }
+        let mut hurt = PathBuf::new(); let r = Lesson::open(f).and_then(|(l, ok, dead)| if dead > 0.4 || l.hurt { if l.hurt { hurt = f.with_extension("hong"); std::fs::copy(f, &hurt)?; } let d = l.full(); write_all(f, &d)?; let (l, ok, _) = Lesson::parse(&d).ok_or(std::io::ErrorKind::InvalidData)?; Ok((l, ok)) } else { Ok((l, ok)) }).and_then(|(l, ok)| Ok((l, Saver::new(f.to_path_buf(), ok as u64)?)));
+        match r { Ok((mut l, v)) => { l.saved = l.images.len(); remember(f); self.set_lesson(l, Some(v))?; if hurt.as_os_str().is_empty() { Ok(()) } else { self.message(format!("File bài này có một chỗ hỏng. Phần đọc được đã mở đầy đủ.\nFile gốc giữ nguyên ở {}\n\nChạm để đóng.", hurt.display())) } } Err(e) => { self.set_lesson(Lesson::default(), None)?; self.message(format!("Không mở được {}\n{e}\n\nChạm để đóng.", f.display())) } }
     }
     unsafe fn file_dialog(&self, save: bool, filter: &str, start: &str) -> Option<PathBuf> {
         let mut b = [0u16; 1024]; for (d, s) in b.iter_mut().zip(start.encode_utf16()) { *d = s; } let fl: Vec<u16> = filter.encode_utf16().collect(); let dir = HSTRING::from(self.saver.as_ref().and_then(|v| v.path.parent().map(|p| p.to_path_buf())).unwrap_or_else(|| lesson_dir()).as_os_str());
@@ -610,7 +610,7 @@ impl App {
         let z = self.v.zoom; let wide = if z > 1.35 { 3600 } else if z > 0.62 { 2500 } else { 1500 }; let mut v: Vec<(u32, u32, bool)> = vec![]; let n = self.l.pages.len();
         let of = |i: usize| if i == self.p { &self.b } else { &self.l.pages[i].1 }; let imgs = |b: &Board| -> Vec<u32> { b.strokes.iter().filter(|s| s.img != NONE && s.alive).map(|s| s.img).collect() };
         for i in [Some(self.p), Some(self.p + 1), self.p.checked_sub(1)].into_iter().flatten().filter(|i| *i < n) { for id in imgs(of(i)) { v.push((id, wide, false)); } }
-        if self.ui && self.side_on { for i in 0..n { let r = self.thumb_rect(i); if r[3] > 0.0 && r[1] < self.g.h as f32 && !self.thumbs.contains_key(&self.l.pages[i].0) { for id in imgs(of(i)) { if self.g.has_image(id).is_none() { v.push((id | SMALL, 280, true)); } } } } }
+        if self.ui && self.side_on { for i in 0..n { let r = self.thumb_rect(i); if r[3] > 0.0 && r[1] < self.g.h as f32 && !(self.thumbs.contains_key(&self.l.pages[i].0) && self.thumb_ok.contains(&self.l.pages[i].0)) { for id in imgs(of(i)) { if self.g.has_image(id).is_none() { v.push((id | SMALL, 280, true)); } } } } }
         let mut jobs = vec![]; let mut key = vec![];
         for (id, w, small) in v {
             let k = id & !SMALL; if self.bad.contains(&k) || key.iter().any(|q: &(u32, u32)| q.0 == id) { continue; } let Some(d) = self.l.images.get(k as usize) else { continue }; let e = mopdf::read_entry(d);
@@ -1122,6 +1122,8 @@ impl App {
         self.run_step(); let running = matches!(self.drag, Drag::Geo { run: Some(_), .. });
         let writing = !matches!(self.drag, Drag::None); if self.glide_y != 0.0 { self.glide(); } let gliding = self.glide_y != 0.0; let writing = writing || gliding; let mut again = false;
         if !writing && self.thumb_dirty && !bench && self.ui && self.side_on && self.ms(self.last_edit, t0) > 700.0 { self.make_thumb()?; }
+        // mỗi ảnh thu nhỏ tốn 1 MB trên card, nên bài dài chỉ giữ những cái đang nhìn thấy
+        if self.thumbs.len() > 48 && !writing { let hide: Vec<u32> = (0..self.l.pages.len()).filter(|&i| { let r = self.thumb_rect(i); r[3] < 0.0 || r[1] > self.g.h as f32 }).map(|i| self.l.pages[i].0).collect(); self.thumbs.retain(|u, _| !hide.contains(u)); self.thumb_ok.retain(|u| !hide.contains(u)); self.stale.retain(|u| !hide.contains(u)); }
         if !writing && !bench { while let Some(u) = self.stale.pop() { if let Some(i) = self.l.pages.iter().position(|q| q.0 == u) { let b = if i == self.p { &self.b } else { &self.l.pages[i].1 }; let o = self.thumbs.remove(&u); let t = self.g.thumb(b, (112.0 * self.s).floor(), self.thumb_h(), o)?; self.thumbs.insert(u, t); again = true; break; } } }
         if self.ui && self.side_on && !bench && !writing { for i in 0..self.l.pages.len() { let r = self.thumb_rect(i); let u = self.l.pages[i].0; if r[3] > 0.0 && r[1] < self.g.h as f32 && !self.thumbs.contains_key(&u) { let b = if i == self.p { &self.b } else { &self.l.pages[i].1 }; let t = self.g.thumb(b, (112.0 * self.s).floor(), self.thumb_h(), None)?; self.thumbs.insert(u, t); again = true; break; } } }
         if self.hud_dirty && self.ms(self.hud_t, t0) < 240.0 && self.hud_t != 0 && writing && !self.bar_dirty { /* chờ nhịp sau */ } else if !bench { self.draw_ui()?; if !self.hud_dirty { self.hud_t = t0; } }
