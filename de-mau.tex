@@ -1,0 +1,115 @@
+% Đề mẫu cho Bảng phấn. Sửa nội dung rồi kéo file vào cửa sổ app, hoặc chọn Bài > Nhập đề LaTeX.
+% App hiểu cả gói ex_test (ex, \choice, \loigiai) lẫn LaTeX thường (enumerate, "Câu 1.", A. B. C. D.).
+\documentclass[12pt]{article}
+\usepackage[utf8]{vietnam}
+\usepackage{amsmath,amssymb,ex_test,tkz-tab,mhchem}
+\begin{document}
+\section*{Đề ôn tập: hàm số, hình học, Lý, Hóa}
+
+% --- Trắc nghiệm bốn phương án. \True đánh dấu đáp án đúng, trên bảng sẽ không hiện.
+\begin{ex}
+Cho hàm số $y=\dfrac{2x+1}{x-1}$. Khẳng định nào sau đây là đúng?
+\choice
+{Hàm số nghịch biến trên $\mathbb{R}$}
+{\True Hàm số nghịch biến trên mỗi khoảng $(-\infty;1)$ và $(1;+\infty)$}
+{Hàm số đồng biến trên $\mathbb{R}\setminus\{1\}$}
+{Hàm số đồng biến trên $(1;+\infty)$}
+\loigiai{Ta có $y'=\dfrac{-3}{(x-1)^2}<0$ với mọi $x\ne 1$.}
+\end{ex}
+
+\begin{ex}
+Giá trị của $\displaystyle\int_0^1 \left(3x^2+\mathrm{e}^x\right)\mathrm{d}x$ bằng
+\choice{$\mathrm{e}$}{$\mathrm{e}+1$}{$\sqrt{2}$}{$\dfrac{1}{2}$}
+\end{ex}
+
+% --- Bảng biến thiên bằng tkz-tab.
+\begin{ex}
+Cho hàm số $y=f(x)$ có bảng biến thiên như sau:
+\begin{center}
+\begin{tikzpicture}
+\tkzTabInit[nocadre=false,lgt=1.5,espcl=3]{$x$/0.7,$f'(x)$/0.7,$f(x)$/2}{$-\infty$,$-1$,$2$,$+\infty$}
+\tkzTabLine{,+,0,-,0,+,}
+\tkzTabVar{-/$-\infty$,+/$4$,-/$-3$,+/$+\infty$}
+\end{tikzpicture}
+\end{center}
+Số nghiệm của phương trình $2f(x)-5=0$ là
+\choice{$0$}{$1$}{$2$}{\True $3$}
+\end{ex}
+
+% --- Đúng sai.
+\begin{ex}
+Trong không gian $Oxyz$, cho hai điểm $A(1;2;-1)$, $B(3;0;1)$ và mặt phẳng $(P)\colon x-2y+2z-3=0$. Xét tính đúng sai của các mệnh đề sau.
+\choiceTF
+{$\overrightarrow{AB}=(2;-2;2)$}
+{Trung điểm của đoạn thẳng $AB$ là $I(2;1;0)$}
+{Khoảng cách từ $A$ đến $(P)$ bằng $\dfrac{8}{3}$}
+{Đường thẳng $AB$ vuông góc với mặt phẳng $(P)$}
+\end{ex}
+
+% --- Tự luận, có hệ phương trình và các ý nhỏ.
+\begin{bt}
+Giải các phương trình và hệ phương trình sau:
+\begin{enumerate}[a)]
+\item $\log_2(x+1)+\log_2(x-1)=3$;
+\item $\heva{&x+2y=5\\&x^2+y^2=10}$;
+\item $\sqrt{x^2-3x+2}=x-1$;
+\item $\lim\limits_{x\to 2}\dfrac{x^2-4}{x-2}$.
+\end{enumerate}
+\end{bt}
+
+\begin{bt}
+Cho tam giác $ABC$ nhọn, nội tiếp đường tròn $(O;R)$, các đường cao $AD$, $BE$, $CF$ cắt nhau tại $H$. Chứng minh rằng $\widehat{BHC}=180^\circ-\widehat{BAC}$ và $\dfrac{HD}{AD}+\dfrac{HE}{BE}+\dfrac{HF}{CF}=1$.
+\end{bt}
+
+% --- Vật lý, Hóa học.
+\begin{bt}
+Một vật khối lượng $m=\SI{0.5}{kg}$ trượt không vận tốc đầu từ đỉnh mặt phẳng nghiêng dài $\SI{2}{m}$, góc nghiêng $\alpha=30^\circ$, hệ số ma sát $\mu=0{,}1$. Lấy $g=\SI{10}{m/s^2}$. Tính gia tốc và vận tốc của vật ở chân mặt phẳng nghiêng.
+\end{bt}
+
+\begin{bt}
+Cân bằng các phương trình hóa học sau:
+\begin{enumerate}[a)]
+\item \ce{KMnO4 + HCl -> KCl + MnCl2 + Cl2 ^ + H2O}
+\item \ce{Fe2O3 + CO ->[t^\circ] Fe + CO2}
+\item \ce{Ba^2+ + SO4^2- -> BaSO4 v}
+\end{enumerate}
+\end{bt}
+\begin{ex}
+Cho hàm số $y=ax^3+bx^2+cx+d$ có đồ thị như hình vẽ. Hàm số đã cho đồng biến trên khoảng nào?
+\begin{center}
+\begin{tikzpicture}[scale=0.8,>=stealth]
+\draw[->] (-3,0)--(3,0) node[below]{$x$};
+\draw[->] (0,-3)--(0,3.5) node[left]{$y$};
+\node[below left] at (0,0) {$O$};
+\foreach \x in {-1,1} \draw (\x,0.1)--(\x,-0.1);
+\draw[dashed] (-1,0) node[below]{$-1$}--(-1,2)--(0,2) node[right]{$2$};
+\draw[dashed] (1,0) node[above]{$1$}--(1,-2)--(0,-2) node[left]{$-2$};
+\begin{scope}
+\clip (-3,-3) rectangle (3,3);
+\draw[blue,smooth,samples=100,domain=-2.5:2.5] plot(\x,{(\x)^3-3*(\x)});
+\end{scope}
+\end{tikzpicture}
+\end{center}
+\choice{$(-1;1)$}{\True $(-\infty;-1)$}{$(-2;2)$}{$(0;+\infty)$}
+\end{ex}
+
+\begin{bt}
+Cho hình chóp $S.ABCD$ có đáy là hình bình hành, $SA\perp(ABCD)$. Gọi $M$ là trung điểm của $SC$.
+\begin{center}
+\begin{tikzpicture}
+\coordinate (A) at (0,0);
+\coordinate (B) at (-1.5,-1.5);
+\coordinate (D) at (4,0);
+\coordinate (C) at ($(B)+(D)-(A)$);
+\coordinate (S) at ($(A)+(0,3.5)$);
+\coordinate (M) at ($(S)!0.5!(C)$);
+\draw (S)--(B)--(C)--(D)--cycle (S)--(C);
+\draw[dashed] (B)--(A)--(D) (S)--(A)--(C) (A)--(M);
+\foreach \p/\g in {A/150,B/180,C/-45,D/0,S/90,M/45}
+  \fill (\p) circle (1.2pt) +(\g:3mm) node{$\p$};
+\end{tikzpicture}
+\end{center}
+Chứng minh $AM$ và $BC$ chéo nhau.
+\end{bt}
+
+\end{document}
