@@ -29,14 +29,14 @@ fn line(s: &str) -> Result<Vec<Bpt>, &'static str> {
     let (mut parts, mut ops, mut last) = (vec![], vec![], 0);
     for (i, c) in s.char_indices() { if "≤≥<>=".contains(c) { parts.push(&s[last..i]); ops.push(c); last = i + c.len_utf8(); } } parts.push(&s[last..]);
     if ops.is_empty() { return Err("thiếu dấu ≤, ≥, < hoặc >"); }
-    let v: Vec<[f32; 3]> = parts.iter().map(|p| side(p).map(|v| v.map(|x| x as f32))).collect::<Option<_>>().ok_or("chưa đọc được, ví dụ đúng: 2x + 3y ≤ 6")?; let mut o = vec![];
-    for (i, c) in ops.iter().enumerate() { let (l, r) = (v[i], v[i + 1]); let q = Bpt { a: l[0] - r[0], b: l[1] - r[1], c: r[2] - l[2], op: match c { '≤' | '<' => -1, '=' => 0, _ => 1 }, eq: !matches!(c, '<' | '>') }; if q.a == 0.0 && q.b == 0.0 { return Err("cần có x hoặc y"); } o.push(q); }
+    let v: Vec<[f32; 3]> = parts.iter().map(|p| side(p).map(|v| v.map(|x| x as f32))).collect::<Option<_>>().ok_or("không phải bất phương trình bậc nhất hai ẩn")?; let mut o = vec![];
+    for (i, c) in ops.iter().enumerate() { let (l, r) = (v[i], v[i + 1]); let q = Bpt { a: l[0] - r[0], b: l[1] - r[1], c: r[2] - l[2], op: match c { '≤' | '<' => -1, '=' => 0, _ => 1 }, eq: !matches!(c, '<' | '>') }; if q.a == 0.0 && q.b == 0.0 { return Err("thiếu ẩn x, y"); } o.push(q); }
     Ok(o)
 }
 /// Đọc cả hệ: mỗi dòng hoặc mỗi dấu chấm phẩy là một bất phương trình.
 pub fn parse(t: &str) -> Result<Vec<Bpt>, String> {
     let mut o = vec![]; for (i, l) in t.split(['\n', ';']).map(str::trim).filter(|l| !l.is_empty()).enumerate() { o.extend(line(l).map_err(|e| format!("Dòng {}: {e}", i + 1))?); }
-    if o.is_empty() { Err("Gõ mỗi dòng một bất phương trình".into()) } else { Ok(o) }
+    if o.is_empty() { Err("Chưa nhập bất phương trình".into()) } else { Ok(o) }
 }
 fn meet(p: &Bpt, q: &Bpt) -> Option<P> { let d = p.a * q.b - q.a * p.b; if d.abs() < 1e-6 { None } else { Some([(p.c * q.b - q.c * p.b) / d, (p.a * q.c - q.a * p.c) / d]) } }
 /// Vạch chia tròn số: 1, 2, 5, 10, 20... sao cho không quá `n` vạch.

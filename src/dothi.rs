@@ -44,9 +44,9 @@ fn expr(s: &str) -> Option<Ex> { let mut d = Doc { c: s.chars().collect(), i: 0,
 /// Đọc một hàm: "y = x^3 - 3x + 2", "f(x) = (2x+1)/(x-1)", thêm "[-1; 3]" ở cuối nếu chỉ xét trên một đoạn.
 pub fn doc(t: &str) -> Result<Ham, &'static str> {
     let mut s = String::new(); for c in t.to_lowercase().chars() { match c { ' ' | '\t' => {} '²' => s += "^2", '³' => s += "^3", '⁴' => s += "^4", '−' | '–' => s.push('-'), '·' | '×' => s.push('*'), ':' => s.push('/'), ',' => s.push('.'), c => s.push(c) } }
-    let mut doan = None; if s.ends_with([']', ')']) { let mut k = 0; if let Some((i, _)) = s.char_indices().rev().find(|(_, c)| { match c { ']' | ')' => k += 1, '[' | '(' => k -= 1, _ => {} } k == 0 }) { if s[i..].contains(';') { let b: Vec<&str> = s[i + 1..s.len() - 1].split(';').collect(); let v: Vec<f64> = b.iter().filter_map(|q| expr(q)).map(|e| run(&e, 0.0).0).collect(); if v.len() != 2 || !(v[0] < v[1]) || !v[1].is_finite() { return Err("đoạn xét viết như [-1; 3]"); } doan = Some((v[0], v[1])); s.truncate(i); let q = s.trim_end_matches(['∈', 'x']).len(); if s[q..].contains('∈') { s.truncate(q); } } } }
-    let body = match s.split_once('=') { Some((l, r)) if matches!(l, "y" | "f(x)" | "g(x)" | "h(x)") => r, Some(_) => return Err("viết dạng y = ..., ví dụ y = x^3 - 3x + 2"), None => &s[..] }; if body.is_empty() { return Err("chưa có công thức"); }
-    expr(body).map(|e| Ham { e, doan }).ok_or("chưa đọc được, ví dụ đúng: y = (2x+1)/(x-1)")
+    let mut doan = None; if s.ends_with([']', ')']) { let mut k = 0; if let Some((i, _)) = s.char_indices().rev().find(|(_, c)| { match c { ']' | ')' => k += 1, '[' | '(' => k -= 1, _ => {} } k == 0 }) { if s[i..].contains(';') { let b: Vec<&str> = s[i + 1..s.len() - 1].split(';').collect(); let v: Vec<f64> = b.iter().filter_map(|q| expr(q)).map(|e| run(&e, 0.0).0).collect(); if v.len() != 2 || !(v[0] < v[1]) || !v[1].is_finite() { return Err("đoạn không hợp lệ, ví dụ [-1; 3]"); } doan = Some((v[0], v[1])); s.truncate(i); let q = s.trim_end_matches(['∈', 'x']).len(); if s[q..].contains('∈') { s.truncate(q); } } } }
+    let body = match s.split_once('=') { Some((l, r)) if matches!(l, "y" | "f(x)" | "g(x)" | "h(x)") => r, Some(_) => return Err("cần dạng y = f(x)"), None => &s[..] }; if body.is_empty() { return Err("thiếu công thức"); }
+    expr(body).map(|e| Ham { e, doan }).ok_or("công thức chưa đúng")
 }
 /// Giá trị và đạo hàm cùng lúc.
 fn run(e: &Ex, x: f64) -> (f64, f64) {
@@ -184,23 +184,23 @@ pub fn nho(t: &str) -> Option<std::rc::Rc<(Ham, KhaoSat)>> {
 pub fn dung(g: &Geo, id: u32, pos: &[P], dash: u8, out: &mut Vec<Seg>) { let n = &g.n[id as usize]; let Some(q) = g.tx.get(n.i[1] as usize).and_then(|t| nho(t)) else { return }; if g.n[n.i[0] as usize].k != crate::geo::K::Axes { return; } for v in ve(g, n.i[0], pos, &q.0, &q.1, n.pen, dash, n.f[0] as u8) { out.extend(v); } }
 /// Đọc khung nhìn người dùng gõ: hai dòng "x: đầu; cuối; mỗi vạch". Bỏ phần mỗi vạch thì tự chọn. Trả về khoảng x, khoảng y và bước chia.
 pub fn doc_khung(t: &str) -> Result<([f64; 4], [f64; 2]), String> {
-    let l: Vec<&str> = t.lines().map(str::trim).filter(|l| !l.is_empty()).collect(); if l.len() != 2 { return Err("Cần hai dòng: khoảng của x và khoảng của y".into()); } let (mut r, mut st) = ([0.0; 4], [1.0; 2]);
+    let l: Vec<&str> = t.lines().map(str::trim).filter(|l| !l.is_empty()).collect(); if l.len() != 2 { return Err("Cần hai dòng, một cho x và một cho y".into()); } let (mut r, mut st) = ([0.0; 4], [1.0; 2]);
     for i in 0..2 { let ten = ["x", "y"][i]; let s = l[i].split_once(':').map_or(l[i], |q| q.1); let v: Option<Vec<f64>> = s.replace(',', ".").replace('−', "-").split(';').map(|q| { let q: String = q.chars().filter(|c| !c.is_whitespace()).collect(); expr(&q).map(|e| run(&e, 0.0).0).filter(|v| v.is_finite() && v.abs() < 1e6) }).collect();
-        let Some(v) = v.filter(|v| v.len() == 2 || v.len() == 3) else { return Err(format!("Dòng {ten} viết như {ten}: -3; 5 hoặc {ten}: -3; 5; 1")) }; let (a, b) = (v[0].min(0.0), v[1].max(0.0)); if v[0] >= v[1] { return Err(format!("Khoảng của {ten}: số đầu phải nhỏ hơn số cuối")); }
-        let s = v.get(2).copied().unwrap_or(if b - a <= 16.0 && b - a >= 3.0 { 1.0 } else { dep(b - a, 12.0) }); if s <= 0.0 || (b - a) / s > 60.0 { return Err(format!("Mỗi vạch của {ten} phải là số dương, và không quá 60 vạch")); } r[2 * i] = a; r[2 * i + 1] = b; st[i] = s; }
+        let Some(v) = v.filter(|v| v.len() == 2 || v.len() == 3) else { return Err(format!("Dòng {ten} chưa đúng, ví dụ {ten}: -3; 5; 1")) }; let (a, b) = (v[0].min(0.0), v[1].max(0.0)); if v[0] >= v[1] { return Err(format!("Khoảng {ten}: số đầu phải nhỏ hơn số cuối")); }
+        let s = v.get(2).copied().unwrap_or(if b - a <= 16.0 && b - a >= 3.0 { 1.0 } else { dep(b - a, 12.0) }); if s <= 0.0 || (b - a) / s > 60.0 { return Err(format!("Độ chia trục {ten} phải dương và không quá 60 vạch")); } r[2 * i] = a; r[2 * i + 1] = b; st[i] = s; }
     Ok((r, st))
 }
 
 // ---- bảng biến thiên ----
 /// Lập bảng biến thiên, góc trên trái tại `at`. Lỗi khi hàm lặp vô hạn (sin, cos) mà chưa cho đoạn xét.
 pub fn bang(h: &Ham, k: &KhaoSat, at: P, pen: Pen) -> Result<(Vec<Vec<Seg>>, P), &'static str> {
-    if k.wave { return Err("Hàm lặp lại mãi: thêm đoạn xét ở cuối, ví dụ y = sin x [0; 2π]"); } let mut o = vec![]; let line = Pen { base: (pen.base * 0.7).clamp(1.2, 3.0), ..pen }; let txt = Pen { base: (pen.base * 0.85).clamp(1.3, 3.2), ..pen };
+    if k.wave { return Err("Hàm tuần hoàn: thêm đoạn xét, ví dụ [0; 2π]"); } let mut o = vec![]; let line = Pen { base: (pen.base * 0.7).clamp(1.2, 3.0), ..pen }; let txt = Pen { base: (pen.base * 0.85).clamp(1.3, 3.2), ..pen };
     // cột: đầu trái, các mốc, đầu phải
     let mut c: Vec<(f64, Option<Moc>)> = vec![]; if let Some((a, b)) = h.doan { c.push((a, if h.tai(a).is_nan() { Some(Moc::Ho) } else { Some(Moc::Mut) })); c.extend(k.moc.iter().filter(|m| m.0 > a + 1e-6 && m.0 < b - 1e-6).map(|m| (m.0, Some(m.1)))); c.push((b, if h.tai(b).is_nan() { Some(Moc::Ho) } else { Some(Moc::Mut) })); }
     else { c.push((f64::NEG_INFINITY, None)); c.extend(k.moc.iter().map(|m| (m.0, Some(m.1)))); c.push((f64::INFINITY, None)); }
     let test = |a: f64, b: f64| { let x = if a.is_infinite() && b.is_infinite() { 0.713 } else if a.is_infinite() { b - 1.37 } else if b.is_infinite() { a + 1.37 } else { a + (b - a) * 0.4713 }; let d = h.dao(x); if h.tai(x).is_nan() { None } else { Some(if d.abs() < 1e-12 { 0 } else if d > 0.0 { 1i32 } else { -1 }) } };
     let mut sign: Vec<Option<i32>> = c.windows(2).map(|w| test(w[0].0, w[1].0)).collect(); // ngoài tập xác định ở hai đầu thì bỏ hẳn cột
-    while sign.first() == Some(&None) && c.len() > 2 { sign.remove(0); c.remove(0); } while sign.last() == Some(&None) && c.len() > 2 { sign.pop(); c.pop(); } if sign.iter().all(|s| s.is_none()) { return Err("Hàm không xác định ở đâu cả"); }
+    while sign.first() == Some(&None) && c.len() > 2 { sign.remove(0); c.remove(0); } while sign.last() == Some(&None) && c.len() > 2 { sign.pop(); c.pop(); } if sign.iter().all(|s| s.is_none()) { return Err("Tập xác định rỗng"); }
     let ch = 27.0; let lab = |x: f64| so(x); let side: f32 = 78.0; let n = c.len(); let val = |i: usize, s: f64| -> f64 { let x = c[i].0; if x.is_infinite() { h.xa(x.signum()).unwrap_or(f64::NAN) } else if c[i].1 == Some(Moc::Ho) { h.gan(x, s) } else { h.tai(x) } };
     let half: Vec<f32> = (0..n).map(|i| { let a = dai(&lab(c[i].0)) * ch / 2.0; let e = dai(&so(val(i, 1.0))).max(dai(&so(val(i, -1.0)))) * ch; (if c[i].1 == Some(Moc::Ho) { e + 16.0 } else { e / 2.0 }).max(a) + 12.0 }).collect();
     let mut cx = vec![at[0] + side + half[0]]; for i in 1..n { cx.push(cx[i - 1] + half[i - 1] + half[i] + 74.0); } let right = cx[n - 1] + half[n - 1]; let (y1, y2, y3) = (at[1] + 50.0, at[1] + 100.0, at[1] + 100.0 + 150.0);

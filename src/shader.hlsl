@@ -3,6 +3,7 @@ cbuffer C : register(b0) {
   float2 target; float2 page;                  // kích thước đích (px); khổ trang (đơn vị bảng)
   float4 color;
   float4 rect;                                 // vùng vẽ (px của đích)
+  float4 board, lines, edge, outer;            // màu mặt bảng, ô kẻ, lề, ngoài trang
 };
 Texture2D<float4> t0 : register(t0);
 Texture2D<float4> t1 : register(t1);
@@ -22,9 +23,10 @@ float2 ps_seg(SV i):SV_Target {
   float2 v=i.ab.zw-i.ab.xy, w=i.pos.xy-i.ab.xy; float l=dot(v,v);
   float t = l>1e-6 ? saturate(dot(w,v)/l) : 0;
   float r=lerp(i.rd.x,i.rd.y,t), d=lerp(i.rd.z,i.rd.w,t), s=length(w-v*t)-r;
-  float m=d*saturate(0.30-s/max(r*0.60,0.6));
+  // mép giữ đủ phấn để hạt không cắn thành bậc thang; hạt chỉ còn lộ ở chỗ nhẹ tay
+  float m=d*saturate(0.60-s/max(r*0.60,1.0));
   m=lerp(m,1,0.6*saturate((2.2-r)/2.2));
-  return float2(saturate(0.5-s), m);
+  return float2(smoothstep(0.95,-0.95,s), m);   // dốc mép rộng gần 2 điểm ảnh
 }
 float4 vs_quad(uint id:SV_VertexID):SV_Position {
   float2 p=float2((id&1)?rect.z:rect.x,(id&2)?rect.w:rect.y);
@@ -33,11 +35,11 @@ float4 vs_quad(uint id:SV_VertexID):SV_Position {
 float grid(float x,float w){ float h=max(w*0.5*zoom,0.5); return saturate(h+0.5-abs(x)*zoom); }
 float4 ps_board(float4 pos:SV_Position):SV_Target {
   float2 p=(pos.xy+origin)/zoom;
-  float3 c=float3(0x03,0x6e,0x34)/255.0;
+  float3 c=board.rgb;
   float2 q=p-55*round(p/55);
-  if(zoom>0.15) c=lerp(c,float3(0x26,0x73,0x4d)/255.0,max(grid(q.x,2),grid(q.y,2)));
-  c=lerp(c,float3(0xc4,0x72,0x8d)/255.0,max(grid(p.x-120,2.5),grid(p.x-(page.x-120),2.5)));
-  if(any(p<0)||any(p>page)) c=float3(0.02,0.17,0.09);
+  if(zoom>0.15) c=lerp(c,lines.rgb,max(grid(q.x,2),grid(q.y,2)));
+  c=lerp(c,edge.rgb,max(grid(p.x-120,2.5),grid(p.x-(page.x-120),2.5)));
+  if(any(p<0)||any(p>page)) c=outer.rgb;
   return float4(c,1);
 }
 Texture2D<float2> gt : register(t2);

@@ -9,8 +9,8 @@ impl Nghiem { pub fn co(&self, x: f64) -> bool { match self.moc.iter().position(
 fn mot(l: &str, r: &str, op: char) -> Result<Nghiem, String> {
     let ok = |v: f64| match op { '≤' => v < 1e-9, '<' => v < -1e-9, '≥' => v > -1e-9, _ => v > 1e-9 };
     // bậc nhất thì tính thẳng, các dạng khác thì dò dấu
-    if let (Some(a), Some(b)) = (bpt::side(l), bpt::side(r)) { if a[1] != 0.0 || b[1] != 0.0 { return Err("ở đây chỉ có một ẩn x. Hệ có cả y thì dùng nút Nhập hệ".into()); } let (k, c) = (a[0] - b[0], b[2] - a[2]); if k.abs() < 1e-12 { return Ok(Nghiem { moc: vec![], tai: vec![], giua: vec![ok(-c)] }); } let m = c / k; return Ok(Nghiem { moc: vec![m], tai: vec![ok(0.0)], giua: vec![ok(-k), ok(k)] }); }
-    let h = dothi::doc(&format!("({l})-({r})")).map_err(|_| "chưa đọc được, ví dụ đúng: 2x - 3 ≤ 5")?; let k = h.khao_sat(); if k.wave { return Err("có quá nhiều nghiệm để vẽ lên trục số".into()); }
+    if let (Some(a), Some(b)) = (bpt::side(l), bpt::side(r)) { if a[1] != 0.0 || b[1] != 0.0 { return Err("chỉ được có ẩn x. Hệ hai ẩn: Nhập hệ BPT".into()); } let (k, c) = (a[0] - b[0], b[2] - a[2]); if k.abs() < 1e-12 { return Ok(Nghiem { moc: vec![], tai: vec![], giua: vec![ok(-c)] }); } let m = c / k; return Ok(Nghiem { moc: vec![m], tai: vec![ok(0.0)], giua: vec![ok(-k), ok(k)] }); }
+    let h = dothi::doc(&format!("({l})-({r})")).map_err(|_| "bất phương trình chưa đúng")?; let k = h.khao_sat(); if k.wave { return Err("có vô số khoảng nghiệm".into()); }
     let mut m: Vec<f64> = k.nghiem.iter().copied().chain(k.moc.iter().filter(|m| matches!(m.1, Moc::Ho | Moc::Mut)).map(|m| m.0)).collect(); m.sort_by(f64::total_cmp); m.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
     let v = |x: f64| { let v = h.tai(x); !v.is_nan() && ok(v) }; let tai: Vec<bool> = m.iter().map(|x| if k.nghiem.iter().any(|q| (q - x).abs() < 1e-6) { ok(0.0) } else { v(*x) }).collect();
     let giua: Vec<bool> = (0..=m.len()).map(|i| v(match (i.checked_sub(1).map(|j| m[j]), m.get(i)) { (Some(a), Some(b)) => a + (b - a) * 0.4713, (Some(a), None) => a + 1.37, (None, Some(b)) => b - 1.37, _ => 0.713 })).collect();
@@ -24,7 +24,7 @@ pub fn doc(t: &str) -> Result<Vec<Nghiem>, String> {
         let s: String = l.to_lowercase().replace("<=", "≤").replace(">=", "≥").replace(',', ".").replace(['−', '–'], "-").replace('·', "*").chars().filter(|c| !c.is_whitespace()).collect(); let ops: Vec<char> = s.chars().filter(|c| "≤≥<>".contains(*c)).collect(); let v: Vec<&str> = s.split(['≤', '≥', '<', '>']).collect();
         let e = |m: String| format!("Dòng {}: {m}", i + 1); if ops.is_empty() { return Err(e("thiếu dấu ≤, ≥, < hoặc >".into())); } if v.iter().any(|q| q.is_empty()) { return Err(e("thiếu một vế".into())); } for (j, c) in ops.iter().enumerate() { o.push(mot(v[j], v[j + 1], *c).map_err(e)?); }
     }
-    if o.is_empty() { Err("Gõ mỗi dòng một bất phương trình".into()) } else { Ok(o) }
+    if o.is_empty() { Err("Chưa nhập bất phương trình".into()) } else { Ok(o) }
 }
 /// Vẽ trục số với góc trên trái ở `at`. Trả về các nét và khổ hình.
 pub fn ve(v: &[Nghiem], at: P, pen: Pen) -> (Vec<Vec<Seg>>, P) {
