@@ -1,0 +1,52 @@
+cbuffer C : register(b0) {
+  float2 origin; float zoom; float grainAmt;   // origin: góc trên trái của đích, tính theo px của trang
+  float2 target; float2 page;                  // kích thước đích (px); khổ trang (đơn vị bảng)
+  float4 color;
+  float4 rect;                                 // vùng vẽ (px của đích)
+};
+Texture2D<float4> t0 : register(t0);
+Texture2D<float4> t1 : register(t1);
+SamplerState smp : register(s0);
+
+struct SV { float4 pos:SV_Position; nointerpolation float4 ab:A; nointerpolation float4 rd:B; };
+SV vs_seg(float2 a:A, float2 b:B, float2 r:R, float2 d:D, uint id:SV_VertexID) {
+  SV o; float2 pa=a*zoom-origin, pb=b*zoom-origin; float2 pr=r*zoom;
+  float2 u=pb-pa; float l=length(u); u = l>1e-4 ? u/l : float2(1,0); float2 n=float2(-u.y,u.x);
+  float m=max(pr.x,pr.y)+1.5;
+  float2 p = (id&1) ? pb+u*m : pa-u*m; p += (id&2) ? n*m : -n*m;
+  o.pos=float4(p.x/target.x*2-1, 1-p.y/target.y*2, 0, 1);
+  o.ab=float4(pa,pb); o.rd=float4(pr,d); return o;
+}
+// R: độ phủ có khử răng cưa, G: lượng phấn (đậm giữa nét, thưa ở mép)
+float2 ps_seg(SV i):SV_Target {
+  float2 v=i.ab.zw-i.ab.xy, w=i.pos.xy-i.ab.xy; float l=dot(v,v);
+  float t = l>1e-6 ? saturate(dot(w,v)/l) : 0;
+  float r=lerp(i.rd.x,i.rd.y,t), d=lerp(i.rd.z,i.rd.w,t), s=length(w-v*t)-r;
+  float m=d*saturate(0.30-s/max(r*0.60,0.6));
+  m=lerp(m,1,0.6*saturate((2.2-r)/2.2));
+  return float2(saturate(0.5-s), m);
+}
+float4 vs_quad(uint id:SV_VertexID):SV_Position {
+  float2 p=float2((id&1)?rect.z:rect.x,(id&2)?rect.w:rect.y);
+  return float4(p.x/target.x*2-1, 1-p.y/target.y*2, 0, 1);
+}
+float grid(float x,float w){ float h=max(w*0.5*zoom,0.5); return saturate(h+0.5-abs(x)*zoom); }
+float4 ps_board(float4 pos:SV_Position):SV_Target {
+  float2 p=(pos.xy+origin)/zoom;
+  float3 c=float3(0x03,0x6e,0x34)/255.0;
+  float2 q=p-55*round(p/55);
+  c=lerp(c,float3(0x26,0x73,0x4d)/255.0,max(grid(q.x,2),grid(q.y,2)));
+  c=lerp(c,float3(0xc4,0x72,0x8d)/255.0,max(grid(p.x-120,2.5),grid(p.x-(page.x-120),2.5)));
+  if(any(p<0)||any(p>page)) c=float3(0.02,0.17,0.09);
+  return float4(c,1);
+}
+Texture2D<float> gt : register(t2);
+float4 ps_ink(float4 pos:SV_Position):SV_Target {
+  int3 k=int3(pos.xy,0);
+  float2 m=max(t0.Load(k).rg,t1.Load(k).rg);
+  // vân gắn vào mặt bảng nên hai nét đi qua cùng chỗ sẽ lộ cùng các lỗ
+  float g=gt.Sample(smp,(pos.xy+origin)/zoom/(512*1.25))*0.95;
+  float a=m.r*lerp(1,smoothstep(g-0.20,g+0.12,m.g),grainAmt)*0.97;
+  return float4(color.rgb*a,a);
+}
+float4 ps_copy(float4 pos:SV_Position):SV_Target { return t0.Load(int3(pos.xy-rect.xy,0)); }
