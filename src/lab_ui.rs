@@ -47,14 +47,14 @@ pub unsafe fn icon(a: Act, l: &dyn Fn(&[P]), o: &dyn Fn(f32, f32, f32)) {
 impl App {
     pub(super) fn lab_strip(&self, add: &mut dyn FnMut(Act, &str, f32)) {
         for (i, t) in TEN.iter().enumerate() { add(Act::Lab(i as u8), t, match i { 6 => 94.0, 7 => -84.0, 0 | 5 => 76.0, _ => 66.0 }); }
-        add(Act::LabGiu, "Đặt nhiều", -64.0); add(Act::LabGo(0), "Gõ phương trình", -98.0); add(Act::LabGo(1), "Gõ tên chất", 78.0);
+        add(Act::LabGiu, "Đặt nhiều lần", -64.0); add(Act::LabGo(0), "Nhập PTHH", -98.0); add(Act::LabGo(1), "Nhập tên chất", 78.0);
         if self.lab.tab >= VONG { add(Act::LabKieu(0), "Khung", -52.0); add(Act::LabKieu(1), "Thu gọn", 56.0); add(Act::LabKieu(2), "Đầy đủ", 56.0); if self.lab.tab == VONG { add(Act::LabVong, "Nối đôi", 56.0); } }
         else if self.lab.tab < 2 { add(Act::LabLong, "Chất lỏng", -64.0); }
     }
     pub(super) fn lab_on(&self, a: Act) -> bool { match a { Act::Lab(t) => self.lab.tab == t, Act::LabKieu(k) => self.lab.kieu as u8 == k, Act::LabVong => !self.lab.vong, Act::LabLong => self.lab.long, Act::LabGiu => self.lab.giu, Act::LabGo(k) => self.entry.as_ref().is_some_and(|e| e.kind == if k == 0 { Ask::HoaPt } else { Ask::HuuCo }), _ => false } }
     fn lab_ten(&self) -> String { match &self.lab.pick { Pick::Mau(i) => MAU[*i].ten.into(), Pick::Chat(s) => s.clone(), Pick::Trong => String::new() } }
     pub(super) fn lab_hint(&self) -> String {
-        match &self.lab.pick { Pick::Trong => "Chọn một nhóm, rồi chọn hình".into(), Pick::Mau(i) if !matches!(MAU[*i].dat, Dat::Khung) => format!("{}: kéo từ đầu này sang đầu kia. Đầu dây tự bắt vào đầu dây đã có", self.lab_ten()), _ => format!("{}: chạm để đặt, hoặc kéo một khung để định cỡ", self.lab_ten()) }
+        match &self.lab.pick { Pick::Trong => "Chọn nhóm, rồi chọn hình".into(), Pick::Mau(i) if !matches!(MAU[*i].dat, Dat::Khung) => format!("{}: kéo từ đầu này sang đầu kia", self.lab_ten()), _ => format!("{}: bấm để đặt, hoặc kéo khung", self.lab_ten()) }
     }
     unsafe fn lab_again(&mut self) -> Result<()> { if self.pop.is_some() && self.lab.pop { self.lab_pop()?; } Ok(()) }
     pub(super) unsafe fn lab_act(&mut self, a: Act) -> Result<()> {
@@ -66,8 +66,8 @@ impl App {
             Act::LabVong => { self.lab.vong = !self.lab.vong; if dong { self.lab_pop()?; } }
             Act::LabLong => { self.lab.long = !self.lab.long; if dong { self.lab_pop()?; } }
             Act::LabGiu => { self.lab.giu = !self.lab.giu; if dong { self.lab_pop()?; } }
-            Act::LabGo(0) => return self.ask(Ask::HoaPt, "Phương trình hóa học, app tự cân bằng", "Ví dụ: Fe + HCl ->[t°] FeCl2 + H2^ | 0,1. Sau dấu | là số mol. ^ là khí, v là kết tủa. Gõ | bd 0,1 0,3 để có ba hàng mol", ""),
-            Act::LabGo(_) => return self.ask(Ask::HuuCo, "Tên chất hữu cơ, hoặc mã SMILES", "Ví dụ: toluene, axit axetic, CC(C)CO", ""),
+            Act::LabGo(0) => return self.ask(Ask::HoaPt, "Phương trình hóa học", "Ví dụ: Fe + HCl ->[t°] FeCl2 + H2^ | 0,1 (số mol). Khí: ^, kết tủa: v. Ba dòng mol: | bd 0,1 0,3", ""),
+            Act::LabGo(_) => return self.ask(Ask::HuuCo, "Tên chất hữu cơ hoặc mã SMILES", "Ví dụ: toluene, axit axetic, CC(C)CO", ""),
             _ => {}
         }
         self.lab_again()
@@ -95,7 +95,7 @@ impl App {
         self.g.draw(pan, |p| {
             p.round([0.0, 0.0, pan.w, pan.h], 4.0 * s, [0.72, 0.74, 0.77, 1.0]); p.round([1.0, 1.0, pan.w - 1.0, pan.h - 1.0], 3.5 * s, BAR);
             for b in &self.pbtns { let r = b.r; let on = match (&self.lab.pick, b.a) { (Pick::Mau(k), Act::LabPick(i)) => self.lab.tab < VONG && *k == i as usize, (Pick::Chat(t), _) => *t == b.label, _ => false };
-                if on { p.round([r[0] - 1.0 * s, r[1] - 1.0 * s, r[2] + 1.0 * s, r[3] + 1.0 * s], 3.0 * s, SEL); } p.round([r[0] + s, r[1] + s, r[2] - s, r[3] - 16.0 * s], 2.0 * s, [0.012, 0.431, 0.204, 1.0]);
+                if on { p.round([r[0] - 1.0 * s, r[1] - 1.0 * s, r[2] + 1.0 * s, r[3] + 1.0 * s], 3.0 * s, SEL); } p.round([r[0] + s, r[1] + s, r[2] - s, r[3] - 16.0 * s], 2.0 * s, unit(face().board));
                 p.text(&b.label, &small, [r[0] - 12.0 * s, r[3] - 16.0 * s, r[2] + 12.0 * s, r[3]], if on { ACC } else { TXT }); }
         })?;
         self.pop_dirty = false; Ok(())
@@ -142,7 +142,7 @@ impl App {
         if y + h > e - 10.0 || !free(y) { y = self.b.strokes.iter().filter(see).map(|s| s.bbox.y1).fold(0.0, f32::max) + 34.0; if y + h > e - 10.0 { self.glide_y = (y - 160.0) * self.v.zoom - self.v.oy - self.top(); } } [x, y]
     }
     pub(super) unsafe fn lab_answer(&mut self, k: Ask, t: &str) -> Result<Option<String>> {
-        let t = t.trim(); if t.is_empty() { return Ok(Some("Chưa gõ gì".into())); }
+        let t = t.trim(); if t.is_empty() { return Ok(Some("Chưa nhập".into())); }
         if k == Ask::HuuCo { return Ok(match huuco::ve(t, self.lab.kieu, self.lab.vong, self.pen()) { Ok(_) => { let co = huuco::tim(t); if self.lab.tab < VONG { self.lab.tab = if co.unwrap_or(t).bytes().any(|c| c.is_ascii_digit()) { VONG } else { HO }; } self.lab.pick = Pick::Chat(t.into()); self.typed.remove(&k); if self.tool == Tool::Lab { self.open_strip()?; } else { self.set_tool(Tool::Lab)?; } self.entry = None; None } Err(e) => Some(e) }); }
         // ô gõ đổi <= thành ≤ nên mũi tên hai chiều tới đây là ≤>
         let t = t.replace("≤>", "<=>").replace("≤", "<=").replace('⇌', "<=>").replace('→', "->"); let q = self.pen();

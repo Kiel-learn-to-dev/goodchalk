@@ -451,6 +451,28 @@ pub fn grain(n: usize, blotch: f32) -> Vec<u8> {
     o
 }
 
+/// Màu mặt bảng: nền, ô kẻ, lề, và phần ngoài trang.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Face { pub board: [u8; 3], pub grid: [u8; 3], pub edge: [u8; 3], pub out: [u8; 3] }
+pub const FACES: [(&str, Face); 7] = [
+    ("Xanh lá", Face { board: [0x03, 0x6e, 0x34], grid: [0x26, 0x73, 0x4d], edge: [0xc4, 0x72, 0x8d], out: [5, 43, 23] }),
+    ("Xanh rêu đậm", Face { board: [0x1f, 0x47, 0x36], grid: [0x33, 0x58, 0x48], edge: [0xa8, 0x6a, 0x7c], out: [0x0e, 0x22, 0x1a] }),
+    ("Xanh ngọc", Face { board: [0x0b, 0x5a, 0x5c], grid: [0x25, 0x6b, 0x6d], edge: [0xb8, 0x72, 0x88], out: [0x05, 0x2b, 0x2c] }),
+    ("Xanh dương đậm", Face { board: [0x17, 0x35, 0x5c], grid: [0x2c, 0x48, 0x6e], edge: [0xa8, 0x6a, 0x84], out: [0x0a, 0x19, 0x2c] }),
+    ("Đen", Face { board: [0x1b, 0x1d, 0x1f], grid: [0x2f, 0x32, 0x35], edge: [0x7c, 0x4e, 0x5a], out: [0x08, 0x09, 0x0a] }),
+    ("Xám đá", Face { board: [0x3b, 0x42, 0x47], grid: [0x4d, 0x54, 0x59], edge: [0xa0, 0x6c, 0x7a], out: [0x1c, 0x20, 0x22] }),
+    ("Nâu", Face { board: [0x4a, 0x34, 0x28], grid: [0x5c, 0x47, 0x3b], edge: [0xb0, 0x78, 0x78], out: [0x24, 0x19, 0x13] })];
+/// Bảng màu tự chọn: ô kẻ và phần ngoài trang suy ra từ màu nền.
+pub fn face_of(c: [u8; 3]) -> Face {
+    let lum = 0.3 * c[0] as f32 + 0.59 * c[1] as f32 + 0.11 * c[2] as f32; let to = if lum > 140.0 { 0.0 } else { 255.0 };
+    let mix = |t: f32, k: f32| c.map(|v| (v as f32 + (t - v as f32) * k).round() as u8); let e = [0xc4u8, 0x72, 0x8d]; let m = mix(0.0, 0.0);
+    Face { board: c, grid: mix(to, 0.09), edge: [0, 1, 2].map(|i| ((m[i] as f32 + e[i] as f32 * 2.0) / 3.0) as u8), out: mix(0.0, 0.55) }
+}
+static FACE: std::sync::RwLock<Face> = std::sync::RwLock::new(FACES[0].1);
+pub fn face() -> Face { *FACE.read().unwrap() }
+pub fn set_face(f: Face) { *FACE.write().unwrap() = f; }
+pub fn unit(c: [u8; 3]) -> [f32; 4] { [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, 1.0] }
+
 /// Con trỏ viên phấn, ảnh RGBA cạnh `n`, đầu phấn nằm ở `CHALK_TIP * n`. `k` là tỉ lệ màn hình.
 pub const CHALK_TIP: [f32; 2] = [0.20, 0.06];
 pub fn chalk_cursor(n: usize, k: f32, col: [f32; 3]) -> Vec<u8> {

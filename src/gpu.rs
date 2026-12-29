@@ -1,5 +1,6 @@
 //! Direct3D 11: ô mực giữ sẵn, lớp nét đang viết, và bảng nút vẽ bằng Direct2D.
 use bangphan::{geo::NONE, Board, Rect, Seg, PAGE_W};
+use bangphan::{face, unit};
 use std::collections::HashMap;
 use windows::core::{s, w, Interface, Result, PCSTR};
 use windows::Win32::Foundation::*;
@@ -19,7 +20,7 @@ pub const COLORS: [[f32; 4]; 30] = [hex(0xF5F7F0), hex(0xD0D3D0), hex(0x9EA39F),
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
-struct Cb { origin: [f32; 2], zoom: f32, kind: f32, target: [f32; 2], page: [f32; 2], color: [f32; 4], rect: [f32; 4] }
+struct Cb { origin: [f32; 2], zoom: f32, kind: f32, target: [f32; 2], page: [f32; 2], color: [f32; 4], rect: [f32; 4], face: [[f32; 4]; 4] }
 
 pub struct Tex { pub rtv: ID3D11RenderTargetView, pub srv: ID3D11ShaderResourceView, tex: ID3D11Texture2D }
 struct Tile { t: Tex, used: u64, valid: bool, /// có ảnh chưa kịp tải lúc dựng ô
@@ -239,7 +240,7 @@ impl Gpu {
         c.Draw(4, 0);
     }
     fn cb0(&self, o: [f32; 2], v: &View, w: i32, h: i32) -> Cb {
-        Cb { origin: o, zoom: v.zoom, kind: 0.0, target: [w as f32, h as f32], page: [PAGE_W, v.page_h], color: [0.0; 4], rect: [0.0, 0.0, w as f32, h as f32] }
+        Cb { origin: o, zoom: v.zoom, kind: 0.0, target: [w as f32, h as f32], page: [PAGE_W, v.page_h], color: [0.0; 4], rect: [0.0, 0.0, w as f32, h as f32], face: { let f = face(); [unit(f.board), unit(f.grid), unit(f.edge), unit(f.out)] } }
     }
     /// Chồng một nhóm nét cùng màu, không đè nhau, lên một ô đã có.
     unsafe fn ink_tile(&self, k: (i32, i32), t: &Tex, b: &Board, ids: &[u32], v: &View) {
@@ -385,7 +386,7 @@ impl Gpu {
             self.dyn_segs(&segs[self.wet_drawn..]); self.wet_drawn = segs.len();
         } else { self.wet_view = None; }
 
-        self.to(&back, w, h); self.ctx.ClearRenderTargetView(&back, &[0.02, 0.17, 0.09, 1.0]);
+        self.to(&back, w, h); self.ctx.ClearRenderTargetView(&back, &unit(face().out));
         self.blit(v, r); for (u, sv, r) in parts { self.select(u)?; self.blit(&sv, r); } self.select(cur)?;
         for (i, r, iv) in imgs { self.image(&back, w, h, *i, r, iv); }
         for (l, c, k, ov) in overs { let mut bb = Rect::EMPTY; for s in l { bb.add_seg(s); } self.over(l, bb, *c, *k, ov, None); }
