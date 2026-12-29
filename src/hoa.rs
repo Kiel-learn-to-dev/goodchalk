@@ -33,7 +33,7 @@ pub fn chat(s: &str) -> Result<Chat, String> {
     let mut st: Vec<Vec<(String, i64)>> = vec![vec![]]; let mut nhan = 1i64; let mut dau_nhom = 0usize; // hệ số sau dấu chấm nhân cho cả phần ngậm nước
     let lay = |i: &mut usize| -> (Vec<char>, Option<i64>) { let a = *i; let mut j = a; while j < end && c[j].is_ascii_digit() { j += 1; } if j < end && "nxymz".contains(c[j]) { j += 1; if c[j - 1] == 'n' && j + 1 < end && matches!(c[j], '+' | '-') && c[j + 1].is_ascii_digit() { j += 2; } *i = j; return (c[a..j].to_vec(), None); } *i = j; let n = if j == a { Some(1) } else { c[a..j].iter().collect::<String>().parse().ok() }; (c[a..j].to_vec(), n) };
     while i < end {
-        let q = c[i]; let mut so = |i: &mut usize, o: &mut Chat| -> i64 { let (t, n) = lay(i); for q in &t { o.chu.push((if *q == '-' { '−' } else { *q }, DUOI.0, DUOI.1)); o.thuan.push(*q); } n.unwrap_or_else(|| { o.mo = true; 1 }) };
+        let q = c[i]; let so = |i: &mut usize, o: &mut Chat| -> i64 { let (t, n) = lay(i); for q in &t { o.chu.push((if *q == '-' { '−' } else { *q }, DUOI.0, DUOI.1)); o.thuan.push(*q); } n.unwrap_or_else(|| { o.mo = true; 1 }) };
         if q.is_ascii_uppercase() {
             let hai: String = c[i..(i + 2).min(end)].iter().collect(); let mot = q.to_string(); let ten = if hai.chars().count() == 2 && khoi(&hai).is_some() { hai } else if khoi(&mot).is_some() || q == 'R' || q == 'X' || q == 'M' || q == 'A' { mot } else { return loi(&goc) };
             if khoi(&ten).is_none() { o.mo = true; } i += ten.chars().count(); for q in ten.chars() { o.chu.push((q, 1.0, 0.0)); o.thuan.push(q); } let n = so(&mut i, &mut o); st.last_mut().unwrap().push((ten, n * nhan)); continue;
