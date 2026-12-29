@@ -45,6 +45,11 @@ fn to_board(px: &mut [u8]) {
     }
 }
 
+/// Hình vẽ đen trên giấy trắng (không phải ảnh chụp) thì đổi thành nét phấn. Nhận điểm ảnh BGRA; đúng nếu đã đổi.
+pub fn chalk(px: &mut [u8]) -> bool {
+    let n = px.len() / 4; let (mut paper, mut mid) = (0, 0); for p in px.chunks_exact(4) { let a = 255 - p[3] as u32; let (lo, hi) = (p[0].min(p[1]).min(p[2]) as u32 + a, p[0].max(p[1]).max(p[2]) as u32 + a); if lo > 238 { paper += 1; } else if hi - lo < 40 && lo > 70 && lo < 215 { mid += 1; } }
+    if n == 0 || paper * 100 < n * 62 || mid * 100 > n * 9 { return false; } for p in px.chunks_exact_mut(4) { let a = 255 - p[3]; for c in &mut p[..3] { *c = c.saturating_add(a); } p.swap(0, 2); } to_board(px); true
+}
 /// Mục ảnh của một trang PDF trong file bài: chỉ nhớ nó là trang nào của file nào.
 pub fn page_entry(doc: u32, page: u32) -> Vec<u8> { let mut v = b"PDFP".to_vec(); v.extend(doc.to_le_bytes()); v.extend(page.to_le_bytes()); v }
 pub fn read_entry(d: &[u8]) -> Option<(u32, u32)> { if d.len() == 12 && &d[..4] == b"PDFP" { Some((u32::from_le_bytes(d[4..8].try_into().unwrap()), u32::from_le_bytes(d[8..].try_into().unwrap()))) } else { None } }
@@ -79,5 +84,6 @@ mod tests {
     }
     #[test] fn broken_files_only_report_an_error() { for d in [vec![], b"%PDF-1.4 rac".to_vec(), vec![0xFF; 5000], b"%PDF-1.7\n1 0 obj<</Type/Catalog/Pages 1 0 R>>endobj trailer<</Root 1 0 R>>".to_vec()] { assert!(Doc::open(Arc::new(d)).is_err()); } }
     #[test] fn paper_becomes_board() { let mut p = vec![255, 255, 255, 255, 0, 0, 0, 255, 200, 0, 0, 255]; to_board(&mut p); assert_eq!(&p[..4], &[0; 4]); assert!(p[4] > 230 && p[7] == 255); assert!(p[10] > p[8] + 60); }
+    #[test] fn only_line_art_turns_to_chalk() { let mut a = vec![255u8; 400]; a[0..4].copy_from_slice(&[0, 0, 0, 255]); assert!(chalk(&mut a)); assert!(a[0] > 230 && a[3] == 255 && a[7] == 0); let mut b: Vec<u8> = (0..100).flat_map(|i| [i * 2, i * 2, i * 2, 255]).collect(); let c = b.clone(); assert!(!chalk(&mut b)); assert_eq!(b, c); }
     #[test] fn page_ranges() { assert_eq!(ranges("1-3, 5", 9), Some(vec![0, 1, 2, 4])); assert_eq!(ranges("", 2), Some(vec![0, 1])); assert_eq!(ranges("8-99", 9), Some(vec![7, 8])); assert_eq!(ranges("a", 9), None); assert_eq!(ranges("0", 9), None); }
 }

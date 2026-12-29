@@ -1,10 +1,14 @@
 //! Phần tính toán của trang thử, không phụ thuộc Windows để kiểm thử được ở mọi máy.
 //! Đơn vị: "đơn vị bảng", cùng thang với trang Scrble (rộng 2500).
 
-pub mod bpt; pub mod chu; pub mod dung;
-pub mod geo;
-pub mod hinhmau; pub mod hoa; pub mod huuco; pub mod mau; pub mod mopdf; pub mod sound;
+pub mod bpt; pub mod dung;
+pub mod chu; pub mod hinhmau; pub mod hoa; pub mod huuco; pub mod mau;
+pub mod de;
+pub mod geo; pub mod khong_gian;
+pub mod dong; pub mod dothi; pub mod nan;
+pub mod mopdf; pub mod pdf; pub mod sound;
 pub mod store;
+pub mod tex;
 use std::rc::Rc;
 use geo::{Geo, NONE};
 
@@ -136,6 +140,7 @@ pub const IMAGE: u8 = 100;
 /// Trang PDF làm nền: viết lên được nhưng không chọn, không dời, không xóa nhầm.
 pub const NEN: u8 = 101;
 /// Một vật trên bảng: nét viết, nét của hình sống, hoặc ảnh (`img` khác NONE, nằm trọn trong `bbox`).
+#[derive(Clone)]
 pub struct Stroke { pub color: u8, pub kind: u8, pub first: u32, pub count: u32, pub bbox: Rect, pub alive: bool, pub img: u32 }
 
 /// Một bước hoàn tác được: bỏ `off`, thêm `on`, kèm hình sống trước và sau.
@@ -218,7 +223,7 @@ impl Board {
     }
     fn set(&mut self, id: u32, on: bool) -> Rect {
         let s = &mut self.strokes[id as usize];
-        if s.alive != on { s.alive = on; if on { self.alive += 1 } else { self.alive -= 1 } self.log.push(Log::Vis(id, on)); }
+        if s.alive != on { s.alive = on; if on { self.bottom = self.bottom.max(s.bbox.y1); } if on { self.alive += 1 } else { self.alive -= 1 } self.log.push(Log::Vis(id, on)); }
         s.bbox
     }
     pub fn hide(&mut self, id: u32) -> Rect { self.set(id, false) }
@@ -287,9 +292,11 @@ impl Board {
     }
     pub fn bounds(&self, ids: &[u32]) -> Rect { let mut r = Rect::EMPTY; for &i in ids { r.join(&self.strokes[i as usize].bbox); } r }
     /// Chèn khoảng trống: mọi vật bắt đầu từ `y` trở xuống dời thêm `dy`.
-    pub fn insert_space(&mut self, y: f32, dy: f32) -> Vec<Rect> {
-        let ids: Vec<u32> = (0..self.strokes.len() as u32).filter(|&i| { let s = &self.strokes[i as usize]; s.alive && s.kind != NEN && (s.bbox.y0 + s.bbox.y1) / 2.0 > y }).collect();
-        self.transform(&ids, Xf { k: 1.0, d: [0.0, dy] }, false, None).1
+    pub fn insert_space(&mut self, y: f32, dy: f32) -> Vec<Rect> { de::shift(self, y, dy) }
+    /// Gộp hai bước hoàn tác gần nhất làm một.
+    pub fn merge_last(&mut self) {
+        if self.undo.len() < 2 { return; } let (b, a) = (self.undo.pop().unwrap(), self.undo.pop().unwrap()); let geo = match (a.geo, b.geo) { (Some(x), Some(y)) => Some((x.0, y.1)), (x, y) => x.or(y) };
+        let off = a.off.iter().chain(b.off.iter().filter(|i| !a.on.contains(i))).copied().collect(); let on = a.on.iter().filter(|i| !b.off.contains(i)).chain(&b.on).copied().collect(); self.undo.push(Op { off, on, geo });
     }
 }
 

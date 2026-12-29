@@ -52,6 +52,7 @@ name = "bangphan"
 version = "0.5.0"
 dependencies = [
  "hayro",
+ "miniz_oxide 0.9.1",
  "windows",
  "windows-numerics",
 ]
