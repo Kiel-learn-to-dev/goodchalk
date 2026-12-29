@@ -1,0 +1,77 @@
+% Đề mẫu cho Bảng phấn. Sửa nội dung rồi kéo file vào cửa sổ app, hoặc chọn Bài > Nhập đề LaTeX.
+% App hiểu cả gói ex_test (ex, \choice, \loigiai) lẫn LaTeX thường (enumerate, "Câu 1.", A. B. C. D.).
+\documentclass[12pt]{article}
+\usepackage[utf8]{vietnam}
+\usepackage{amsmath,amssymb,ex_test,tkz-tab,mhchem}
+\begin{document}
+\section*{Đề ôn tập: hàm số, hình học, Lý, Hóa}
+
+% --- Trắc nghiệm bốn phương án. \True đánh dấu đáp án đúng, trên bảng sẽ không hiện.
+\begin{ex}
+Cho hàm số $y=\dfrac{2x+1}{x-1}$. Khẳng định nào sau đây là đúng?
+\choice
+{Hàm số nghịch biến trên $\mathbb{R}$}
+{\True Hàm số nghịch biến trên mỗi khoảng $(-\infty;1)$ và $(1;+\infty)$}
+{Hàm số đồng biến trên $\mathbb{R}\setminus\{1\}$}
+{Hàm số đồng biến trên $(1;+\infty)$}
+\loigiai{Ta có $y'=\dfrac{-3}{(x-1)^2}<0$ với mọi $x\ne 1$.}
+\end{ex}
+
+\begin{ex}
+Giá trị của $\displaystyle\int_0^1 \left(3x^2+\mathrm{e}^x\right)\mathrm{d}x$ bằng
+\choice{$\mathrm{e}$}{$\mathrm{e}+1$}{$\sqrt{2}$}{$\dfrac{1}{2}$}
+\end{ex}
+
+% --- Bảng biến thiên bằng tkz-tab.
+\begin{ex}
+Cho hàm số $y=f(x)$ có bảng biến thiên như sau:
+\begin{center}
+\begin{tikzpicture}
+\tkzTabInit[nocadre=false,lgt=1.5,espcl=3]{$x$/0.7,$f'(x)$/0.7,$f(x)$/2}{$-\infty$,$-1$,$2$,$+\infty$}
+\tkzTabLine{,+,0,-,0,+,}
+\tkzTabVar{-/$-\infty$,+/$4$,-/$-3$,+/$+\infty$}
+\end{tikzpicture}
+\end{center}
+Số nghiệm của phương trình $2f(x)-5=0$ là
+\choice{$0$}{$1$}{$2$}{\True $3$}
+\end{ex}
+
+% --- Đúng sai.
+\begin{ex}
+Trong không gian $Oxyz$, cho hai điểm $A(1;2;-1)$, $B(3;0;1)$ và mặt phẳng $(P)\colon x-2y+2z-3=0$. Xét tính đúng sai của các mệnh đề sau.
+\choiceTF
+{$\overrightarrow{AB}=(2;-2;2)$}
+{Trung điểm của đoạn thẳng $AB$ là $I(2;1;0)$}
+{Khoảng cách từ $A$ đến $(P)$ bằng $\dfrac{8}{3}$}
+{Đường thẳng $AB$ vuông góc với mặt phẳng $(P)$}
+\end{ex}
+
+% --- Tự luận, có hệ phương trình và các ý nhỏ.
+\begin{bt}
+Giải các phương trình và hệ phương trình sau:
+\begin{enumerate}[a)]
+\item $\log_2(x+1)+\log_2(x-1)=3$;
+\item $\heva{&x+2y=5\\&x^2+y^2=10}$;
+\item $\sqrt{x^2-3x+2}=x-1$;
+\item $\lim\limits_{x\to 2}\dfrac{x^2-4}{x-2}$.
+\end{enumerate}
+\end{bt}
+
+\begin{bt}
+Cho tam giác $ABC$ nhọn, nội tiếp đường tròn $(O;R)$, các đường cao $AD$, $BE$, $CF$ cắt nhau tại $H$. Chứng minh rằng $\widehat{BHC}=180^\circ-\widehat{BAC}$ và $\dfrac{HD}{AD}+\dfrac{HE}{BE}+\dfrac{HF}{CF}=1$.
+\end{bt}
+
+% --- Vật lý, Hóa học.
+\begin{bt}
+Một vật khối lượng $m=\SI{0.5}{kg}$ trượt không vận tốc đầu từ đỉnh mặt phẳng nghiêng dài $\SI{2}{m}$, góc nghiêng $\alpha=30^\circ$, hệ số ma sát $\mu=0{,}1$. Lấy $g=\SI{10}{m/s^2}$. Tính gia tốc và vận tốc của vật ở chân mặt phẳng nghiêng.
+\end{bt}
+
+\begin{bt}
+Cân bằng các phương trình hóa học sau:
+\begin{enumerate}[a)]
+\item \ce{KMnO4 + HCl -> KCl + MnCl2 + Cl2 ^ + H2O}
+\item \ce{Fe2O3 + CO ->[t^\circ] Fe + CO2}
+\item \ce{Ba^2+ + SO4^2- -> BaSO4 v}
+\end{enumerate}
+\end{bt}
+\end{document}

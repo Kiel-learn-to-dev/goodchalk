@@ -1,0 +1,5 @@
+Nét chữ trong chu.txt (chữ cái, chữ số, dấu câu) lấy từ hai phông một nét EMS Neato và EMS Allure
+(Sheldon B. Michaels, Windell H. Oskay; https://gitlab.com/oskay/svg-fonts), dựa trên Bad Script
+(Roman Shchyukin, Gaslight) và Allura (Rob Leuschke, TypeSETit). Ký hiệu Toán, chữ Hy Lạp và dấu
+tiếng Việt vẽ thêm cho app này.
+Dữ liệu trong chu.txt theo giấy phép SIL Open Font License 1.1: https://openfontlicense.org

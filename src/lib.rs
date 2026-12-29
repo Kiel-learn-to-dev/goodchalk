@@ -2,9 +2,12 @@
 //! Đơn vị: "đơn vị bảng", cùng thang với trang Scrble (rộng 2500).
 
 pub mod dung;
+pub mod chu;
+pub mod de;
 pub mod geo;
 pub mod sound;
 pub mod store;
+pub mod tex;
 use std::rc::Rc;
 use geo::{Geo, NONE};
 
@@ -216,7 +219,7 @@ impl Board {
     }
     fn set(&mut self, id: u32, on: bool) -> Rect {
         let s = &mut self.strokes[id as usize];
-        if s.alive != on { s.alive = on; if on { self.alive += 1 } else { self.alive -= 1 } self.log.push(Log::Vis(id, on)); }
+        if s.alive != on { s.alive = on; if on { self.bottom = self.bottom.max(s.bbox.y1); } if on { self.alive += 1 } else { self.alive -= 1 } self.log.push(Log::Vis(id, on)); }
         s.bbox
     }
     pub fn hide(&mut self, id: u32) -> Rect { self.set(id, false) }
@@ -282,9 +285,11 @@ impl Board {
     }
     pub fn bounds(&self, ids: &[u32]) -> Rect { let mut r = Rect::EMPTY; for &i in ids { r.join(&self.strokes[i as usize].bbox); } r }
     /// Chèn khoảng trống: mọi vật bắt đầu từ `y` trở xuống dời thêm `dy`.
-    pub fn insert_space(&mut self, y: f32, dy: f32) -> Vec<Rect> {
-        let ids: Vec<u32> = (0..self.strokes.len() as u32).filter(|&i| { let s = &self.strokes[i as usize]; s.alive && (s.bbox.y0 + s.bbox.y1) / 2.0 > y }).collect();
-        self.transform(&ids, Xf { k: 1.0, d: [0.0, dy] }, false, None).1
+    pub fn insert_space(&mut self, y: f32, dy: f32) -> Vec<Rect> { de::shift(self, y, dy) }
+    /// Gộp hai bước hoàn tác gần nhất làm một.
+    pub fn merge_last(&mut self) {
+        if self.undo.len() < 2 { return; } let (b, a) = (self.undo.pop().unwrap(), self.undo.pop().unwrap()); let geo = match (a.geo, b.geo) { (Some(x), Some(y)) => Some((x.0, y.1)), (x, y) => x.or(y) };
+        let off = a.off.iter().chain(b.off.iter().filter(|i| !a.on.contains(i))).copied().collect(); let on = a.on.iter().filter(|i| !b.off.contains(i)).chain(&b.on).copied().collect(); self.undo.push(Op { off, on, geo });
     }
 }
 
