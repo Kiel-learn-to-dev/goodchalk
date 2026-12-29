@@ -282,7 +282,8 @@ impl Gpu {
     }
     /// Nén lại thành PNG, dùng cho ảnh chụp từ bộ nhớ tạm.
     pub unsafe fn to_png(&self, data: &[u8]) -> Result<Vec<u8>> { encode(&self.wic, &source(&self.wic, data, 4096)?, true) }
-    pub unsafe fn image_size(&self, data: &[u8]) -> Result<(u32, u32)> { let s = source(&self.wic, data, 4096)?; let (mut w, mut h) = (0, 0); s.GetSize(&mut w, &mut h)?; Ok((w, h)) }
+    /// Hình trong đề: nét đen nền trắng thì thành phấn trên bảng, ảnh chụp thì giữ nguyên. Trả về (dữ liệu, rộng, cao).
+    pub unsafe fn figure(&self, data: Vec<u8>) -> Result<(Vec<u8>, u32, u32)> { let (w, h, mut px) = decode(&self.wic, &data, 4096)?; if !bangphan::mopdf::chalk(&mut px) { return Ok((data, w, h)); } for p in px.chunks_exact_mut(4) { let a = p[3] as u32; if a > 0 && a < 255 { for c in &mut p[..3] { *c = (*c as u32 * 255 / a).min(255) as u8; } } } Ok((pack(&self.wic, w, h, &px, true)?, w, h)) }
     /// Cả trang thành ảnh PNG rộng 2500 điểm, đúng nét phấn như trên màn hình.
     pub unsafe fn page_png(&mut self, b: &Board, page_h: f32) -> Result<Vec<u8>> {
         let (w, h) = (PAGE_W as i32, (page_h as i32).min(30_000)); let v = View { ox: 0.0, oy: 0.0, zoom: 1.0, page_h }; self.drop_tiles(); self.sync_segs(&b.segs)?; self.begin(); let mut o = vec![0u8; w as usize * h as usize * 4]; let mut ids = vec![];

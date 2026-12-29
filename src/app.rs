@@ -400,7 +400,8 @@ impl App {
     }
     /// Hàng nút phụ của chế độ đang chọn.
     unsafe fn open_strip(&mut self) -> Result<()> {
-        let s = self.s; self.sbtns.clear(); let mut v: Vec<(Act, String, f32)> = vec![]; let mut add = |a, l: &str, w: f32| v.push((a, l.to_string(), w));
+        // đang ở đầu trang thì vẫn thấy trọn dòng đầu khi hàng nút hiện ra
+        let glued = (self.v.oy + self.top()).abs() < 2.0; let s = self.s; self.sbtns.clear(); let mut v: Vec<(Act, String, f32)> = vec![]; let mut add = |a, l: &str, w: f32| v.push((a, l.to_string(), w));
         match self.tool {
             Tool::Eraser => { add(Act::EraseSize(0), "Cả nét", 56.0); add(Act::EraseSize(1), "Đoạn nhỏ", 62.0); add(Act::EraseSize(2), "Đoạn vừa", 62.0); add(Act::EraseSize(3), "Đoạn to", 62.0); }
             Tool::Select => { add(Act::Lasso(true), "Khoanh", 56.0); add(Act::Lasso(false), "Khung", 56.0); if !self.sel.is_empty() { add(Act::SelCopy, "Chép", -56.0); add(Act::SelColor, "Màu bút", 60.0); add(Act::SelDel, "Xóa", 56.0); } }
@@ -416,7 +417,7 @@ impl App {
             for (a, t, w) in v { if w < 0.0 { x += 12.0 * s * k; } let w = w.abs() * s * k; if x + w > maxw { x = 6.0 * s; y += h; } self.sbtns.push(Btn { r: [x, y, x + w, y + h], a, label: t }); x += w; }
             self.strip = Some(self.g.panel(maxw, y + h + 3.0 * s)?);
         }
-        self.bar_dirty = true; self.hud_dirty = true; self.clamp_view(); Ok(())
+        if glued { self.v.oy = -self.top(); } self.bar_dirty = true; self.hud_dirty = true; self.clamp_view(); Ok(())
     }
     fn thumb_h(&self) -> f32 { (112.0 * self.s * PAGE_H0 / PAGE_W).floor() }
     fn thumb_rect(&self, i: usize) -> [f32; 4] { let s = self.s; let y = (self.bar.h + 12.0 * s + i as f32 * (self.thumb_h() + 14.0 * s) - self.side_y).floor(); let x = (30.0 * s).floor(); [x, y, x + (112.0 * s).floor(), y + self.thumb_h()] }
@@ -653,7 +654,7 @@ impl App {
     unsafe fn lay_tex(&mut self, src: &str, dir: Option<&Path>, first: u32) -> (tex::Doc, de::Report, Vec<Vec<u8>>) {
         let d = tex::parse(src); let st = self.tex_style(); let mut imgs: Vec<Vec<u8>> = vec![]; let g = &self.g;
         let r = de::write(&d, &st, &mut |f| { let dir = dir?; let f = f.replace('/', "\\"); let name = Path::new(&f); let mut c = vec![]; for sub in ["", "images", "img", "hinh", "figures", "fig"] { for e in ["", ".png", ".jpg", ".jpeg", ".PNG", ".JPG", ".bmp"] { let mut p = dir.join(sub).join(name).into_os_string(); p.push(e); c.push(PathBuf::from(p)); } }
-            for p in c { if !p.is_file() { continue; } let Ok(d) = std::fs::read(&p) else { continue }; let id = first + imgs.len() as u32; if let Ok((w, h)) = g.image_size(&d) { imgs.push(d); return Some((id, w as f32, h as f32)); } } None });
+            for p in c { if !p.is_file() { continue; } let Ok(d) = std::fs::read(&p) else { continue }; let id = first + imgs.len() as u32; if let Ok((d, w, h)) = g.figure(d) { imgs.push(d); return Some((id, w as f32, h as f32)); } } None });
         (d, r, imgs)
     }
     unsafe fn open_tex(&mut self, f: &Path) -> Result<()> {
@@ -992,8 +993,8 @@ impl App {
             Ev::Size => {
                 let mut r = RECT::default(); GetClientRect(self.hwnd, &mut r)?;
                 if r.right > 0 && r.bottom > 0 && (r.right, r.bottom) != (self.g.w, self.g.h) {
-                    let c = self.v.oy / self.v.zoom; let s = GetDpiForWindow(self.hwnd).max(96) as f32 / 96.0; if s != self.s { self.thumbs.clear(); self.thumb_dirty = true; } self.s = s;
-                    self.g.resize(r.right, r.bottom)?; self.pop = None; self.entry = None; self.layout()?; self.fit(); self.v.oy = c * self.v.zoom; self.clamp_view(); self.hz = refresh(self.hwnd);
+                    let glued = (self.v.oy + self.top()).abs() < 2.0; let c = self.v.oy / self.v.zoom; let s = GetDpiForWindow(self.hwnd).max(96) as f32 / 96.0; if s != self.s { self.thumbs.clear(); self.thumb_dirty = true; } self.s = s;
+                    self.g.resize(r.right, r.bottom)?; self.pop = None; self.entry = None; self.layout()?; self.fit(); self.v.oy = if glued { -self.top() } else { c * self.v.zoom }; self.clamp_view(); self.hz = refresh(self.hwnd);
                 }
             }
             Ev::Paint => self.dirty = true,
