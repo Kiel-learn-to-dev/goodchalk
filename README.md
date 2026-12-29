@@ -11,6 +11,10 @@ Nghe thử tiếng phấn: `cargo run --release --example nghe_thu -- thu-muc` g
 - `src/store.rs`: file bài `.bang`, nhật ký ghi nối có mã kiểm từng bản ghi; đứt giữa chừng chỉ mất bản ghi cuối
 - `src/dung.rs`: nhận nét mực là đoạn hay cung, tính giao điểm để kim compa và thước bắt vào
 - `src/sound.rs`: ghép tiếng phấn từ bản thu thật trong `assets/` (CC0, xem `assets/NGUON.txt`) theo tốc độ, lực, loại đầu; `src/audio.rs`: đưa ra loa bằng WASAPI
+- `src/tex.rs`: đọc mã LaTeX thành câu hỏi, phương án, bảng, công thức; `src/tex/tikz.rs`: đọc hình TikZ, tkz-euclide, trục pgfplots
+- `src/chu.rs`, `src/chu.txt`: chữ viết tay một nét, có đủ dấu tiếng Việt và ký hiệu Toán (giấy phép ở `src/chu-GIAY-PHEP.txt`)
+- `src/de.rs`: chép đề lên bảng bằng cây bút đang chọn, chừa dòng giữa các câu, thêm bớt dòng
+- `src/pdf.rs`: lưu bài thành PDF nền bảng hoặc nền trắng. Xem thử không cần Windows: `cargo run --example xem_de -- de-mau.tex ra.svg`
 - `src/gpu.rs`, `src/shader.hlsl`: ô mực giữ sẵn, vân phấn, ảnh
 - `src/app.rs`: cửa sổ, bút, thanh công cụ, tự đo
 
@@ -21,4 +25,4 @@ Bài lưu ở Documents\Bảng phấn. Cài đặt bút và tiếng: %LOCALAPPDA
 - 0.4: tiếng phấn, tự lưu, nhiều trang, chọn, tẩy đoạn, chèn dòng, ảnh, laser, 25 công cụ hình, thước, thước đo độ, compa, con trỏ viên phấn
 - 0.2: 5 loại đầu bút, 30 màu, thanh trượt cỡ nét
 
-Chưa có: PDF, hệ trục, vector, Hóa, đồ thị, xoay phần chọn, đổi tên điểm.
+Chưa có: vector, Hóa, đồ thị, xoay phần chọn, đổi tên điểm.
