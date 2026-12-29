@@ -1,0 +1,2 @@
+//! Soát một file .bang: `cargo run --release --example kiem -- bai.bang`
+fn main() { for f in std::env::args().skip(1) { let d = std::fs::read(&f).unwrap(); match bangphan::store::Lesson::parse(&d) { Some((l, ok, dead)) => println!("{f}: {} trang, {} ảnh, {} vật, {} hình sống, lành {ok}/{} byte, hỏng giữa: {}, đã xóa {:.0}%", l.pages.len(), l.images.len(), l.pages.iter().map(|p| p.1.alive).sum::<usize>(), l.pages.iter().map(|p| p.1.geo.n.len()).sum::<usize>(), d.len(), l.hurt, dead * 100.0), None => println!("{f}: không đọc được") } } }

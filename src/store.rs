@@ -172,6 +172,22 @@ mod tests {
         let mut l = Lesson::default(); let _ = scene(&mut l); let full = l.full(); let n = look(&Lesson::parse(&full).unwrap().0).iter().map(|p| p.1.len()).sum::<usize>();
         for at in (full.len() / 3..full.len() * 2 / 3).step_by(97) { let mut d = full.clone(); d[at] ^= 0x55; let (q, ok, _) = Lesson::parse(&d).unwrap(); assert!(q.hurt); assert_eq!(ok, d.len()); let m = look(&q).iter().map(|p| p.1.len()).sum::<usize>(); assert!(m + 1 >= n, "{m} {n}"); let again = Lesson::parse(&q.full()).unwrap().0; assert!(!again.hurt); assert_eq!(look(&again), look(&q)); }
     }
+    #[test] fn random_construction_never_breaks_the_file() {
+        use crate::khong_gian::*; const ALL: [T; 47] = [T::Seg, T::Circle, T::Tri, T::Iso, T::Equi, T::RightTri, T::Square, T::Rect, T::Rhomb, T::Para, T::Trap, T::Hexa, T::Circle3, T::Tangent, T::Perp, T::Parallel, T::Mid, T::Alt, T::Med, T::Bis, T::InC, T::OutC, T::MarkR, T::MarkA, T::MarkE, T::Axes, T::Half, T::Dot, T::Pyr3, T::Pyr4, T::Pyr3P, T::Pyr4P, T::Tetra, T::Prism, T::Box, T::Cube, T::Cone, T::Cyl, T::Ball, T::Cut, T::Drop, T::Flip, T::Cut, T::Cut, T::Dot, T::Seg, T::Perp];
+        let pen = Pen { color: 1, base: 2.0, feel: Feel { contrast: 0.2, direction: false, kind: 0 } }; let mut x = 77u64; let mut r = |n: u32| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x >> 20) as u32 % n };
+        for _ in 0..60 {
+            let mut l = Lesson::default(); let b = &mut l.pages[0].1; let mut got = vec![]; let mut p = |r: &mut dyn FnMut(u32) -> u32, g: &Geo| -> [f32; 2] { let q = g.eval(); if !q.is_empty() && r(3) > 0 { let k = q[r(q.len() as u32) as usize]; if k[0].is_finite() { return [k[0] + r(9) as f32 - 4.0, k[1] + r(9) as f32 - 4.0]; } } [r(2400) as f32, r(1800) as f32] };
+            for _ in 0..40 {
+                let mut g = (*b.geo).clone(); let old = g.clone(); let t = ALL[r(ALL.len() as u32) as usize]; let (u, w) = (p(&mut r, &g), p(&mut r, &g));
+                match r(10) { 0 => { if b.undo().is_empty() { b.redo(); } continue; } 1 => { let v: Vec<u32> = (0..b.strokes.len() as u32).filter(|i| b.strokes[*i as usize].alive).collect(); if !v.is_empty() { let i = v[r(v.len() as u32) as usize]; b.delete(&[i]); } got.clear(); continue; }
+                    2 | 3 if !g.n.is_empty() => { let id = r(g.n.len() as u32); if g.n[id as usize].k.is_point() || g.n[id as usize].k == K::Base { let s = g.drag(id, u, [w[0] - 900.0, w[1] - 700.0]); let d = g.affected(&s); b.set_geo(g, &d, Op::default()); } continue; }
+                    4 => { let v: Vec<u32> = (0..b.strokes.len() as u32).filter(|i| b.strokes[*i as usize].alive).collect(); if !v.is_empty() { let i = v[r(v.len() as u32) as usize]; b.transform(&[i], Xf { k: 0.7 + r(8) as f32 * 0.1, d: [3.0, -5.0] }, false, None); } got.clear(); continue; } _ => {} }
+                if t.drags() { got.clear(); let q = g.eval(); let f = |s: [f32; 2]| if t == T::Half { g.grid_snap(&q, s) } else { Some(g.snap(&q, s, 18.0)) }; let (Some(a), Some(c)) = (f(u), f(w)) else { continue }; make(&mut g, t, a, c, 0, pen); if t == T::Half { if let Some(h) = g.n.iter().position(|n| n.k == K::Half) { strike(&mut g, h as u32, 1.0, 0, pen); } } } else { tap(&mut g, t, u, 18.0, 0, pen, &mut got); if got.iter().any(|i| *i as usize >= g.n.len()) { got.clear(); } }
+                let mut d = vec![false; g.n.len()]; g.spread(&old, &mut d); b.set_geo(g, &d, Op::default());
+            }
+            let j = l.header().into_iter().chain(l.drain(0)).collect::<Vec<u8>>(); let (q, ok, _) = Lesson::parse(&j).unwrap(); assert!(!q.hurt && ok == j.len()); let f = l.full(); let q2 = Lesson::parse(&f).unwrap().0; assert!(!q2.hurt); assert_eq!(look(&q2)[0].1.len(), look(&l)[0].1.len()); assert!(q.pages[0].1.strokes.iter().filter(|s| s.alive).all(|s| s.bbox.x0.is_finite() && s.bbox.y1.is_finite())); let _ = V::default();
+        }
+    }
     #[test] fn a_broken_number_does_not_break_the_file() {
         let mut l = Lesson::default(); let b = &mut l.pages[0].1; let s = |x: f32| Seg { a: [x, 1.0], b: [9.0, 9.0], r: [2.0; 2], d: [1.0; 2] }; b.put(0, 0, &[s(f32::NAN)], None); b.put(1, 0, &[s(5.0)], None); let q = Lesson::parse(&l.full()).unwrap().0; assert!(!q.hurt); assert_eq!(q.pages[0].1.alive, 2);
     }
