@@ -24,11 +24,13 @@ pub enum K {
     Base, P3, Drop, Cut, CutPt, Round, Rim,
     /// Đồ thị hàm số trên hệ trục i[0], công thức là `tx[i[1]]`. f[0]: 0 đường cong, 1 tiệm cận, 2 cực trị và đường gióng.
     Func,
+    /// Tọa độ phẳng (oxy.rs), i[0] luôn là hệ trục. Loc: điểm suy ra từ đường khác. Conic: tròn, elip, hypebol, parabol. Oxy: hình vẽ thêm. Nhan: phương trình, tọa độ, số đo.
+    Loc, Conic, Oxy, Nhan,
 }
-pub const KS: [K; 37] = [K::Free, K::Mid, K::Inter, K::Foot, K::Tan, K::Rot, K::Apex, K::Side, K::Sum, K::Par, K::OnSeg, K::OnCirc, K::Circum, K::Incenter, K::Centroid, K::Ortho, K::BisFoot, K::Seg, K::Circle, K::Right, K::Angle, K::Tick, K::Axes, K::Grid, K::Off, K::Half, K::Hatch, K::Coord, K::Locus, K::Base, K::P3, K::Drop, K::Cut, K::CutPt, K::Round, K::Rim, K::Func];
+pub const KS: [K; 41] = [K::Free, K::Mid, K::Inter, K::Foot, K::Tan, K::Rot, K::Apex, K::Side, K::Sum, K::Par, K::OnSeg, K::OnCirc, K::Circum, K::Incenter, K::Centroid, K::Ortho, K::BisFoot, K::Seg, K::Circle, K::Right, K::Angle, K::Tick, K::Axes, K::Grid, K::Off, K::Half, K::Hatch, K::Coord, K::Locus, K::Base, K::P3, K::Drop, K::Cut, K::CutPt, K::Round, K::Rim, K::Func, K::Loc, K::Conic, K::Oxy, K::Nhan];
 impl K {
-    fn arity(self) -> usize { match self { K::Free => 0, K::Grid | K::Off | K::Hatch | K::Base | K::P3 | K::Round | K::Rim | K::Func => 1, K::Coord | K::Locus => 2, K::Rot | K::Apex | K::Side | K::Mid | K::OnSeg | K::OnCirc | K::Seg | K::Circle | K::Tick => 2, K::Inter | K::Drop | K::Cut => 4, _ => 3 } }
-    pub fn is_point(self) -> bool { (self as u8) < K::Seg as u8 || matches!(self, K::Grid | K::Off | K::P3 | K::Drop | K::CutPt | K::Rim) }
+    fn arity(self) -> usize { match self { K::Free => 0, K::Grid | K::Off | K::Hatch | K::Base | K::P3 | K::Round | K::Rim | K::Func => 1, K::Coord | K::Locus | K::Nhan => 2, K::Conic => 3, K::Loc | K::Oxy => 4, K::Rot | K::Apex | K::Side | K::Mid | K::OnSeg | K::OnCirc | K::Seg | K::Circle | K::Tick => 2, K::Inter | K::Drop | K::Cut => 4, _ => 3 } }
+    pub fn is_point(self) -> bool { (self as u8) < K::Seg as u8 || matches!(self, K::Grid | K::Off | K::P3 | K::Drop | K::CutPt | K::Rim | K::Loc) }
     /// Điểm chạy vòng quanh một đường tròn.
     pub fn ring(self) -> bool { matches!(self, K::OnCirc | K::Rim) }
 }
@@ -94,6 +96,7 @@ impl Geo {
                 K::BisFoot => { let (b, c) = (dist(p(0), p(1)), dist(p(0), p(2))); add(p(1), sub(p(2), p(1)), b / (b + c).max(1e-6)) }
                 K::Off => add(p(0), f, 1.0),
                 K::Grid => match self.n.get(n.i[0] as usize) { Some(a) if a.k == K::Axes => { let s = [a.f[1], f32::from_bits(a.i[3])]; [p(0)[0] + f[0] / s[0] * a.f[0], p(0)[1] - f[1] / s[1] * a.f[0]] } _ => BAD },
+                K::Loc => crate::oxy::eval_loc(self, n, f[0], &o),
                 K::Axes | K::Base => p(0),
                 K::P3 | K::Drop | K::CutPt | K::Rim => BAD,
                 _ => [0.0, 0.0],
@@ -113,6 +116,8 @@ impl Geo {
         // đỉnh hay góc nhìn của khối đổi thì nét khuất của cả khối phải tính lại
         if self.has_space() { let s = self.space(); let mut hit: Vec<u32> = vec![]; for i in 0..self.n.len() { if m[i] { if self.n[i].k == K::Base { hit.push(i as u32); } else if self.n[i].line == TOP && s.base[i] != NONE { hit.push(s.base[i]); } } }
             if !hit.is_empty() { for i in 0..self.n.len() { let b = if s.base[i] != NONE { s.base[i] } else if self.n[i].k.is_point() { NONE } else { owner(&self.n[i], &s.base) }; if hit.contains(&b) || Self::deps(&self.n[i]).iter().any(|&d| m[d as usize]) { m[i] = true; } } } }
+        // hình trên hệ trục đổi thì các nhãn tìm lại chỗ trống
+        if self.n.iter().any(|n| n.k == K::Nhan) { for i in 0..self.n.len() { if self.n[i].k == K::Nhan && !m[i] { let a = self.n[i].i[0]; m[i] = (0..self.n.len()).any(|j| m[j] && (self.axes_of(j as u32) == a || self.n[j].k == K::Seg)); } } }
         // đường nào đổi thì các vùng gạch sau nó trên cùng hệ trục phải tính lại
         for i in 0..self.n.len() { if m[i] && matches!(self.n[i].k, K::Half | K::Hatch) { let a = self.axes_of(i as u32); for j in i + 1..self.n.len() { if self.n[j].k == K::Hatch && self.axes_of(j as u32) == a { m[j] = true; } } } }
         for i in 0..self.n.len() { if self.n[i].k == K::Coord && m[self.n[i].i[1] as usize] { m[i] = true; let a = self.n[i].i[0]; for j in 0..self.n.len() { if self.n[j].k == K::Hatch && self.axes_of(j as u32) == a { m[j] = true; } } } }
@@ -126,7 +131,7 @@ impl Geo {
     }
     pub fn push(&mut self, k: K, i: [u32; 4], f: [f32; 2], pen: Pen) -> u32 {
         // hai điểm dựng giống hệt nhau thì dùng chung
-        if k != K::Free { if let Some(q) = self.n.iter().position(|n| n.k == k && n.f == f && n.i[..k.arity()] == i[..k.arity()] && (!matches!(k, K::P3 | K::Round | K::Func) || n.i == i)) { if !self.n[q].vis { self.n[q].vis = true; self.n[q].pen = pen; self.n[q].item = NONE; } return q as u32; } }
+        if k != K::Free { if let Some(q) = self.n.iter().position(|n| n.k == k && n.f == f && n.i[..k.arity()] == i[..k.arity()] && (!matches!(k, K::P3 | K::Round | K::Func | K::Conic | K::Nhan) || n.i == i)) { if !self.n[q].vis { self.n[q].vis = true; self.n[q].pen = pen; self.n[q].item = NONE; } return q as u32; } }
         let dot = Pen { feel: Feel { direction: false, ..pen.feel }, ..pen };
         self.n.push(Node { k, i, f, pen: dot, line: 0, name: 0, item: NONE, vis: true }); self.n.len() as u32 - 1
     }
@@ -216,6 +221,8 @@ impl Geo {
             K::Base => { m[0] = n.f[0] + delta[0] * 0.007; m[1] = (n.f[1] + delta[1] * 0.005).clamp(0.04, 1.5708); }
             K::Rim => { if let Some(Snap::New(_, _, f)) = self.rim_at(&pos, to, 1e6) { self.n[id as usize].f = f; } }
             K::Grid => { let v = self.tick(n.i[0], to, &pos); self.n[id as usize].f = v; }
+            K::Loc => { if let Some(t) = crate::oxy::keo_loc(self, id, to, &pos) { self.n[id as usize].f[0] = t; } }
+            K::Nhan => { m[0] += delta[0]; m[1] += delta[1]; let k = crate::oxy::ghim(self, id, &pos); self.n[id as usize].i[3] = k; }
             K::Off => { m[0] += delta[0]; m[1] += delta[1]; }
             K::Apex => { let u = perp(sub(p(1), p(0))); m[0] = dot(sub(to, add(p(0), sub(p(1), p(0)), 0.5)), u) / dot(u, u).max(1e-6); }
             K::Side => { let u = perp(sub(p(1), p(0))); m[0] = dot(sub(to, p(0)), u) / dot(u, u).max(1e-6); }
@@ -249,7 +256,7 @@ impl Geo {
     }
 
     // ---- đồ thị ----
-    pub fn axes_of(&self, id: u32) -> u32 { let n = &self.n[id as usize]; match n.k { K::Axes => id, K::Half | K::Grid | K::Coord | K::Func => n.i[0], K::Hatch => self.n[n.i[0] as usize].i[0], _ => NONE } }
+    pub fn axes_of(&self, id: u32) -> u32 { let n = &self.n[id as usize]; match n.k { K::Axes => id, K::Half | K::Grid | K::Coord | K::Func | K::Loc | K::Conic | K::Oxy | K::Nhan => n.i[0], K::Hatch => self.n[n.i[0] as usize].i[0], _ => NONE } }
     pub fn steps(&self, ax: u32) -> P { let n = &self.n[ax as usize]; [n.f[1], f32::from_bits(n.i[3])] }
     /// Khung hệ trục: trái, trên, phải, dưới.
     pub fn frame(&self, ax: u32, pos: &[P]) -> [f32; 4] { let n = &self.n[ax as usize]; let (a, b) = (pos[n.i[1] as usize], pos[n.i[2] as usize]); [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])] }
@@ -287,7 +294,7 @@ impl Geo {
     /// Phần còn sạch của hệ trục: miền nghiệm.
     pub fn region(&self, ax: u32, pos: &[P]) -> Vec<P> { let mut v = rect_poly(self.frame(ax, pos)); for j in 0..self.n.len() { let m = &self.n[j]; if m.k == K::Hatch && m.vis && self.axes_of(j as u32) == ax { v = self.cut_by(j as u32, true, v, pos); } } v }
     /// Xóa đường biên thì nét gạch của nó đi theo, xóa hệ trục thì mọi thứ trên đó đi theo.
-    pub fn orphan(&mut self) { for i in 0..self.n.len() { let (k, a) = (self.n[i].k, self.n[i].i); let dead = match k { K::Hatch => !self.n[a[0] as usize].vis, K::Half => !self.n[a[0] as usize].vis, K::Coord => !self.n[a[1] as usize].vis || !self.n[a[0] as usize].vis, K::Grid | K::CutPt | K::Func => !self.n[a[0] as usize].vis, _ => false }; if dead { self.n[i].vis = false; } } }
+    pub fn orphan(&mut self) { for i in 0..self.n.len() { let (k, a) = (self.n[i].k, self.n[i].i); let dead = match k { K::Hatch => !self.n[a[0] as usize].vis, K::Half => !self.n[a[0] as usize].vis, K::Coord => !self.n[a[1] as usize].vis || !self.n[a[0] as usize].vis, K::Grid | K::CutPt | K::Func => !self.n[a[0] as usize].vis, K::Loc | K::Conic | K::Oxy | K::Nhan => crate::oxy::mat(self, &self.n[i]), _ => false }; if dead { self.n[i].vis = false; } } }
     /// Các nút cần dựng lại sau khi vài nét gạch biến mất.
     pub fn rehatch(&self, old: &Geo) -> Vec<bool> {
         let mut d = vec![false; self.n.len()]; let gone = |i: usize| old.n[i].vis && !self.n[i].vis;
@@ -295,6 +302,8 @@ impl Geo {
     }
     /// Nét gạch nào đổi thì các nét gạch sau nó trên cùng hệ trục cũng phải dựng lại.
     pub fn spread(&self, old: &Geo, d: &mut [bool]) {
+        // hình trên hệ trục thêm bớt thì nhãn tìm lại chỗ trống
+        for i in 0..self.n.len() { if self.n[i].k == K::Nhan && !d[i] { let a = self.n[i].i[0]; d[i] = (0..self.n.len()).any(|j| (d[j] || old.n.get(j).is_none_or(|o| o.vis != self.n[j].vis)) && (self.axes_of(j as u32) == a || self.n[j].k == K::Seg)); } }
         for i in 0..self.n.len() { if self.n[i].k == K::Coord && (d[i] || old.n.get(i).map_or(self.n[i].vis, |o| o.vis != self.n[i].vis)) { for j in 0..self.n.len() { if self.n[j].k == K::Hatch && self.n[i].i[0] == self.axes_of(j as u32) { d[j] = true; } } } }
         for i in 0..self.n.len() { if self.n[i].k != K::Hatch || !(d[i] || old.n.get(i).is_some_and(|o| o.vis != self.n[i].vis)) { continue; } let a = self.axes_of(i as u32); for j in i + 1..self.n.len() { if self.n[j].k == K::Hatch && self.axes_of(j as u32) == a { d[j] = true; } } }
     }
@@ -310,7 +319,7 @@ impl Geo {
     }
 
     /// Kiểu nét của một đoạn: 0 liền, 1 đứt, 2 mũi tên (thân liền), 3 chấm, 4 chấm gạch.
-    fn style(line: u8) -> u8 { match line { 1 => 1, 3 => 2, 4 => 3, _ => 0 } }
+    pub(crate) fn style(line: u8) -> u8 { match line { 1 => 1, 3 => 2, 4 => 3, _ => 0 } }
     pub(crate) fn path(pen: Pen, pts: &[P], style: u8, out: &mut Vec<Seg>) {
         let total: f32 = pts.windows(2).map(|w| dist(w[0], w[1])).sum(); if !total.is_finite() || total > 60000.0 { return; }
         let step = if pts.len() > 2 { 5.0 } else { 9.0 };
@@ -357,6 +366,7 @@ impl Geo {
                 }
             }
             K::Locus => for v in self.locus(n.i[0], n.i[1]) { Self::path(n.pen, &v, Self::style(n.line), out); },
+            K::Conic | K::Oxy | K::Nhan => crate::oxy::build(self, id, pos, out),
             K::Func => dothi::dung(self, id, pos, Self::style(n.line), out),
             K::Half => { if let Some((a, b)) = clip_line(p(1), p(2), &rect_poly(self.frame(n.i[0], pos))) { Self::path(n.pen, &[a, b], Self::style(n.line), out); } }
             K::Hatch => {
@@ -372,7 +382,7 @@ impl Geo {
             }
             _ => {
                 let r = n.pen.base * 1.55 + 1.2; out.push(Seg { a: me, b: me, r: [r, r], d: [1.0, 1.0] });
-                if n.name != 0 && !self.n.iter().any(|c| c.k == K::Coord && c.vis && c.i[1] == id) {
+                if n.name != 0 && !self.n.iter().any(|c| matches!(c.k, K::Coord | K::Nhan) && c.vis && c.i[1] == id) {
                     // nhãn nằm phía ít cạnh nhất
                     let mut d = [0.0f32; 2];
                     for s in self.n.iter().filter(|s| s.k == K::Seg && s.vis) { for (x, y) in [(0, 1), (1, 0)] { if s.i[x] == id { let u = norm(sub(pos[s.i[y] as usize], me)); if u[0].is_finite() { d = add(d, u, -1.0); } } } }
@@ -429,14 +439,17 @@ pub fn corners(g: &mut Geo, ax: u32, pen: Pen) -> Vec<u32> {
 
 /// Công cụ hình. Nhóm đầu kéo từ điểm này sang điểm kia, nhóm sau chạm lần lượt.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum T { Seg, Circle, Tri, Iso, Equi, RightTri, Square, Rect, Rhomb, Para, Trap, Hexa, Circle3, Tangent, Perp, Parallel, Mid, Alt, Med, Bis, InC, OutC, MarkR, MarkA, MarkE, Move, Axes, Half, Dot, Trace, Locus, Run, Pyr3, Pyr4, Pyr3P, Pyr4P, Tetra, Prism, Box, Cube, Cone, Cyl, Ball, Spin, Cut, Drop, Flip }
-impl T { pub fn drags(self) -> bool { (self as u8) < T::Circle3 as u8 || matches!(self, T::Axes | T::Half) || self.solid() }
+pub enum T { Seg, Circle, Tri, Iso, Equi, RightTri, Square, Rect, Rhomb, Para, Trap, Hexa, Circle3, Tangent, Perp, Parallel, Mid, Alt, Med, Bis, InC, OutC, MarkR, MarkA, MarkE, Move, Axes, Half, Dot, Trace, Locus, Run, Pyr3, Pyr4, Pyr3P, Pyr4P, Tetra, Prism, Box, Cube, Cone, Cyl, Ball, Spin, Cut, Drop, Flip,
+    /// Tọa độ phẳng (oxy.rs): sáu cái đầu kéo, còn lại chạm.
+    OVec, ODg, OTron, OElip, OHyp, OPara, ODiem, OCp, OPt, OTong, OHieu, OGoc, OKc, OViTri, OSong, OVg, OTruc, OPhan, OTron3, OTt, OTieu, OChuan, OBan, OPtr, OMove }
+impl T { pub fn drags(self) -> bool { (self as u8) < T::Circle3 as u8 || matches!(self, T::Axes | T::Half | T::OVec | T::ODg | T::OTron | T::OElip | T::OHyp | T::OPara) || self.solid() }
     pub fn solid(self) -> bool { (self as u8) >= T::Pyr3 as u8 && (self as u8) <= T::Ball as u8 } }
 
 /// Dựng một hình kéo từ `a` tới `b`.
 pub fn make(g: &mut Geo, t: T, a: Snap, b: Snap, line: u8, pen: Pen) {
     use std::f32::consts::*; let z = [0.0; 2];
     if t == T::Axes { let (p, q) = { let pos = g.eval(); (g.snap_pos(&pos, a), g.snap_pos(&pos, b)) }; let r = |x: f32| (x / 55.0).round() * 55.0; let o = [r((p[0] + q[0]) / 2.0), r((p[1] + q[1]) / 2.0)]; axes_at(g, Snap::New(K::Free, [0; 4], o), [p[0].min(q[0]) - o[0], p[1].min(q[1]) - o[1]], [p[0].max(q[0]) - o[0], p[1].max(q[1]) - o[1]], 55.0, [1.0, 1.0], pen); return; }
+    if t.oxy() { crate::oxy::keo(g, t, a, b, line, pen); return; }
     if t.solid() { let (p, q) = { let pos = g.eval(); (g.snap_pos(&pos, a), g.snap_pos(&pos, b)) }; solid(g, t, p, q, pen); return; }
     if t == T::Half { let (Snap::New(K::Grid, i, _), Snap::New(K::Grid, j, _)) = (a, b) else { return }; if i[0] != j[0] { return; } let (p, q) = (g.point(a, pen, false), g.point(b, pen, false)); if p != q { let h = g.push(K::Half, [i[0], p, q, 0], z, pen); g.n[h as usize].line = if line == 1 { 1 } else { 0 }; } return; }
     let named = !matches!(t, T::Circle); let a = g.point(a, pen, false); if t == T::Circle { g.name(a, b'O'); } else if named { g.name(a, 0); }

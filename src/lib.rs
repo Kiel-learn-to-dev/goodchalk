@@ -4,7 +4,7 @@
 pub mod bpt; pub mod dung;
 pub mod chu; pub mod hinhmau; pub mod hoa; pub mod huuco; pub mod mau;
 pub mod de;
-pub mod geo; pub mod khong_gian;
+pub mod oxy; pub mod oxy_doc; pub mod geo; pub mod khong_gian;
 pub mod dong; pub mod dothi; pub mod nan;
 pub mod mopdf; pub mod pdf; pub mod sound;
 pub mod store;

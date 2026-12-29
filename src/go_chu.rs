@@ -7,13 +7,14 @@ use windows::core::Result;
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Ask { PdfPages, System, Ham, Bien, Khung, /// phương trình hóa học
     HoaPt, /// tên chất hữu cơ
-    HuuCo }
+    HuuCo, /// hình tọa độ phẳng
+    Oxy }
 impl Ask {
     /// Các hàng phím bấm. `⌫` xóa, `↵` xuống dòng.
     fn keys(self) -> &'static [&'static str] { match self { Ask::PdfPages => &["12345⌫", "67890-,"], Ask::System => &["789xy≤≥⌫", "456+-<>↵", "1230,/;="], Ask::Ham => &["x789+-√ⓢ⌫", "y456*/^ⓒ↵", "=123()|ⓣ", "0,πe[];ⓛ"], Ask::Bien => &["x789+-√ⓢ⌫", "y456*/^ⓒ", "=123()|ⓣ", "0,πe[];ⓛ"],
-        Ask::Khung => &["789x:⌫", "456y;↵", "1230-,/π"], Ask::HoaPt => &["CHONSPKFI⌫", "ABMZaeglnu", "0123456789", "+→⇌|()[]^v", "°,x "], Ask::HuuCo => &["qwertyuiop⌫", "asdfghjkl-", "zxcvbnm, ", "CONBFS=#()", "0123456789"] } }
+        Ask::Oxy => &["xyt=+-()⌫", "789/^√;,↵", "4560:ABCM", "123 duvIO"], Ask::Khung => &["789x:⌫", "456y;↵", "1230-,/π"], Ask::HoaPt => &["CHONSPKFI⌫", "ABMZaeglnu", "0123456789", "+→⇌|()[]^v", "°,x "], Ask::HuuCo => &["qwertyuiop⌫", "asdfghjkl-", "zxcvbnm, ", "CONBFS=#()", "0123456789"] } }
     /// Nhiều dòng thì Enter là xuống dòng, xong bấm nút hoặc Ctrl+Enter.
-    fn lines(self) -> usize { match self { Ask::System => 6, Ask::Ham => 3, Ask::Khung => 2, _ => 1 } }
+    fn lines(self) -> usize { match self { Ask::System | Ask::Oxy => 6, Ask::Ham => 3, Ask::Khung => 2, _ => 1 } }
 }
 /// Phím bấm một lần ra cả tên hàm.
 fn ten_ham(c: char) -> Option<&'static str> { match c { 'ⓢ' => Some("sin "), 'ⓒ' => Some("cos "), 'ⓣ' => Some("tan "), 'ⓛ' => Some("ln "), _ => None } }
@@ -23,7 +24,7 @@ impl App {
     /// Mở ô gõ. Chữ gõ dở lần trước được giữ lại nếu `start` trống.
     pub unsafe fn ask(&mut self, kind: Ask, title: &str, hint: &str, start: &str) -> Result<()> {
         let s = self.s; let text: Vec<char> = if start.is_empty() { self.typed.get(&kind).cloned().unwrap_or_default() } else { start.into() }.chars().collect();
-        let rows = kind.keys(); let cols = rows.iter().map(|r| r.chars().count()).max().unwrap_or(1) as f32; let (kw, kh) = (52.0, 44.0); let w = (cols * kw + 28.0).max(if kind == Ask::HoaPt { 760.0 } else { 440.0 }); let box_h = kind.lines() as f32 * 28.0 + 14.0; let y0 = 44.0 + box_h + 30.0; let h = y0 + rows.len() as f32 * kh + 62.0;
+        let rows = kind.keys(); let cols = rows.iter().map(|r| r.chars().count()).max().unwrap_or(1) as f32; let (kw, kh) = (52.0, 44.0); let w = (cols * kw + 28.0).max(if matches!(kind, Ask::HoaPt | Ask::Oxy) { 760.0 } else { 440.0 }); let box_h = kind.lines() as f32 * 28.0 + 14.0; let y0 = 44.0 + box_h + 30.0; let h = y0 + rows.len() as f32 * kh + 62.0;
         let mut keys = vec![]; let x0 = (w - cols * kw) / 2.0; let mut add = |x: f32, y: f32, w: f32, h: f32, a: Act, l: String| keys.push(Btn { r: [x * s, y * s, (x + w) * s, (y + h) * s], a, label: l });
         for (j, r) in rows.iter().enumerate() { for (i, c) in r.chars().enumerate() { add(x0 + i as f32 * kw, y0 + j as f32 * kh, kw - 4.0, kh - 4.0, Act::Type(c), match c { '↵' => "Dòng".into(), '⌫' => "Xóa".into(), ' ' => "Cách".into(), '-' if kind != Ask::PdfPages => "−".into(), '*' => "×".into(), c => ten_ham(c).map_or(c.to_string(), |t| t.trim().into()) }); } }
         add(w - 240.0, h - 50.0, 106.0, 38.0, Act::EntryEnd(false), "Thôi".into()); add(w - 126.0, h - 50.0, 112.0, 38.0, Act::EntryEnd(true), "Xong".into());
