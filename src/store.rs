@@ -46,6 +46,7 @@ fn item(b: &Board, uid: u32, id: u32, as_id: u32) -> Vec<u8> {
 fn geo(g: &Geo, uid: u32, map: impl Fn(u32) -> u32) -> Vec<u8> {
     let mut w = W::default(); w.u8(GEO); w.u32(uid); w.u32(g.n.len() as u32);
     for n in &g.n { w.u8(n.k as u8); for i in n.i { w.u32(i); } w.f(n.f[0]); w.f(n.f[1]); w.u8(n.pen.color); w.f(n.pen.base); w.f(n.pen.feel.contrast); w.u8(n.pen.feel.direction as u8); w.u8(n.pen.feel.kind); w.u8(n.line); w.u8(n.name); w.u8(n.vis as u8); w.u32(if n.item == NONE { NONE } else { map(n.item) }); }
+    if !g.tx.is_empty() { w.u32(g.tx.len() as u32); for t in &g.tx { w.u32(t.len() as u32); w.0.extend(t.as_bytes()); } }
     w.0
 }
 fn read_geo(r: &mut Rd) -> Option<Geo> {
@@ -55,6 +56,8 @@ fn read_geo(r: &mut Rd) -> Option<Geo> {
         let nd = Node { k, i, f, pen: Pen { color, base, feel }, line: r.u8()?, name: r.u8()?, vis: r.u8()? != 0, item: r.u32()? };
         if Geo::deps(&nd).iter().any(|d| *d >= me) || color >= 30 || feel.kind > 4 { return None; } g.n.push(nd);
     }
+    // bản cũ không có bảng công thức
+    if let Some(n) = r.u32() { for _ in 0..n { let k = r.u32()?; let mut t = vec![]; for _ in 0..k { t.push(r.u8()?); } g.tx.push(String::from_utf8(t).ok()?); } }
     Some(g)
 }
 impl Lesson {
@@ -159,6 +162,8 @@ mod tests {
         out.extend(l.drain(0)); let b = &mut l.pages[0].1; b.delete(&[5, 6]); b.undo(); b.delete(&[9]); let mut g = (*b.geo).clone(); let r = g.drag(0, [20.0, 650.0], [0.0; 2]); let d = g.affected(&r); b.set_geo(g, &d, Op::default()); out.extend(l.drain(0));
         l.pages.push((1, Board::default())); l.next_uid = 2; out.extend(l.page_list()); l.pages[1].1.add(3, 2, &[Seg { a: [1.0, 2.0], b: [3.0, 4.0], r: [1.0; 2], d: [1.0; 2] }]); out.extend(l.drain(1)); out
     }
+    #[test] fn formulas_survive_saving() { let mut l = Lesson::default(); let b = &mut l.pages[0].1; let pen = Pen { color: 1, base: 3.0, feel: F }; let mut g = Geo::default(); let ax = axes_at(&mut g, Snap::New(K::Free, [0; 4], [800.0, 800.0]), [-300.0, -300.0], [300.0, 300.0], 55.0, [1.0, 1.0], pen); g.func(ax, "y = √(x+1) [0; 2π]", 1, pen).unwrap(); b.set_geo(g, &[], Op::default());
+        let (q, _, dead) = Lesson::parse(&l.full()).unwrap(); assert_eq!(dead, 0.0); assert_eq!(q.pages[0].1.geo.tx, ["y = √(x+1) [0; 2π]"]); assert_eq!(q.pages[0].1.geo.n.len(), l.pages[0].1.geo.n.len()); }
     fn look(l: &Lesson) -> Vec<(u32, Vec<(u8, u8, u32, Vec<Seg>)>, Vec<[f32; 2]>)> { l.pages.iter().map(|(u, b)| (*u, b.strokes.iter().filter(|s| s.alive).map(|s| (s.color, s.kind, s.img, b.segs[s.first as usize..(s.first + s.count) as usize].to_vec())).collect(), b.geo.eval())).collect() }
     #[test] fn journal_and_full_save_give_the_same_lesson() {
         let mut l = Lesson::default(); let j = scene(&mut l); let (a, n, _) = Lesson::parse(&j).unwrap(); assert_eq!(n, j.len()); assert_eq!(look(&a), look(&l)); assert_eq!(a.images, l.images); assert_eq!(a.next_uid, 2);
