@@ -5,13 +5,15 @@ use windows::core::Result;
 
 /// Đang hỏi việc gì. Thêm công cụ cần gõ chữ thì thêm một biến ở đây, một dòng ở `keys`, và một nhánh trong `App::answer`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum Ask { PdfPages, System }
+pub enum Ask { PdfPages, System, Ham, Bien }
 impl Ask {
     /// Các hàng phím bấm. `⌫` xóa, `↵` xuống dòng.
-    fn keys(self) -> &'static [&'static str] { match self { Ask::PdfPages => &["12345⌫", "67890-,"], Ask::System => &["789xy≤≥⌫", "456+-<>↵", "1230,/;="] } }
+    fn keys(self) -> &'static [&'static str] { match self { Ask::PdfPages => &["12345⌫", "67890-,"], Ask::System => &["789xy≤≥⌫", "456+-<>↵", "1230,/;="], Ask::Ham => &["x789+-√ⓢ⌫", "y456*/^ⓒ↵", "=123()|ⓣ", "0,πe[];ⓛ"], Ask::Bien => &["x789+-√ⓢ⌫", "y456*/^ⓒ", "=123()|ⓣ", "0,πe[];ⓛ"] } }
     /// Nhiều dòng thì Enter là xuống dòng, xong bấm nút hoặc Ctrl+Enter.
-    fn lines(self) -> usize { match self { Ask::System => 6, _ => 1 } }
+    fn lines(self) -> usize { match self { Ask::System => 6, Ask::Ham => 3, _ => 1 } }
 }
+/// Phím bấm một lần ra cả tên hàm.
+fn ten_ham(c: char) -> Option<&'static str> { match c { 'ⓢ' => Some("sin "), 'ⓒ' => Some("cos "), 'ⓣ' => Some("tan "), 'ⓛ' => Some("ln "), _ => None } }
 pub struct Entry { pub kind: Ask, pub p: Panel, title: String, hint: String, pub text: Vec<char>, at: usize, err: String, pub keys: Vec<Btn>, pub dirty: bool }
 
 impl App {
@@ -20,7 +22,7 @@ impl App {
         let s = self.s; let text: Vec<char> = if start.is_empty() { self.typed.get(&kind).cloned().unwrap_or_default() } else { start.into() }.chars().collect();
         let rows = kind.keys(); let cols = rows.iter().map(|r| r.chars().count()).max().unwrap_or(1) as f32; let (kw, kh) = (52.0, 44.0); let w = (cols * kw + 28.0).max(440.0); let box_h = kind.lines() as f32 * 28.0 + 14.0; let y0 = 44.0 + box_h + 30.0; let h = y0 + rows.len() as f32 * kh + 62.0;
         let mut keys = vec![]; let x0 = (w - cols * kw) / 2.0; let mut add = |x: f32, y: f32, w: f32, h: f32, a: Act, l: String| keys.push(Btn { r: [x * s, y * s, (x + w) * s, (y + h) * s], a, label: l });
-        for (j, r) in rows.iter().enumerate() { for (i, c) in r.chars().enumerate() { add(x0 + i as f32 * kw, y0 + j as f32 * kh, kw - 4.0, kh - 4.0, Act::Type(c), match c { '↵' => "Dòng".into(), '⌫' => "Xóa".into(), '-' if kind == Ask::System => "−".into(), c => c.to_string() }); } }
+        for (j, r) in rows.iter().enumerate() { for (i, c) in r.chars().enumerate() { add(x0 + i as f32 * kw, y0 + j as f32 * kh, kw - 4.0, kh - 4.0, Act::Type(c), match c { '↵' => "Dòng".into(), '⌫' => "Xóa".into(), '-' if kind != Ask::PdfPages => "−".into(), '*' => "×".into(), c => ten_ham(c).map_or(c.to_string(), |t| t.trim().into()) }); } }
         add(w - 240.0, h - 50.0, 106.0, 38.0, Act::EntryEnd(false), "Thôi".into()); add(w - 126.0, h - 50.0, 112.0, 38.0, Act::EntryEnd(true), "Xong".into());
         self.pop = None; self.entry = Some(Entry { kind, p: self.g.panel(w * s, h * s)?, title: title.into(), hint: hint.into(), at: text.len(), text, err: String::new(), keys, dirty: true }); self.dirty = true; Ok(())
     }
@@ -32,6 +34,7 @@ impl App {
             '\u{8}' | '⌫' => if e.at > 0 { e.at -= 1; e.text.remove(e.at); }, '\u{1b}' => return self.entry_end(false), '\n' => return self.entry_end(true),
             '\r' | '↵' => { if e.kind.lines() == 1 { return self.entry_end(true); } if e.text.iter().filter(|c| **c == '\n').count() + 1 < e.kind.lines() { e.text.insert(e.at, '\n'); e.at += 1; } }
             '=' if e.at > 0 && matches!(e.text[e.at - 1], '<' | '>') => e.text[e.at - 1] = if e.text[e.at - 1] == '<' { '≤' } else { '≥' },
+            c if ten_ham(c).is_some() => for c in ten_ham(c).unwrap().chars() { e.text.insert(e.at, c); e.at += 1; },
             c if !c.is_control() && e.text.len() < 400 => { e.text.insert(e.at, c); e.at += 1; } _ => {}
         }
         Ok(())

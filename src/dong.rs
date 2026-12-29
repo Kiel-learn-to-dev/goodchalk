@@ -135,6 +135,11 @@ impl Board {
     pub fn net(&self, i: u32) -> &[Seg] { let s = &self.strokes[i as usize]; &self.segs[s.first as usize..(s.first + s.count) as usize] }
     /// Dời, xoay nguyên khối một loạt nét chữ.
     pub fn doi(&mut self, v: &[(u32, Cung)]) -> (Vec<u32>, Vec<Rect>) { let v = v.iter().map(|(i, m)| (*i, self.net(*i).iter().map(|g| Seg { a: m.at(g.a), b: m.at(g.b), ..*g }).collect())).collect(); self.thay(v) }
+    /// Gộp hai bước hoàn tác cuối làm một, khi bước sau chỉ sửa lại thứ bước trước vừa vẽ.
+    pub fn gop(&mut self) {
+        let n = self.undo.len(); if n < 2 || self.undo[n - 2..].iter().any(|o| o.geo.is_some()) { return; } let b = self.undo.pop().unwrap(); let a = self.undo.last_mut().unwrap(); if !b.off.iter().any(|i| a.on.contains(i)) { self.undo.push(b); return; }
+        for i in b.off { if let Some(k) = a.on.iter().position(|q| *q == i) { a.on.remove(k); } else { a.off.push(i); } } a.on.extend(b.on);
+    }
     /// Xoay cả nhóm quanh một điểm. Hình sống xoay cả hình; ảnh chỉ dời chỗ, không nghiêng.
     pub fn xoay(&mut self, ids: &[u32], c: P, a: f32) -> (Vec<u32>, Vec<Rect>) {
         let m = Cung { c, a, d: [0.0; 2] }; let (mut op, mut r, mut out, mut geo) = (Op::default(), vec![], vec![], vec![]);
