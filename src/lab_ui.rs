@@ -47,9 +47,9 @@ pub unsafe fn icon(a: Act, l: &dyn Fn(&[P]), o: &dyn Fn(f32, f32, f32)) {
 impl App {
     pub(super) fn lab_strip(&self, add: &mut dyn FnMut(Act, &str, f32)) {
         for (i, t) in TEN.iter().enumerate() { add(Act::Lab(i as u8), t, match i { 6 => 94.0, 7 => -84.0, 0 | 5 => 76.0, _ => 66.0 }); }
+        add(Act::LabGiu, "Đặt nhiều", -64.0); add(Act::LabGo(0), "Gõ phương trình", -98.0); add(Act::LabGo(1), "Gõ tên chất", 78.0);
         if self.lab.tab >= VONG { add(Act::LabKieu(0), "Khung", -52.0); add(Act::LabKieu(1), "Thu gọn", 56.0); add(Act::LabKieu(2), "Đầy đủ", 56.0); if self.lab.tab == VONG { add(Act::LabVong, "Nối đôi", 56.0); } }
         else if self.lab.tab < 2 { add(Act::LabLong, "Chất lỏng", -64.0); }
-        add(Act::LabGiu, "Đặt nhiều", -64.0); add(Act::LabGo(0), "Gõ phương trình", -98.0); add(Act::LabGo(1), "Gõ tên chất", 78.0);
     }
     pub(super) fn lab_on(&self, a: Act) -> bool { match a { Act::Lab(t) => self.lab.tab == t, Act::LabKieu(k) => self.lab.kieu as u8 == k, Act::LabVong => !self.lab.vong, Act::LabLong => self.lab.long, Act::LabGiu => self.lab.giu, Act::LabGo(k) => self.entry.as_ref().is_some_and(|e| e.kind == if k == 0 { Ask::HoaPt } else { Ask::HuuCo }), _ => false } }
     fn lab_ten(&self) -> String { match &self.lab.pick { Pick::Mau(i) => MAU[*i].ten.into(), Pick::Chat(s) => s.clone(), Pick::Trong => String::new() } }
@@ -66,7 +66,7 @@ impl App {
             Act::LabVong => { self.lab.vong = !self.lab.vong; if dong { self.lab_pop()?; } }
             Act::LabLong => { self.lab.long = !self.lab.long; if dong { self.lab_pop()?; } }
             Act::LabGiu => { self.lab.giu = !self.lab.giu; if dong { self.lab_pop()?; } }
-            Act::LabGo(0) => return self.ask(Ask::HoaPt, "Phương trình hóa học, app tự cân bằng", "Fe + HCl -> FeCl2 + H2^ | 0,1 0,2 0,1 0,1. Sau dấu | là số mol. ->[t°] điều kiện. ^ khí, v kết tủa", ""),
+            Act::LabGo(0) => return self.ask(Ask::HoaPt, "Phương trình hóa học, app tự cân bằng", "Ví dụ: Fe + HCl ->[t°] FeCl2 + H2^ | 0,1. Sau dấu | là số mol. ^ là khí, v là kết tủa. Gõ | bd 0,1 0,3 để có ba hàng mol", ""),
             Act::LabGo(_) => return self.ask(Ask::HuuCo, "Tên chất hữu cơ, hoặc mã SMILES", "Ví dụ: toluene, axit axetic, CC(C)CO", ""),
             _ => {}
         }
@@ -75,8 +75,7 @@ impl App {
     /// Mở bảng chọn của nhóm đang chọn, chia cột vừa màn hình.
     pub(super) unsafe fn lab_pop(&mut self) -> Result<()> {
         if !self.ui { return Ok(()); }
-        let s = self.s; let v = trong(self.lab.tab); let maxw = (self.g.w as f32 - self.left()) / s - 28.0; let maxh = (self.g.h as f32 - self.top() - self.hud.h) / s - 24.0; let most = ((maxw / 100.0) as usize).max(3);
-        let (mut n, mut h) = (8.min(most), 82.0); while n < most && v.len().div_ceil(n) as f32 * h > maxh { n += 1; } let mut w = 100.0; let row = v.len().div_ceil(n) as f32; if row * h > maxh { h = (maxh / row).max(44.0); }
+        let s = self.s; let v = trong(self.lab.tab); let maxw = (self.g.w as f32 - self.left()) / s - 28.0; let maxh = (self.g.h as f32 - self.top() - self.hud.h) / s - 24.0; let (mut w, mut h, n0) = if v.len() < 30 { (134.0, 108.0, 6) } else { (100.0, 82.0, 8) }; let most = ((maxw / w) as usize).max(3); let mut n = n0.min(most); while n < most && v.len().div_ceil(n) as f32 * h > maxh { n += 1; } let row = v.len().div_ceil(n) as f32; if row * h > maxh { h = (maxh / row).max(44.0); }
         // màn nhỏ: ô hẹp hơn nhưng vẫn đủ hết hình
         if row * h > maxh { n = (maxw / 70.0) as usize; w = 70.0; h = (maxh / v.len().div_ceil(n) as f32).max(38.0); }
         let q = Pen { base: 1.25 * s, ..self.pen() }; let q = Pen { feel: Feel { kind: 0, direction: false, contrast: 0.0 }, ..q }; self.pbtns.clear(); self.lab.nho.clear();

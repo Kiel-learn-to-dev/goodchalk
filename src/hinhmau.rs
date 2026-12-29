@@ -149,9 +149,7 @@ pub fn chu_net(t: &str, h: f32) -> (Vec<Vec<P>>, f32) {
 pub fn viet(t: &[(char, f32, f32)], h: f32) -> (Vec<Vec<P>>, f32) {
     let (mut o, mut x) = (vec![], 0.0f32);
     for &(c, z, dy) in t {
-        if c == ' ' { x += 0.3 * h * z; continue; } let Some(mut g) = crate::chu::glyph(c) else { continue }; let k = h * z / 960.0; let y = h * (1.0 + dy);
-        // chữ l của bộ chữ dễ nhầm với dấu ngoặc trong HCl, nên viết gần thẳng
-        if c == 'l' { g = crate::chu::Glyph { adv: 270.0, lines: vec![vec![[150.0, 960.0], [118.0, 500.0], [96.0, 130.0], [112.0, 40.0], [160.0, 12.0], [215.0, 40.0]]] }; }
+        if c == ' ' { x += 0.3 * h * z; continue; } let Some(g) = crate::chu::glyph(c) else { continue }; let k = h * z / 960.0; let y = h * (1.0 + dy);
         for l in &g.lines { let v: Vec<P> = l.iter().map(|p| [p[0] * k + x, y - p[1] * k]).collect(); o.push(crate::chu::smooth(&v, (h * z * 0.09).clamp(1.5, 5.0))); } x += g.adv * k;
     }
     (o, x)
