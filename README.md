@@ -19,6 +19,10 @@ Nghe thử tiếng phấn: `cargo run --release --example nghe_thu -- thu-muc` g
 - `src/chu.rs`, `src/chu.txt`: chữ viết tay một nét, có đủ dấu tiếng Việt và ký hiệu Toán (giấy phép ở `src/chu-GIAY-PHEP.txt`)
 - `src/de.rs`: chép đề lên bảng bằng cây bút đang chọn, chừa dòng giữa các câu, thêm bớt dòng
 - `src/pdf.rs`: lưu bài thành PDF nền bảng hoặc nền trắng. Xem thử không cần Windows: `cargo run --example xem_de -- de-mau.tex ra.svg`
+- `src/hinhmau.rs`, `src/mau.rs`: kho 176 hình Lý, Hóa vẽ bằng nét phấn; thêm hình mới là thêm một dòng trong `mau.rs`
+- `src/hoa.rs`: phương trình hóa học tự cân bằng, hàng số mol, khối lượng mol (`M CuSO4`), cấu hình electron (`e Fe`)
+- `src/huuco.rs`: công thức cấu tạo từ tên chất hoặc SMILES, ba kiểu khung, thu gọn, đầy đủ
+- `src/lab_ui.rs`: chế độ Lý Hóa trong app (phím K): bảng chọn, đặt hình, ô gõ. Xem trước cả kho: `cargo run --release --example soat_hinh -- thu-muc`
 - `src/gpu.rs`, `src/shader.hlsl`: ô mực giữ sẵn, vân phấn, ảnh
 - `src/app.rs`: cửa sổ, bút, thanh công cụ, tự đo
 

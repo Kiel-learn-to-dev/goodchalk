@@ -2,7 +2,7 @@
 //! Đơn vị: "đơn vị bảng", cùng thang với trang Scrble (rộng 2500).
 
 pub mod bpt; pub mod dung;
-pub mod chu;
+pub mod chu; pub mod hinhmau; pub mod hoa; pub mod huuco; pub mod mau;
 pub mod de;
 pub mod geo; pub mod khong_gian;
 pub mod dong; pub mod dothi; pub mod nan;
