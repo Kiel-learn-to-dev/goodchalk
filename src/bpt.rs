@@ -48,7 +48,7 @@ pub fn draw(g: &mut Geo, v: &[Bpt], axes: Option<u32>, mid: P, mode: u8, pen: Pe
         let core: Vec<P> = p.iter().copied().filter(ok).collect(); let r = |i: usize| core.iter().chain(&p[..1]).map(|p| p[i].abs()).fold(0.0, f32::max); let lim = [r(0).max(1.0) * 2.5, r(1).max(1.0) * 2.5];
         let far = core.len() > 1; p.retain(|p| ok(p) || !far || (p[0].abs() <= lim[0] && p[1].abs() <= lim[1]));
         let (mut lo, mut hi) = ([0.0f32; 2], [0.0f32; 2]); for p in &p { for i in 0..2 { lo[i] = lo[i].min(p[i]); hi[i] = hi[i].max(p[i]); } }
-        let mut st = [nice(hi[0] - lo[0], 11.0), nice(hi[1] - lo[1], 9.0)]; let (a, b) = (st[0].min(st[1]), st[0].max(st[1])); if b / a < 4.9 { st = [b, b]; } if hi[0] - lo[0] < 1e-6 { st[0] = st[1]; }
+        let mut st = [nice(hi[0] - lo[0], 11.0), nice(hi[1] - lo[1], 9.0)]; for i in 0..2 { if hi[i] - lo[i] >= 2.0 { st[i] = st[i].max(1.0); } } let (a, b) = (st[0].min(st[1]), st[0].max(st[1])); if b / a < 4.9 { st = [b, b]; } if hi[0] - lo[0] < 1e-6 { st[0] = st[1]; }
         let t = |x: f32, i: usize, up: bool| { let k = x / st[i]; if up { (k + 1.6).ceil() } else { (k - 1.6).floor() } }; let (x0, x1, y0, y1) = (t(lo[0], 0, false), t(hi[0], 0, true).max(3.0), t(lo[1], 1, false), t(hi[1], 1, true).max(3.0));
         let u = if (x1 - x0).max(y1 - y0) <= 9.0 { 82.5 } else { 55.0 }; let g55 = |x: f32| (x / 55.0).round() * 55.0; let o = [g55(mid[0] - (x0 + x1) / 2.0 * u), g55(mid[1] + (y0 + y1) / 2.0 * u).max(y1 * u + 30.0)];
         axes_at(g, Snap::New(K::Free, [0; 4], o), [x0 * u, -y1 * u], [x1 * u, -y0 * u], u, st, pen)
