@@ -110,7 +110,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRE
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Act {
     Slot(u8), Pen, Kind(u8), Dash(u8), Color(u8), SizeBar, ThickBar, Dir, Tool(Tool), Undo, Redo, Fill, Bench, Clear, Hide, Side, Menu, Image,
-    EraseSize(u8), Lasso(bool), SelDel, SelCopy, SelColor, Shape(T), Line(u8), Ruler, Protractor, Compass, Page(usize), AddPage, DelPage, New, Open, SaveAs, Tex, TexSample, TexSize(u8), TexBlank(u8), Rows(i32), Pdf(bool), Png, Folder, Recent(usize), Stats, Full, Sound, Vol(u8), Voice(u8), Type(char), EntryEnd(bool), Paper, System, Corners, Edge, Neat(u8), Hold, Line2, Curtain, Mark, Timer(u8), Ham, Bien, Truc(u8),
+    EraseSize(u8), Lasso(bool), SelDel, SelCopy, SelColor, Shape(T), Line(u8), Ruler, Protractor, Compass, Page(usize), AddPage, DelPage, New, Open, SaveAs, Tex, TexSample, TexSize(u8), TexBlank(u8), Rows(i32), Pdf(bool), Png, Folder, Recent(usize), Stats, Full, Sound, Vol(u8), Voice(u8), Type(char), EntryEnd(bool), Paper, System, Corners, Edge, Neat(u8), Hold, Line2, Curtain, Mark, Timer(u8), Ham, Bien, Mot, Truc(u8),
     Lab(u8), LabPick(u16), LabKieu(u8), LabVong, LabLong, LabGiu, LabGo(u8),
 }
 pub struct Btn { pub r: [f32; 4], pub a: Act, pub label: String }
@@ -438,7 +438,7 @@ impl App {
             Tool::Solid => { for (i, (t, l)) in SOLIDS.iter().enumerate() { add(Act::Shape(*t), l, match i { 2 | 7 | 10 | 13 => -60.0, 4 | 5 => 84.0, 6 | 15 => 76.0, 9 => 72.0, 16 => 68.0, 18 => -70.0, _ => 60.0 }); } }
             Tool::Space => { add(Act::Rows(1), "Mỗi câu +1", 74.0); add(Act::Rows(5), "Mỗi câu +5", 74.0); add(Act::Rows(-1), "Mỗi câu -1", 74.0); add(Act::Rows(0), "Bỏ dòng thừa", 84.0); }
             Tool::Plot if self.d.chinh => { add(Act::Truc(0), "Xong", 56.0); add(Act::Truc(1), "Phóng to", -62.0); add(Act::Truc(2), "Thu nhỏ", 60.0); for (k, l) in [(3, "Dãn x"), (4, "Ép x"), (5, "Dãn y"), (6, "Ép y")] { add(Act::Truc(k), l, if k == 3 { -52.0 } else { 52.0 }); } add(Act::Truc(7), "Nhập khoảng", -80.0); add(Act::Truc(8), "Vừa đồ thị", 72.0); }
-            Tool::Plot => { add(Act::Shape(T::Axes), "Hệ trục", 60.0); add(Act::Shape(T::Half), "Kẻ, gạch miền", 88.0); add(Act::System, "Nhập hệ", 60.0); add(Act::Corners, "Đỉnh miền", -66.0); add(Act::Edge, "Gạch sát mép", 80.0); add(Act::Shape(T::Move), "Kéo hình", -60.0); add(Act::Ham, "Hàm số", -60.0); add(Act::Truc(0), "Chỉnh trục", 70.0); add(Act::Bien, "Bảng biến thiên", 96.0); }
+            Tool::Plot => { add(Act::Shape(T::Axes), "Hệ trục", 60.0); add(Act::Shape(T::Half), "Kẻ, gạch miền", 88.0); add(Act::System, "Nhập hệ", 60.0); add(Act::Mot, "Trục số", 60.0); add(Act::Corners, "Đỉnh miền", -66.0); add(Act::Edge, "Gạch sát mép", 80.0); add(Act::Shape(T::Move), "Kéo hình", -60.0); add(Act::Ham, "Hàm số", -60.0); add(Act::Truc(0), "Chỉnh trục", 70.0); add(Act::Bien, "Bảng biến thiên", 96.0); }
             Tool::Lab => self.lab_strip(&mut add),
             Tool::Gear => { add(Act::Ruler, "Thước thẳng", 74.0); add(Act::Protractor, "Đo độ", 60.0); add(Act::Compass, "Compa", 60.0); }
             Tool::Teach => { add(Act::Mark, "Khoanh đáp án", 90.0); add(Act::Curtain, "Tấm che", 60.0); for m in [1, 3, 5, 10, 15] { add(Act::Timer(m), &format!("{m} phút"), if m == 1 { -56.0 } else { 56.0 }); } add(Act::Hold, "Giữ yên nắn hình", -104.0); add(Act::Line2, "Tự thẳng dòng", 92.0); }
@@ -459,7 +459,7 @@ impl App {
         let s = self.s; if !self.ui { return Ok(()); }
         if self.bar_dirty {
             let small = self.g.font(11.0 * s, true)?;
-            let on = |a: Act| match a { Act::Tool(t) => self.tool == t, Act::Sound => self.snd.as_ref().is_some_and(|q| q.on), Act::Side => self.side_on, Act::EraseSize(z) => self.erase == z, Act::Lasso(l) => self.lasso == l, Act::Shape(t) => self.shape == t, Act::Line(l) => self.line == l, Act::Edge => self.edge, Act::Truc(k) => k == 0 && self.d.chinh || k == 7 && self.entry.as_ref().is_some_and(|e| e.kind == Ask::Khung), Act::System => self.entry.as_ref().is_some_and(|e| e.kind == Ask::System), Act::Ruler => self.gear.ruler.is_some(), Act::Protractor => self.gear.pro.is_some(), Act::Compass => self.gear.comp.is_some(), Act::Hold => self.d.giu, Act::Line2 => self.d.tu, Act::Curtain => self.d.che.is_some(), Act::Mark => self.tool == Tool::Teach, Act::Ham => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Ham), Act::Bien => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Bien), _ => self.lab_on(a) };
+            let on = |a: Act| match a { Act::Tool(t) => self.tool == t, Act::Sound => self.snd.as_ref().is_some_and(|q| q.on), Act::Side => self.side_on, Act::EraseSize(z) => self.erase == z, Act::Lasso(l) => self.lasso == l, Act::Shape(t) => self.shape == t, Act::Line(l) => self.line == l, Act::Edge => self.edge, Act::Truc(k) => k == 0 && self.d.chinh || k == 7 && self.entry.as_ref().is_some_and(|e| e.kind == Ask::Khung), Act::System => self.entry.as_ref().is_some_and(|e| e.kind == Ask::System), Act::Ruler => self.gear.ruler.is_some(), Act::Protractor => self.gear.pro.is_some(), Act::Compass => self.gear.comp.is_some(), Act::Hold => self.d.giu, Act::Line2 => self.d.tu, Act::Curtain => self.d.che.is_some(), Act::Mark => self.tool == Tool::Teach, Act::Ham => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Ham), Act::Mot => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Mot), Act::Bien => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Bien), _ => self.lab_on(a) };
             let btn = |p: &Paint, b: &Btn| { let r = b.r; let cx = (r[0] + r[2]) / 2.0; let on = on(b.a);
                 if on { p.round([r[0] + 1.0, r[1], r[2] - 1.0, r[3] - 1.0], 3.0 * s, SEL); }
                 // gạch dưới: công cụ đang được giữ để dùng nhiều lần
@@ -643,7 +643,7 @@ impl App {
     pub unsafe fn answer(&mut self, k: Ask, t: &str) -> Result<Option<String>> {
         match k {
             Ask::PdfPages => { let n = self.pdf.as_ref().map_or(0, |p| p.1); match mopdf::ranges(t, n) { Some(v) => self.add_pdf(&v), None => Ok(Some(format!("Gõ số trang từ 1 đến {n}, ví dụ 1-3, 7"))) } }
-            Ask::HoaPt | Ask::HuuCo => self.lab_answer(k, t), Ask::Ham => self.ham_ve(t), Ask::Bien => self.bang_ve(t), Ask::Khung => self.khung_dat(t),
+            Ask::HoaPt | Ask::HuuCo => self.lab_answer(k, t), Ask::Ham => self.ham_ve(t), Ask::Bien => self.bang_ve(t), Ask::Khung => self.khung_dat(t), Ask::Mot => self.mot_ve(t),
             Ask::System => {
                 let v = match bpt::parse(t) { Ok(v) => v, Err(e) => return Ok(Some(e)) }; let mode = self.edge as u8; let pen = self.pen();
                 // hệ trục vừa đặt mà còn trống thì vẽ vào đó; không thì tìm chỗ trống trên bảng cho hệ mới
@@ -804,7 +804,7 @@ impl App {
             Act::System => return self.ask(Ask::System, "Hệ bất phương trình, mỗi dòng một bất phương trình", "Gõ <= ra ≤, gõ / ra phân số, → để thoát phân số. Ctrl+Enter là xong", ""),
             Act::Corners => match self.axes_seen() { Some(a) => { let mut g = (*self.b.geo).clone(); let c = corners(&mut g, a, self.pen()); if c.is_empty() { self.note = "Miền nghiệm chưa có đỉnh nào trong khung".into(); } else { self.geo_commit(g); } } None => self.note = "Chưa có hệ trục nào ở đây".into() },
             Act::Edge => { self.edge = !self.edge; if let Some(a) = self.axes_seen() { let mut g = (*self.b.geo).clone(); let m = self.edge as u8 as f32; let v: Vec<usize> = (0..g.n.len()).filter(|&i| g.n[i].k == K::Hatch && g.n[i].vis && g.axes_of(i as u32) == a && g.n[i].f[1] != m).collect(); if !v.is_empty() { for i in v { g.n[i].f[1] = m; } self.geo_commit(g); } } }
-            Act::Neat(_) | Act::Hold | Act::Line2 | Act::Curtain | Act::Mark | Act::Timer(_) | Act::Ham | Act::Bien | Act::Truc(_) => self.act_day(a)?,
+            Act::Neat(_) | Act::Hold | Act::Line2 | Act::Curtain | Act::Mark | Act::Timer(_) | Act::Ham | Act::Mot | Act::Bien | Act::Truc(_) => self.act_day(a)?,
             Act::Lab(_) | Act::LabPick(_) | Act::LabKieu(_) | Act::LabVong | Act::LabLong | Act::LabGiu | Act::LabGo(_) => { self.lab_act(a)?; if self.entry.is_some() { return Ok(()); } }
             Act::Paper => { self.board_pdf = !self.board_pdf; let _ = std::fs::write(pdf_conf(), if self.board_pdf { "bang" } else { "giay" }); self.asked.clear(); self.bad.clear(); self.thumb_ok.clear(); for i in 0..self.l.images.len() { if mopdf::read_entry(&self.l.images[i]).is_some() { self.g.drop_image(i as u32); self.g.drop_image(i as u32 | SMALL); } } self.g.forget_all(); self.thumbs.clear(); }
         }

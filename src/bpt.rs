@@ -7,7 +7,7 @@ use crate::geo::*;
 pub struct Bpt { pub a: f32, pub b: f32, pub c: f32, pub op: i8, pub eq: bool }
 
 /// Một vế: biểu thức bậc nhất của x, y, có ngoặc, phân số và căn của số. Trả về hệ số x, y và số tự do.
-fn side(s: &str) -> Option<[f32; 3]> {
+pub fn side(s: &str) -> Option<[f64; 3]> {
     struct D { c: Vec<char>, i: usize } type V = [f64; 3];
     fn so(v: V) -> Option<f64> { (v[0] == 0.0 && v[1] == 0.0).then_some(v[2]) }
     impl D {
@@ -21,7 +21,7 @@ fn side(s: &str) -> Option<[f32; 3]> {
         fn atom(&mut self) -> Option<V> { let s = self.i; while self.p().is_ascii_digit() || self.p() == '.' { self.i += 1; } if self.i > s { return self.c[s..self.i].iter().collect::<String>().parse().ok().map(|v| [0.0, 0.0, v]); }
             if self.eat('x') { return Some([1.0, 0.0, 0.0]); } if self.eat('y') { return Some([0.0, 1.0, 0.0]); } if self.eat('π') { return Some([0.0, 0.0, std::f64::consts::PI]); } if self.eat('√') { let v = so(self.atom()?)?; return (v >= 0.0).then_some([0.0, 0.0, v.sqrt()]); } if self.eat('(') { let v = self.sum()?; return self.eat(')').then_some(v); } None }
     }
-    let mut d = D { c: s.chars().collect(), i: 0 }; let v = d.sum()?; (d.i == d.c.len()).then_some(v.map(|x| x as f32))
+    let mut d = D { c: s.chars().collect(), i: 0 }; let v = d.sum()?; (d.i == d.c.len()).then_some(v)
 }
 /// Đọc một dòng, nhận cả dạng kẹp như 0 ≤ x ≤ 4. Lỗi thì trả lời nhắc cho người gõ.
 fn line(s: &str) -> Result<Vec<Bpt>, &'static str> {
@@ -29,7 +29,7 @@ fn line(s: &str) -> Result<Vec<Bpt>, &'static str> {
     let (mut parts, mut ops, mut last) = (vec![], vec![], 0);
     for (i, c) in s.char_indices() { if "≤≥<>=".contains(c) { parts.push(&s[last..i]); ops.push(c); last = i + c.len_utf8(); } } parts.push(&s[last..]);
     if ops.is_empty() { return Err("thiếu dấu ≤, ≥, < hoặc >"); }
-    let v: Vec<[f32; 3]> = parts.iter().map(|p| side(p)).collect::<Option<_>>().ok_or("chưa đọc được, ví dụ đúng: 2x + 3y ≤ 6")?; let mut o = vec![];
+    let v: Vec<[f32; 3]> = parts.iter().map(|p| side(p).map(|v| v.map(|x| x as f32))).collect::<Option<_>>().ok_or("chưa đọc được, ví dụ đúng: 2x + 3y ≤ 6")?; let mut o = vec![];
     for (i, c) in ops.iter().enumerate() { let (l, r) = (v[i], v[i + 1]); let q = Bpt { a: l[0] - r[0], b: l[1] - r[1], c: r[2] - l[2], op: match c { '≤' | '<' => -1, '=' => 0, _ => 1 }, eq: !matches!(c, '<' | '>') }; if q.a == 0.0 && q.b == 0.0 { return Err("cần có x hoặc y"); } o.push(q); }
     Ok(o)
 }

@@ -72,7 +72,7 @@ pub enum Moc { /// y' = 0
 /// Khảo sát trên khoảng `lo..hi`: các mốc xếp tăng dần.
 #[derive(Clone, Debug)]
 pub struct KhaoSat { pub moc: Vec<(f64, Moc)>, pub nghiem: Vec<f64>, lo: f64, hi: f64, /// tiệm cận ngang hoặc xiên: hệ số góc, tung độ gốc
-    pub xien: Vec<(f64, f64)>, pub dung: Vec<f64>, wave: bool }
+    pub xien: Vec<(f64, f64)>, pub dung: Vec<f64>, pub wave: bool }
 const FAR: f64 = 60.0;
 fn round(v: f64) -> f64 { let r = (v * 12.0).round() / 12.0; if (v - r).abs() < 1e-7 { r } else { v } }
 
@@ -129,14 +129,14 @@ fn net_chu(c: char) -> Vec<Vec<P>> {
     }
 }
 fn rong(c: char) -> f32 { match c { '1' => 0.62, ',' => 0.36, '\'' => 0.3, '/' => 0.58, '∞' => 1.32, '√' => 0.62, '-' => 0.72, _ => 0.82 } }
-fn dai(s: &str) -> f32 { s.chars().map(rong).sum() }
+pub fn dai(s: &str) -> f32 { s.chars().map(rong).sum() }
 /// Viết chữ, `at` là góc trên trái. Mỗi nét bút là một phần tử để tẩy được từng nét.
-fn viet(pen: Pen, s: &str, at: P, h: f32, o: &mut Vec<Vec<Seg>>) {
+pub fn viet(pen: Pen, s: &str, at: P, h: f32, o: &mut Vec<Vec<Seg>>) {
     let c: Vec<char> = s.chars().collect(); let mut x = at[0];
     for (i, k) in c.iter().enumerate() { for l in net_chu(*k) { let v: Vec<P> = l.iter().map(|g| [x + g[0] * h, at[1] + g[1] * h]).collect(); o.push(ke(pen, &v, 0)); } x += rong(*k) * h; if *k == '√' { let n: f32 = c[i + 1..].iter().take_while(|c| c.is_ascii_digit()).map(|c| rong(*c)).sum(); o.push(ke(pen, &[[x, at[1] - 0.08 * h], [x + n * h, at[1] - 0.08 * h]], 0)); } }
 }
 /// Một nét phấn đi qua các điểm.
-fn ke(pen: Pen, v: &[P], dash: u8) -> Vec<Seg> {
+pub fn ke(pen: Pen, v: &[P], dash: u8) -> Vec<Seg> {
     let mut p: Vec<Pt> = vec![Pt { x: v[0][0], y: v[0][1], p: 0.5 }]; for w in v.windows(2) { let n = (dist(w[0], w[1]) / 6.0).ceil().max(1.0) as i32; for i in 1..=n { let t = i as f32 / n as f32; p.push(Pt { x: w[0][0] + (w[1][0] - w[0][0]) * t, y: w[0][1] + (w[1][1] - w[0][1]) * t, p: 0.5 }); } }
     if dash == 0 { return stroke_from(&p, pen.base, pen.feel); } let mut b = Builder::new(pen.base, pen.feel, p[0]).dashed(dash); let mut o = vec![]; for q in &p[1..] { b.push(*q, &mut o); } let t = b.tail(); if t.r[0] > 0.0 { o.push(t); } o
 }
