@@ -3,6 +3,8 @@
 
 pub mod bpt; pub mod dung;
 pub mod geo;
+pub mod dong;
+pub mod nan;
 pub mod sound;
 pub mod store;
 use std::rc::Rc;
