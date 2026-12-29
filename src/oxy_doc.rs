@@ -22,13 +22,13 @@ impl Bt<'_> {
     fn tong(&mut self, sau: u8) -> Option<Da> { if sau == 0 { return None; } let mut a = self.tich(sau)?; loop { if self.eat('+') { a = a.cong(self.tich(sau)?, 1.0); } else if self.eat('-') { a = a.cong(self.tich(sau)?, -1.0); } else { return Some(a); } } }
     fn tich(&mut self, sau: u8) -> Option<Da> {
         if self.eat('-') { return self.tich(sau).and_then(|a| a.nhan(Da::so(-1.0))); } if self.eat('+') { return self.tich(sau); }
-        let mut a = self.mu(sau)?; loop { if self.eat('*') { a = a.nhan(self.mu(sau)?)?; } else if self.eat('/') { let k = self.mu(sau)?.hang().filter(|k| *k != 0.0)?; a = a.nhan(Da::so(1.0 / k))?; } else if matches!(self.peek(), 'x' | 'y' | 't' | '(' | '√' | '0'..='9') { a = a.nhan(self.mu(sau)?)?; } else { return Some(a); } }
+        let mut a = self.mu(sau)?; loop { if self.eat('*') { a = a.nhan(self.mu(sau)?)?; } else if self.eat('/') { let k = self.mu(sau)?.hang().filter(|k| *k != 0.0)?; a = a.nhan(Da::so(1.0 / k))?; } else if matches!(self.peek(), 'x' | 'y' | 't' | '(' | '√' | 'π' | '0'..='9') { a = a.nhan(self.mu(sau)?)?; } else { return Some(a); } }
     }
     fn mu(&mut self, sau: u8) -> Option<Da> { let a = self.goc(sau)?; if self.eat('^') { let k = self.goc(sau)?.hang()?; if k == 2.0 { return a.nhan(a); } if k == 1.0 { return Some(a); } return Some(Da::so(a.hang()?.powf(k))); } Some(a) }
     fn goc(&mut self, sau: u8) -> Option<Da> {
         let c = self.peek(); if c.is_ascii_digit() || c == '.' { let s = self.i; while self.peek().is_ascii_digit() || self.peek() == '.' { self.i += 1; } return self.c[s..self.i].iter().collect::<String>().parse().ok().map(Da::so); }
         if self.eat('(') { let v = self.tong(sau - 1)?; return self.eat(')').then_some(v); } if self.eat('√') { return Some(Da::so(self.goc(sau)?.hang().filter(|v| *v >= 0.0)?.sqrt())); }
-        for (i, k) in [('x', 1), ('y', 2), ('t', 6)] { if self.eat(i) { return Some(Da::bien(k)); } } None
+        if self.eat('π') { return Some(Da::so(std::f64::consts::PI)); } for (i, k) in [('x', 1), ('y', 2), ('t', 6)] { if self.eat(i) { return Some(Da::bien(k)); } } None
     }
 }
 fn da(s: &str) -> Option<Da> { let s = s.replace("sqrt", "√"); let c: Vec<char> = s.chars().filter(|c| !c.is_whitespace()).collect(); let mut b = Bt { c: &c, i: 0 }; let v = b.tong(24)?; (b.i == c.len() && v.0.iter().all(|v| v.is_finite())).then_some(v) }
@@ -66,7 +66,7 @@ impl Doc<'_> {
         let o = if tam == [0.0; 2] { self.g.n[self.ax as usize].i[0] } else { self.diem_moi(tam, t == TRON) }; let i = cong(self.g, self.ax, t, o, None, f, 0, self.pen).ok_or("số quá lớn hoặc quá nhỏ")?; Ok(self.dat(i, ten))
     }
     fn dong(&mut self, dong: &str) -> R<()> {
-        let s = dong.trim().replace(['−', '–'], "-").replace('·', "*").replace('²', "^2").replace("⃗", ""); let (ax, pen) = (self.ax, self.pen); let low = s.to_lowercase(); if low.len() != s.len() || dong.chars().count() > 300 { return Err(SAI.into()); }
+        let s = dong.trim().replace(['−', '–'], "-").replace('·', "*").replace('²', "^2").replace("⃗", ""); let s = (0..10).fold(s, |s, k| s.replace(&format!("_({k})"), &k.to_string()).replace(&format!("_{k}"), &k.to_string())); let (ax, pen) = (self.ax, self.pen); let low = s.to_lowercase(); if low.len() != s.len() || dong.chars().count() > 300 { return Err(SAI.into()); }
         // tên đường đứng trước dấu hai chấm
         let (ten, than) = match s.split_once(':') { Some((a, b)) => { let a = a.trim(); let q = a.trim_start_matches('(').trim_end_matches(')').trim(); let q = if q.eq_ignore_ascii_case("delta") { "Δ" } else { q }; match goi(q) { Some(t) => (t, b.trim().to_string()), None => return Err(format!("tên {a} nên là một chữ, có thể kèm một chữ số")) } } None => (0, s.clone()) }; let thuong = than.to_lowercase();
         // phép dựng gọi bằng tên: góc(a, b), d(A, d), ...
@@ -100,7 +100,7 @@ impl Doc<'_> {
     /// Cạnh của góc: vectơ hoặc đường thẳng. Hai chữ in hoa thì hiểu là vectơ.
     fn canh(&mut self, s: &str) -> R<u32> { if let Some([a, b]) = self.doi(s) { if self.g.n.iter().any(|n| n.k == K::Half && n.vis && [n.i[1], n.i[2]] == [a, b]) { return self.duong(s); } return Ok(match self.g.n.iter().position(|n| n.k == K::Seg && n.vis && n.line == 2 && [n.i[0], n.i[1]] == [a, b]) { Some(i) => i as u32, None => vecto(self.g, self.ax, a, b, self.pen, true) }); } self.duong(s) }
     fn to_hop(&mut self, s: &str) -> R<u32> {
-        let mut v: Vec<(f64, u32)> = vec![]; let mut k = 1.0; let mut t = String::new(); let mut sau = 0; for c in s.chars().chain(['+']) { match c { '(' => sau += 1, ')' => sau -= 1, _ => {} } if sau == 0 && (c == '+' || c == '-') { let q = t.trim().trim_start_matches("vectơ ").trim_start_matches("vecto ").trim_start_matches("vt ").trim_start_matches('→').trim().to_string(); if !q.is_empty() { let j = q.find(|c: char| c.is_ascii_alphabetic() || c == '(').ok_or(SAI)?; let h = q[..j].trim().trim_end_matches('*').to_string(); let h = if h.is_empty() { 1.0 } else { so(&cham(&h)).ok_or(SAI)? }; let i = self.vec(&q[j..])?; v.push((k * h, i)); } else if !v.is_empty() || c == '+' && !t.is_empty() { return Err(SAI.into()); } k = if c == '-' { -1.0 } else { 1.0 }; t.clear(); } else { t.push(c); } }
+        let mut v: Vec<(f64, u32)> = vec![]; let mut k = 1.0; let mut t = String::new(); let mut sau = 0; for c in s.chars().chain(['+']) { match c { '(' => sau += 1, ')' => sau -= 1, _ => {} } if sau == 0 && (c == '+' || c == '-') { let q = t.trim().trim_start_matches("vectơ ").trim_start_matches("vecto ").trim_start_matches("vt ").trim_start_matches('→').trim().to_string(); if !q.is_empty() { let j = q.find(|c: char| c.is_ascii_alphabetic()).or_else(|| if q.contains(';') { q.rfind('(') } else { q.find('(') }).ok_or(SAI)?; let h = q[..j].trim().trim_end_matches('*').to_string(); let h = if h.is_empty() { 1.0 } else { so(&cham(&h)).ok_or(SAI)? }; let i = self.vec(&q[j..])?; v.push((k * h, i)); } else if !v.is_empty() || c == '+' && !t.is_empty() { return Err(SAI.into()); } k = if c == '-' { -1.0 } else { 1.0 }; t.clear(); } else { t.push(c); } }
         if v.is_empty() || v.len() > 4 { return Err(SAI.into()); } let (ax, pen) = (self.ax, self.pen); let nhan = |s: &mut Self, (k, i): (f64, u32)| -> u32 { if k == 1.0 { return i; } let (a, b) = { let n = &s.g.n[i as usize]; (n.i[0], n.i[1]) }; let e = moc(s.g, Snap::New(K::Par, [a, a, b, 0], [k as f32, 0.0]), pen, false); vecto(s.g, ax, a, e, pen, true) };
         if v.len() == 2 && v[1].0 == -1.0 { let a = nhan(self, v[0]); return Ok(tong_vec(self.g, ax, a, v[1].1, true, pen)); } let mut a = nhan(self, v[0]); for q in &v[1..] { let b = nhan(self, *q); a = tong_vec(self.g, ax, a, b, false, pen); } Ok(a)
     }
@@ -156,6 +156,10 @@ mod tests {
     #[test] fn vecto_goc_khoang_cach() {
         co("u(2; 3)", "\\vec{u}=(2;\\,3)"); co("A(1; 1)\nB(4; 5)\nAB", "\\vec{AB}=(3;\\,4)"); co("u(2;1)\nv(1;3)\nw = 2u - v", "\\vec{w}=(3;\\,-1)"); co("u(2;1)\nv(1;3)\nu + v", "(3;\\,4)"); co("A(1;1)\nB(3;1)\nC(3;4)\nAB + BC", "\\vec{AC}=(2;\\,3)"); co("u(1;0)\nv(1;1)\ngóc(u, v)", "45^\\circ"); co("u(1;0)\nv(-1;1)\ngóc(u, v)", "135^\\circ"); co("d: x = 0\ne: y = x\ngóc(d, e)", "45^\\circ");
         co("A(1;1)\nB(4;5)\nd(A, B)", "5"); co("A(1; 2)\nd: 3x + 4y - 1 = 0\nd(A, d)", "d=2"); co("A(1; 2)\nd: x + 2y = 0\nkc(A, d)", "d=\\sqrt{5}"); co("A(1; 2)\nd: x + 2y - 2 = 0\nkhoảng cách(A, d)", "d=\\dfrac{3\\sqrt{5}}{5}"); co("A(1;1)\nu(2;-1) tại A", "\\vec{u}=(2;\\,-1)"); co("A(1,5; -2)", "A(\\dfrac{3}{2};\\,-2)");
+    }
+    /// Chuỗi do ô công thức đưa sang: ngoặc lồng nhau, số mũ trong ngoặc.
+    #[test] fn doc_chuoi_tu_o_cong_thuc() {
+        use crate::congthuc::Soan; for t in ["(E): x^2/25 + y^2/9 = 1", "d: √3x - 2y + 1 = 0", "A(1/2; -3/4)", "d: x/3 + y/2 = 1", "(C): (x-1)^2 + (y+2)^2 = 9", "u(2;1)\nv(1;3)\nw = 1/2u - 3v", "x = 1 + t/2; y = 3 - 2t", "A(1;2)\nd_1: x - y = 0\nkc(A, d_1)", "A(1;2)\nB(3;4)\nd: qua A, B\ne: trung trực AB\nvị trí(d, e)", "I(1;1)\n(C): tâm I, bán kính 3/2\nM(5;5)\ntiếp tuyến (C) qua M", "A(1;2)\nqua A, hệ số góc -1/2", "y = x^2/4", "9x²+25y²=225"] { let s = Soan::co_chu(t, 6).chuoi(); assert_eq!(nhan(t), nhan(&s), "{t} -> {s}"); if t.contains('√') || t.contains("1/2u") { continue; } let mut g = Soan::co_chu("", 6); for c in t.chars() { if c == '\n' { g.xuong_dong(); } else { g.go(c); } } assert_eq!(nhan(t), nhan(&g.chuoi()), "gõ {t} -> {}", g.chuoi()); }
     }
     #[test] fn duong_tron_va_conic() {
         co("(C): (x-1)^2 + (y+2)^2 = 9", "(C):\\ (x-1)^2+(y+2)^2=9"); co("(C): x^2 + y^2 - 2x + 4y - 4 = 0", "(C):\\ (x-1)^2+(y+2)^2=9"); co("I(1;-2)\n(C): tâm I, bán kính 3", "(C):\\ (x-1)^2+(y+2)^2=9"); co("A(3;4)\nI(0;0)\ntâm I qua A", "x^2+y^2=25"); co("I(1;1)\nd: x + y = 0\ntâm I tiếp xúc d", "(x-1)^2+(y-1)^2=2"); co("A(0;0)\nB(4;0)\nC(0;2)\nqua A, B, C", "(x-2)^2+(y-1)^2=5");

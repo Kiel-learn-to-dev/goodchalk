@@ -440,7 +440,7 @@ impl App {
             Tool::Shape => { for (i, (t, l)) in SHAPES.iter().enumerate() { add(Act::Shape(*t), l, match i { 14 => -72.0, 15..=17 => 72.0, 1 | 4 | 8 | 18 | 23 | 26 => -60.0, _ => 60.0 }); } add(Act::Line(0), "Theo bút", -56.0); add(Act::Line(1), "Nét đứt", 56.0); add(Act::Line(2), "Mũi tên", 56.0); }
             Tool::Solid => { for (i, (t, l)) in SOLIDS.iter().enumerate() { add(Act::Shape(*t), l, match i { 2 | 7 | 10 | 13 => -60.0, 4 | 5 => 84.0, 6 | 15 => 76.0, 9 => 72.0, 16 => 68.0, 18 => -70.0, _ => 60.0 }); } }
             Tool::Space => { add(Act::Rows(1), "Mỗi câu +1", 74.0); add(Act::Rows(5), "Mỗi câu +5", 74.0); add(Act::Rows(-1), "Mỗi câu -1", 74.0); add(Act::Rows(0), "Bỏ dòng thừa", 84.0); }
-            Tool::Plot if self.d.chinh => { add(Act::Truc(0), "Xong", 56.0); add(Act::Truc(1), "Phóng to", -62.0); add(Act::Truc(2), "Thu nhỏ", 60.0); for (k, l) in [(3, "x rộng ra"), (4, "x hẹp lại"), (5, "y rộng ra"), (6, "y hẹp lại")] { add(Act::Truc(k), l, if k == 3 { -64.0 } else { 64.0 }); } add(Act::Truc(7), "Nhập khoảng", -80.0); add(Act::Truc(8), "Vừa đồ thị", 72.0); }
+            Tool::Plot if self.d.chinh => { add(Act::Truc(0), "Xong", 56.0); add(Act::Truc(1), "Phóng to", -62.0); add(Act::Truc(2), "Thu nhỏ", 60.0); for (k, l) in [(3, "Dãn x"), (4, "Ép x"), (5, "Dãn y"), (6, "Ép y")] { add(Act::Truc(k), l, if k == 3 { -52.0 } else { 52.0 }); } add(Act::Truc(7), "Nhập khoảng", -80.0); add(Act::Truc(8), "Vừa đồ thị", 72.0); }
             Tool::Plot => { add(Act::Shape(T::Axes), "Hệ trục", 60.0); add(Act::Shape(T::Half), "Kẻ, gạch miền", 88.0); add(Act::System, "Nhập hệ", 60.0); add(Act::Corners, "Đỉnh miền", -66.0); add(Act::Edge, "Gạch sát mép", 80.0); add(Act::Shape(T::Move), "Kéo hình", -60.0); add(Act::Ham, "Hàm số", -60.0); add(Act::Truc(0), "Chỉnh trục", 70.0); add(Act::Bien, "Bảng biến thiên", 96.0); }
             Tool::Lab => self.lab_strip(&mut add),
             Tool::Oxy => self.oxy_strip(&mut add),
@@ -806,7 +806,7 @@ impl App {
             Act::Bench => self.bench_start()?,
             Act::Type(c) => return self.type_char(c), Act::EntryEnd(ok) => return self.entry_end(ok),
             Act::Oxy => return self.oxy_ask(),
-            Act::System => return self.ask(Ask::System, "Hệ bất phương trình, mỗi dòng một bất phương trình", "Ví dụ: 2x + 3y ≤ 6. Gõ <= thành ≤. Ctrl+Enter là xong", ""),
+            Act::System => return self.ask(Ask::System, "Hệ bất phương trình, mỗi dòng một bất phương trình", "Gõ <= ra ≤, gõ / ra phân số, → để thoát phân số. Ctrl+Enter là xong", ""),
             Act::Corners => match self.axes_seen() { Some(a) => { let mut g = (*self.b.geo).clone(); let c = corners(&mut g, a, self.pen()); if c.is_empty() { self.note = "Miền nghiệm chưa có đỉnh nào trong khung".into(); } else { self.geo_commit(g); } } None => self.note = "Chưa có hệ trục nào ở đây".into() },
             Act::Edge => { self.edge = !self.edge; if let Some(a) = self.axes_seen() { let mut g = (*self.b.geo).clone(); let m = self.edge as u8 as f32; let v: Vec<usize> = (0..g.n.len()).filter(|&i| g.n[i].k == K::Hatch && g.n[i].vis && g.axes_of(i as u32) == a && g.n[i].f[1] != m).collect(); if !v.is_empty() { for i in v { g.n[i].f[1] = m; } self.geo_commit(g); } } }
             Act::Neat(_) | Act::Hold | Act::Line2 | Act::Curtain | Act::Mark | Act::Timer(_) | Act::Ham | Act::Bien | Act::Truc(_) => self.act_day(a)?,
@@ -898,7 +898,7 @@ impl App {
         self.pen_seen = if !i.pen { 1.max(self.pen_seen) } else if !i.pressure { 2 } else { 3 };
         if self.msg.is_some() { self.msg = None; self.dirty = true; return Ok(()); }
         if let Some(e) = &self.entry {
-            let (px, py) = self.entry_pos(); let (x, y) = (i.x - px, i.y - py); if x >= 0.0 && y >= 0.0 && x <= e.p.w && y <= e.p.h { return match e.keys.iter().find(|b| x >= b.r[0] && x < b.r[2] && y >= b.r[1] && y < b.r[3]).map(|b| b.a) { Some(a) => self.act(a), None => Ok(()) }; }
+            let (px, py) = self.entry_pos(); let (x, y) = (i.x - px, i.y - py); if x >= 0.0 && y >= 0.0 && x <= e.p.w && y <= e.p.h { return match e.keys.iter().find(|b| x >= b.r[0] && x < b.r[2] && y >= b.r[1] && y < b.r[3]).map(|b| b.a) { Some(a) => self.act(a), None => { self.entry_tap(x, y); Ok(()) } }; }
             // chạm ra ngoài thì cất ô đi, chữ đang gõ vẫn được giữ cho lần sau
             return self.entry_end(false);
         }
@@ -1063,7 +1063,7 @@ impl App {
                 self.clamp_view();
             }
             Ev::Loaded => { self.loaded(); self.exported()?; }
-            Ev::Char(c) => if self.entry.is_some() { if c == '\u{16}' { for c in self.clip_text().chars().take(300) { let c = if c == '\n' { '↵' } else { c }; if c != '\r' { self.type_char(c)?; } } } else { self.type_char(c)?; } },
+            Ev::Char(c) => if self.entry.is_some() { if c == '\u{16}' && self.entry.as_ref().is_some_and(|e| e.toan.is_some()) { let t = self.clip_text(); self.entry_paste(&t); } else if c == '\u{16}' { for c in self.clip_text().chars().take(300) { let c = if c == '\n' { '↵' } else { c }; if c != '\r' { self.type_char(c)?; } } } else { self.type_char(c)?; } },
             Ev::Key(k, _) if self.entry.is_some() => self.entry_key(k),
             Ev::Key(k, ctrl) => {
                 if self.bench.is_some() { if k == VK_ESCAPE.0 { self.bench_end(true)?; } return Ok(()); }

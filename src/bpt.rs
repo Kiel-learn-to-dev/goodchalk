@@ -6,19 +6,22 @@ use crate::geo::*;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bpt { pub a: f32, pub b: f32, pub c: f32, pub op: i8, pub eq: bool }
 
-/// Một vế: tổng các số hạng của x, y và số tự do.
+/// Một vế: biểu thức bậc nhất của x, y, có ngoặc, phân số và căn của số. Trả về hệ số x, y và số tự do.
 fn side(s: &str) -> Option<[f32; 3]> {
-    let c: Vec<char> = s.chars().collect(); let mut o = [0.0f32; 3]; let mut i = 0; let mut any = false;
-    while i < c.len() {
-        let mut k = 1.0; let mut signs = 0; while i < c.len() && (c[i] == '+' || c[i] == '-') { if c[i] == '-' { k = -k; } i += 1; signs += 1; } if signs > 1 || (any && signs == 0) { return None; }
-        let num = |i: &mut usize| -> Option<Option<f32>> { let s = *i; while *i < c.len() && (c[*i].is_ascii_digit() || c[*i] == '.') { *i += 1; } if s == *i { Some(None) } else { c[s..*i].iter().collect::<String>().parse().ok().map(Some) } };
-        let n = num(&mut i)?; let mut v = None; if let Some(n) = n { k *= n; }
-        if i < c.len() && c[i] == '*' { n?; i += 1; }
-        if i < c.len() && c[i] == '/' { n?; i += 1; let d = num(&mut i)??; if d == 0.0 { return None; } k /= d; }
-        if i < c.len() && (c[i] == 'x' || c[i] == 'y') { v = Some((c[i] == 'y') as usize); i += 1; if i < c.len() && c[i] == '/' { i += 1; let d = num(&mut i)??; if d == 0.0 { return None; } k /= d; } }
-        if n.is_none() && v.is_none() { return None; } o[v.unwrap_or(2)] += k; any = true;
+    struct D { c: Vec<char>, i: usize } type V = [f64; 3];
+    fn so(v: V) -> Option<f64> { (v[0] == 0.0 && v[1] == 0.0).then_some(v[2]) }
+    impl D {
+        fn p(&self) -> char { self.c.get(self.i).copied().unwrap_or('\0') } fn eat(&mut self, c: char) -> bool { let q = self.p() == c; self.i += q as usize; q }
+        fn sum(&mut self) -> Option<V> { let mut a = self.sign()?; loop { let k = if self.eat('+') { 1.0 } else if self.eat('-') { -1.0 } else { return Some(a); }; let b = self.prod()?; for i in 0..3 { a[i] += k * b[i]; } } }
+        fn sign(&mut self) -> Option<V> { if self.eat('-') { return self.prod().map(|v| v.map(|x| -x)); } self.eat('+'); self.prod() }
+        fn prod(&mut self) -> Option<V> { let mut a = self.pow()?; loop {
+            if self.eat('/') { let d = if self.eat('-') { -so(self.pow()?)? } else { so(self.pow()?)? }; if d == 0.0 { return None; } a = a.map(|x| x / d); continue; }
+            let sao = self.eat('*'); if !sao && !matches!(self.p(), 'x' | 'y' | '(' | '√' | 'π') { return Some(a); } let b = self.pow()?; a = if let Some(k) = so(a) { b.map(|x| k * x) } else { let k = so(b)?; a.map(|x| k * x) }; } }
+        fn pow(&mut self) -> Option<V> { let a = self.atom()?; if !self.eat('^') { return Some(a); } let n = so(self.atom()?)?; if n == 1.0 { return Some(a); } let v = so(a)?.powf(n); v.is_finite().then_some([0.0, 0.0, v]) }
+        fn atom(&mut self) -> Option<V> { let s = self.i; while self.p().is_ascii_digit() || self.p() == '.' { self.i += 1; } if self.i > s { return self.c[s..self.i].iter().collect::<String>().parse().ok().map(|v| [0.0, 0.0, v]); }
+            if self.eat('x') { return Some([1.0, 0.0, 0.0]); } if self.eat('y') { return Some([0.0, 1.0, 0.0]); } if self.eat('π') { return Some([0.0, 0.0, std::f64::consts::PI]); } if self.eat('√') { let v = so(self.atom()?)?; return (v >= 0.0).then_some([0.0, 0.0, v.sqrt()]); } if self.eat('(') { let v = self.sum()?; return self.eat(')').then_some(v); } None }
     }
-    any.then_some(o)
+    let mut d = D { c: s.chars().collect(), i: 0 }; let v = d.sum()?; (d.i == d.c.len()).then_some(v.map(|x| x as f32))
 }
 /// Đọc một dòng, nhận cả dạng kẹp như 0 ≤ x ≤ 4. Lỗi thì trả lời nhắc cho người gõ.
 fn line(s: &str) -> Result<Vec<Bpt>, &'static str> {
@@ -74,7 +77,7 @@ mod tests {
         let one = |s: &str| parse(s).unwrap()[0]; let b = |a: f32, b: f32, c: f32, op: i8, eq: bool| Bpt { a, b, c, op, eq };
         assert_eq!(one("2x + 3y <= 6"), b(2.0, 3.0, 6.0, -1, true)); assert_eq!(one("x>=0"), b(1.0, 0.0, 0.0, 1, true)); assert_eq!(one("-x+y<4"), b(-1.0, 1.0, 4.0, -1, false)); assert_eq!(one("y ≤ 1/2x + 3"), b(-0.5, 1.0, 3.0, -1, true));
         assert_eq!(one("X − 2Y > −4"), b(1.0, -2.0, -4.0, 1, false)); assert_eq!(one("x/2 + 0,5y ≥ 1"), b(0.5, 0.5, 1.0, 1, true)); assert_eq!(one("3 ≥ x"), b(-1.0, 0.0, -3.0, 1, true));
-        assert_eq!(parse("0 <= x <= 4; y > 0").unwrap().len(), 3); for bad in ["2x+3y", "x ? 3", "2 > 1", "", "x++y<3", "x 2 y < 1"] { assert!(parse(bad).is_err(), "{bad}"); }
+        assert_eq!(one("((1)/(2))x+((y-1)/(4))≤√(4)"), b(0.5, 0.25, 2.25, -1, true)); assert_eq!(one("2(x-1)>3y"), b(2.0, -3.0, 2.0, 1, false)); assert!(parse("x*y<1").is_err() && parse("x^2<1").is_err() && parse("x/(□)<1").is_err()); assert_eq!(parse("0 <= x <= 4; y > 0").unwrap().len(), 3); for bad in ["2x+3y", "x ? 3", "2 > 1", "", "x++y<3", "x 2 y < 1"] { assert!(parse(bad).is_err(), "{bad}"); }
     }
     /// Rải điểm khắp hệ trục: điểm nào không thỏa thì phải có nét gạch gần đó, điểm thỏa thì sạch.
     #[test] fn strikes_out_exactly_the_wrong_part() {

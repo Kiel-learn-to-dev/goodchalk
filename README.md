@@ -15,7 +15,8 @@ Nghe thử tiếng phấn: `cargo run --release --example nghe_thu -- thu-muc` g
 - `src/dung.rs`: nhận nét mực là đoạn hay cung, tính giao điểm để kim compa và thước bắt vào
 - `src/nan.rs`: nhận nét tay là đoạn, mũi tên, đa giác, tròn, elip, cung, parabol rồi khoác lại nét phấn cũ lên hình gọn
 - `src/dong.rs`: tách dòng chữ viết tay, căn chân chữ, dóng dấu bằng, thẳng lề, xoay phần chọn
-- `src/dothi.rs`: đọc công thức hàm số, khảo sát, vẽ đồ thị và bảng biến thiên
+- `src/congthuc.rs`: ô soạn công thức (phân số, số mũ, căn, chỉ số hiện đúng dạng khi gõ), ra vào bằng chuỗi một dòng; `src/go_chu.rs` là phần vẽ và bàn phím nhỏ
+- `src/dothi.rs`: đọc công thức hàm số, khảo sát, vẽ đồ thị và bảng biến thiên. Đồ thị là hình `K::Func` trong `geo.rs`, có cha là hệ trục nên tự vẽ lại khi bấm Chỉnh trục
 - `src/day.rs`: phần của app cho ba khối trên, cùng tấm che, khoanh đáp án, đồng hồ đếm ngược
 - `src/sound.rs`: ghép tiếng phấn từ bản thu thật trong `assets/` (CC0, xem `assets/NGUON.txt`) theo tốc độ, lực, loại đầu; `src/audio.rs`: đưa ra loa bằng WASAPI
 - `src/tex.rs`: đọc mã LaTeX thành câu hỏi, phương án, bảng, công thức; `src/tex/tikz.rs`: đọc hình TikZ, tkz-euclide, trục pgfplots

@@ -1,65 +1,97 @@
 //! Ô gõ chữ dùng chung: có bàn phím nhỏ để bấm bằng bút, và nhận bàn phím thường.
 use crate::app::{Act, App, Btn, ACC, BAR, LINE, SEL, SUB, TXT};
 use crate::gpu::Panel;
+use bangphan::congthuc::{Hinh, Soan, Ve};
 use windows::core::Result;
 
 /// Đang hỏi việc gì. Thêm công cụ cần gõ chữ thì thêm một biến ở đây, một dòng ở `keys`, và một nhánh trong `App::answer`.
+/// Ô gõ công thức toán thì thêm vào `toan` nữa: gõ tới đâu hiện đúng dạng tới đó, chuỗi trả về viết theo `congthuc.rs`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Ask { PdfPages, System, Ham, Bien, Khung, /// phương trình hóa học
     HoaPt, /// tên chất hữu cơ
     HuuCo, /// hình tọa độ phẳng
     Oxy }
 impl Ask {
-    /// Các hàng phím bấm. `⌫` xóa, `↵` xuống dòng.
-    fn keys(self) -> &'static [&'static str] { match self { Ask::PdfPages => &["12345⌫", "67890-,"], Ask::System => &["789xy≤≥⌫", "456+-<>↵", "1230,/;="], Ask::Ham => &["x789+-√ⓢ⌫", "y456*/^ⓒ↵", "=123()|ⓣ", "0,πe[];ⓛ"], Ask::Bien => &["x789+-√ⓢ⌫", "y456*/^ⓒ", "=123()|ⓣ", "0,πe[];ⓛ"],
-        Ask::Oxy => &["xyt=+-()⌫", "789/^√;,↵", "4560:ABCM", "123 duvIO"], Ask::Khung => &["789x:⌫", "456y;↵", "1230-,/π"], Ask::HoaPt => &["CHONSPKFI⌫", "ABMZaeglnu", "0123456789", "+→⇌|()[]^v", "°,x "], Ask::HuuCo => &["qwertyuiop⌫", "asdfghjkl-", "zxcvbnm, ", "CONBFS=#()", "0123456789"] } }
+    pub fn toan(self) -> bool { matches!(self, Ask::System | Ask::Ham | Ask::Bien | Ask::Oxy) }
+    /// Các hàng phím bấm. `⌫` xóa, `↵` xuống dòng. Ở ô toán: dấu cách là khe hở, dấu chấm là chỗ trống, chữ khoanh tròn là khuôn (xem `Soan::go`).
+    fn keys(self) -> &'static [&'static str] { match self { Ask::PdfPages => &["12345⌫", "67890-,"], Ask::System => &["xyⒻ 789 +⌫", "≤≥√ 456 -↵", "<>( 123 *◀", "=;) 0,. .▶"], Ask::Ham => &["xyⒻ²Ⓟ 789 +[⌫", "√ⓇⒷ() 456 -]↵", "ⓢⓒⓣⓞⒺ 123 *;◀", "Ⓛⓖⓛeπ 0,= ..▶"], Ask::Bien => &["xyⒻ²Ⓟ 789 +[⌫", "√ⓇⒷ() 456 -].", "ⓢⓒⓣⓞⒺ 123 *;◀", "Ⓛⓖⓛeπ 0,= ..▶"],
+        Ask::Oxy => &["xyⒻ²√ 789 +⌫", "()tⓅ: 456 -↵", "ABCMI 123 =◀", "duvEH 0,; *▶"], Ask::Khung => &["789x:⌫", "456y;↵", "1230-,/π"], Ask::HoaPt => &["CHONSPKFI⌫", "ABMZaeglnu", "0123456789", "+→⇌|()[]^v", "°,x "], Ask::HuuCo => &["qwertyuiop⌫", "asdfghjkl-", "zxcvbnm, ", "CONBFS=#()", "0123456789"] } }
     /// Nhiều dòng thì Enter là xuống dòng, xong bấm nút hoặc Ctrl+Enter.
     fn lines(self) -> usize { match self { Ask::System | Ask::Oxy => 6, Ask::Ham => 3, Ask::Khung => 2, _ => 1 } }
 }
-/// Phím bấm một lần ra cả tên hàm.
-fn ten_ham(c: char) -> Option<&'static str> { match c { 'ⓢ' => Some("sin "), 'ⓒ' => Some("cos "), 'ⓣ' => Some("tan "), 'ⓛ' => Some("ln "), _ => None } }
-pub struct Entry { pub kind: Ask, pub p: Panel, title: String, hint: String, pub text: Vec<char>, at: usize, err: String, pub keys: Vec<Btn>, pub dirty: bool }
+pub struct Entry { pub kind: Ask, pub p: Panel, title: String, hint: String, pub text: Vec<char>, at: usize, err: String, pub keys: Vec<Btn>, pub dirty: bool, /// ô công thức, hình đã dàn và chiều cao khung gõ
+    pub toan: Option<Soan>, hinh: Hinh, goc: [f32; 2], cao: f32 }
+const EM: f32 = 25.0;
 
 impl App {
     /// Mở ô gõ. Chữ gõ dở lần trước được giữ lại nếu `start` trống.
     pub unsafe fn ask(&mut self, kind: Ask, title: &str, hint: &str, start: &str) -> Result<()> {
-        let s = self.s; let text: Vec<char> = if start.is_empty() { self.typed.get(&kind).cloned().unwrap_or_default() } else { start.into() }.chars().collect();
-        let rows = kind.keys(); let cols = rows.iter().map(|r| r.chars().count()).max().unwrap_or(1) as f32; let (kw, kh) = (52.0, 44.0); let w = (cols * kw + 28.0).max(if matches!(kind, Ask::HoaPt | Ask::Oxy) { 760.0 } else { 440.0 }); let box_h = kind.lines() as f32 * 28.0 + 14.0; let y0 = 44.0 + box_h + 30.0; let h = y0 + rows.len() as f32 * kh + 62.0;
-        let mut keys = vec![]; let x0 = (w - cols * kw) / 2.0; let mut add = |x: f32, y: f32, w: f32, h: f32, a: Act, l: String| keys.push(Btn { r: [x * s, y * s, (x + w) * s, (y + h) * s], a, label: l });
-        for (j, r) in rows.iter().enumerate() { for (i, c) in r.chars().enumerate() { add(x0 + i as f32 * kw, y0 + j as f32 * kh, kw - 4.0, kh - 4.0, Act::Type(c), match c { '↵' => "Dòng".into(), '⌫' => "Xóa".into(), ' ' => "Cách".into(), '-' if kind != Ask::PdfPages => "−".into(), '*' => "×".into(), c => ten_ham(c).map_or(c.to_string(), |t| t.trim().into()) }); } }
-        add(w - 240.0, h - 50.0, 106.0, 38.0, Act::EntryEnd(false), "Thôi".into()); add(w - 126.0, h - 50.0, 112.0, 38.0, Act::EntryEnd(true), "Xong".into());
-        self.pop = None; self.entry = Some(Entry { kind, p: self.g.panel(w * s, h * s)?, title: title.into(), hint: hint.into(), at: text.len(), text, err: String::new(), keys, dirty: true }); self.dirty = true; Ok(())
+        let text: Vec<char> = if start.is_empty() { self.typed.get(&kind).cloned().unwrap_or_default() } else { start.into() }.chars().collect();
+        let toan = kind.toan().then(|| { let t = text.iter().collect::<String>(); if kind == Ask::Oxy { Soan::co_chu(&t, kind.lines()) } else { Soan::new(&t, kind.lines()) } }); let cao = if toan.is_some() { if kind.lines() > 1 { 92.0 } else { 62.0 } } else { kind.lines() as f32 * 28.0 + 14.0 };
+        let (p, keys) = self.xep(kind, cao)?; self.pop = None; self.entry = Some(Entry { kind, p, title: title.into(), hint: hint.into(), at: text.len(), text, err: String::new(), keys, dirty: true, toan, hinh: Hinh::default(), goc: [0.0; 2], cao }); self.dirty = true; Ok(())
     }
+    /// Xếp phím và dựng tấm nền cho khung gõ cao `box_h`.
+    unsafe fn xep(&self, kind: Ask, box_h: f32) -> Result<(Panel, Vec<Btn>)> {
+        let s = self.s; let toan = kind.toan(); let (kw, kh) = (52.0, 44.0); let rows = kind.keys(); let rong = |r: &str| r.chars().map(|c| if toan && c == ' ' { 10.0 } else { kw }).sum::<f32>(); let cols = rows.iter().map(|r| rong(r)).fold(kw, f32::max);
+        let w = (cols + 28.0).max(if kind == Ask::HoaPt { 760.0 } else if toan { 620.0 } else { 440.0 }); let y0 = 44.0 + box_h + 30.0; let h = y0 + rows.len() as f32 * kh + 62.0;
+        let mut keys = vec![]; let x0 = (w - cols) / 2.0; let mut add = |x: f32, y: f32, w: f32, h: f32, a: Act, l: String| keys.push(Btn { r: [x * s, y * s, (x + w) * s, (y + h) * s], a, label: l });
+        for (j, r) in rows.iter().enumerate() { let mut x = x0; for c in r.chars() { if toan && c == ' ' { x += 10.0; continue; } if !(toan && c == '.') { add(x, y0 + j as f32 * kh, kw - 4.0, kh - 4.0, Act::Type(c), match c { '↵' => "Dòng".into(), '⌫' => "Xóa".into(), ' ' => "Cách".into(), '-' if kind != Ask::PdfPages => "−".into(), '*' => "×".into(), '◀' => "←".into(), '▶' => "→".into(), c => c.to_string() }); } x += kw; } }
+        add(w - 240.0, h - 50.0, 106.0, 38.0, Act::EntryEnd(false), "Thôi".into()); add(w - 126.0, h - 50.0, 112.0, 38.0, Act::EntryEnd(true), "Xong".into());
+        Ok((self.g.panel(w * s, h * s)?, keys))
+    }
+    pub fn entry_tap(&mut self, x: f32, y: f32) { if let Some(e) = &mut self.entry { if let Some(t) = &mut e.toan { if y < (44.0 + e.cao) * self.s { t.cham(&e.hinh, [x - e.goc[0], y - e.goc[1]]); e.dirty = true; self.dirty = true; } } } }
+    pub fn entry_paste(&mut self, t: &str) { if let Some(e) = &mut self.entry { if let Some(q) = &mut e.toan { q.dan_vao(&t.chars().filter(|c| *c != '\r').take(300).collect::<String>()); e.err.clear(); e.dirty = true; self.dirty = true; } } }
     pub fn entry_pos(&self) -> (f32, f32) { self.entry.as_ref().map_or((0.0, 0.0), |e| (((self.g.w as f32 + self.left() - e.p.w) / 2.0).floor(), (self.top() + 26.0 * self.s).floor())) }
     /// Một ký tự từ bàn phím hoặc từ phím bấm trên ô.
     pub unsafe fn type_char(&mut self, c: char) -> Result<()> {
         let Some(e) = &mut self.entry else { return Ok(()) }; e.err.clear(); e.dirty = true; self.dirty = true;
+        if let Some(t) = &mut e.toan { match c { '\u{8}' | '⌫' => t.xoa(), '\u{1b}' => return self.entry_end(false), '\n' => return self.entry_end(true), '\r' | '↵' => if e.kind.lines() == 1 { return self.entry_end(true); } else { t.xuong_dong(); }, '◀' => t.dich(-1), '▶' => t.dich(1), '\t' => t.go(' '), c => t.go(c) } return Ok(()); }
         match c {
             '\u{8}' | '⌫' => if e.at > 0 { e.at -= 1; e.text.remove(e.at); }, '\u{1b}' => return self.entry_end(false), '\n' => return self.entry_end(true),
             '\r' | '↵' => { if e.kind.lines() == 1 { return self.entry_end(true); } if e.text.iter().filter(|c| **c == '\n').count() + 1 < e.kind.lines() { e.text.insert(e.at, '\n'); e.at += 1; } }
             '=' if e.at > 0 && matches!(e.text[e.at - 1], '<' | '>') => e.text[e.at - 1] = if e.text[e.at - 1] == '<' { '≤' } else { '≥' },
-            c if ten_ham(c).is_some() => for c in ten_ham(c).unwrap().chars() { e.text.insert(e.at, c); e.at += 1; },
             c if !c.is_control() && e.text.len() < 400 => { e.text.insert(e.at, c); e.at += 1; } _ => {}
         }
         Ok(())
     }
-    pub fn entry_key(&mut self, k: u16) { let Some(e) = &mut self.entry else { return }; let line = |e: &Entry, i: usize| e.text[..i].iter().rposition(|c| *c == '\n').map_or(0, |p| p + 1); match k { 0x25 => e.at = e.at.saturating_sub(1), 0x27 => e.at = (e.at + 1).min(e.text.len()), 0x24 => e.at = line(e, e.at), 0x23 => e.at = e.text[e.at..].iter().position(|c| *c == '\n').map_or(e.text.len(), |p| e.at + p), 0x2E => if e.at < e.text.len() { e.text.remove(e.at); }, 0x26 => { let a = line(e, e.at); if a > 0 { let b = line(e, a - 1); e.at = (b + e.at - a).min(a - 1); } } 0x28 => if let Some(p) = e.text[e.at..].iter().position(|c| *c == '\n') { let c = e.at - line(e, e.at); let b = e.at + p + 1; let end = e.text[b..].iter().position(|c| *c == '\n').map_or(e.text.len(), |p| b + p); e.at = (b + c).min(end); }, _ => return } e.dirty = true; self.dirty = true; }
+    pub fn entry_key(&mut self, k: u16) { let Some(e) = &mut self.entry else { return };
+        if let Some(t) = &mut e.toan { match k { 0x25 => t.dich(-1), 0x27 => t.dich(1), 0x24 => t.dau_dong(), 0x23 => t.cuoi_dong(), 0x2E => t.xoa_sau(), 0x26 => t.len_xuong(&e.hinh, false), 0x28 => t.len_xuong(&e.hinh, true), _ => return } e.dirty = true; self.dirty = true; return; }
+        let line = |e: &Entry, i: usize| e.text[..i].iter().rposition(|c| *c == '\n').map_or(0, |p| p + 1); match k { 0x25 => e.at = e.at.saturating_sub(1), 0x27 => e.at = (e.at + 1).min(e.text.len()), 0x24 => e.at = line(e, e.at), 0x23 => e.at = e.text[e.at..].iter().position(|c| *c == '\n').map_or(e.text.len(), |p| e.at + p), 0x2E => if e.at < e.text.len() { e.text.remove(e.at); }, 0x26 => { let a = line(e, e.at); if a > 0 { let b = line(e, a - 1); e.at = (b + e.at - a).min(a - 1); } } 0x28 => if let Some(p) = e.text[e.at..].iter().position(|c| *c == '\n') { let c = e.at - line(e, e.at); let b = e.at + p + 1; let end = e.text[b..].iter().position(|c| *c == '\n').map_or(e.text.len(), |p| b + p); e.at = (b + c).min(end); }, _ => return } e.dirty = true; self.dirty = true; }
     pub unsafe fn entry_end(&mut self, ok: bool) -> Result<()> {
-        let Some(e) = &self.entry else { return Ok(()) }; let (kind, t) = (e.kind, e.text.iter().collect::<String>()); self.typed.insert(kind, t.clone()); self.dirty = true;
+        let Some(e) = &mut self.entry else { return Ok(()) }; let (kind, t) = (e.kind, e.toan.as_ref().map_or_else(|| e.text.iter().collect::<String>(), |t| t.chuoi()));
+        if ok && e.toan.as_mut().is_some_and(|t| t.trong()) { e.err = "Còn ô trống chưa điền".into(); e.dirty = true; self.dirty = true; return Ok(()); } self.typed.insert(kind, t.clone()); self.dirty = true;
         if ok { if let Some(m) = self.answer(kind, &t)? { if let Some(e) = &mut self.entry { e.err = m; e.dirty = true; } return Ok(()); } } self.entry = None; self.bar_dirty = true; Ok(())
     }
     pub unsafe fn draw_entry(&mut self) -> Result<()> {
-        let Some(e) = &mut self.entry else { return Ok(()) }; if !e.dirty { return Ok(()); } e.dirty = false; let s = self.s; let e = self.entry.as_ref().unwrap();
-        let (mid, big, small) = (self.g.font(14.0 * s, false)?, self.g.font(20.0 * s, false)?, self.g.font(12.0 * s, false)?); let (key, word) = (self.g.font(17.0 * s, true)?, self.g.font(14.0 * s, true)?); let (w, h) = (e.p.w, e.p.h); let box_h = (e.kind.lines() as f32 * 28.0 + 14.0) * s;
+        let dinh = self.top(); let Some(e) = &mut self.entry else { return Ok(()) }; if !e.dirty { return Ok(()); } e.dirty = false; let s = self.s;
+        // ---- ô công thức: dàn chữ, khung cao dần theo phân số ----
+        let mut fonts: Vec<(u32, bool, windows::Win32::Graphics::DirectWrite::IDWriteTextFormat, f32)> = vec![]; let g = &self.g;
+        let mut fo = |z: f32, it: bool| -> Result<usize> { let k = (z * 8.0).round() as u32; if let Some(i) = fonts.iter().position(|f| f.0 == k && f.1 == it) { return Ok(i); } let f = g.font_toan(z, it)?; let c = g.chan(&f)?; fonts.push((k, it, f, c)); Ok(fonts.len() - 1) };
+        let mut chu: Vec<(Vec<Ve>, f32, f32, [f32; 4])> = vec![]; let mut nhay = None; let mut moi = None;
+        if let Some(t) = &e.toan {
+            // đo bằng cỡ chữ gốc rồi nhân lên, đỡ phải đo lại cho từng cỡ
+            let mut mem: std::collections::HashMap<(String, bool), f32> = Default::default(); let (f0, f1) = (g.font_toan(40.0, false)?, g.font_toan(40.0, true)?); let mut m = |t: &str, z: f32, it: bool| *mem.entry((t.to_string(), it)).or_insert_with(|| g.measure(t, if it { &f1 } else { &f0 }).unwrap_or(20.0)) * z / 40.0;
+            let ngoac = if e.kind == Ask::System && t.d.len() > 1 { 16.0 * s } else { 0.0 }; let (rw, rh) = (e.p.w - 52.0 * s - ngoac, (g.h as f32 - dinh - 320.0 * s).clamp(80.0 * s, 360.0 * s)); let mut em = EM * s; let mut h = t.dan(em, &mut m); let k = (rw / h.w).min(rh / h.h).min(1.0); if k < 1.0 { em *= k.max(0.35); h = t.dan(em, &mut m); }
+            let cao = ((h.h / s + 18.0) / 10.0).ceil() * 10.0; if cao > e.cao { moi = Some((e.kind, cao)); e.cao = cao; } let gy = 40.0 * s + if t.max == 1 { (e.cao * s - h.h) / 2.0 } else { 7.0 * s }; e.goc = [26.0 * s + ngoac, gy]; nhay = t.cho(&h).map(|c| [c.x + e.goc[0], c.y0 + gy, c.y1 + gy]);
+            if ngoac > 0.0 { let (x, a, b) = (22.0 * s, gy + 3.0 * s, gy + h.h - 3.0 * s); let c = (a + b) / 2.0; let q = 7.0 * s; chu.push((vec![Ve::Net(vec![[x + q, a], [x + q * 0.4, a + q * 0.3], [x + q * 0.2, a + q], [x + q * 0.2, c - q], [x, c - q * 0.2], [x - q * 0.35, c], [x, c + q * 0.2], [x + q * 0.2, c + q], [x + q * 0.2, b - q], [x + q * 0.4, b - q * 0.3], [x + q, b]], 1.6 * s)], 0.0, 0.0, TXT)); }
+            chu.push((h.ve.clone(), e.goc[0], e.goc[1], TXT)); e.hinh = h;
+            if let Some((k, c)) = moi { let (p, keys) = self.xep(k, c)?; let e = self.entry.as_mut().unwrap(); e.p = p; e.keys = keys; }
+            for b in &self.entry.as_ref().unwrap().keys { if let Act::Type(c) = b.a { if let Some(q) = Soan::mau(c) { let h = q.dan(17.0 * s, &mut m); let k = ((b.r[2] - b.r[0] - 6.0 * s) / h.w).min(1.0); let h = if k < 1.0 { q.dan(17.0 * s * k, &mut m) } else { h }; chu.push((h.ve, (b.r[0] + b.r[2] - h.w) / 2.0, (b.r[1] + b.r[3] - h.h) / 2.0, TXT)); } } }
+        }
+        let mut ve_chu = vec![]; for (v, x, y, c) in &chu { for q in v { match q { Ve::Chu(a, b, z, it, t) => ve_chu.push((Some((t.clone(), fo(*z, *it)?)), vec![[a + x, b + y]], 0.0, *c)), Ve::Net(p, w) => ve_chu.push((None, p.iter().map(|p| [p[0] + x, p[1] + y]).collect(), *w, *c)), Ve::Trong(r) => ve_chu.push((None, vec![[r[0] + x, r[1] + y], [r[2] + x, r[1] + y], [r[2] + x, r[3] + y], [r[0] + x, r[3] + y], [r[0] + x, r[1] + y]], 1.2 * s, [0.55, 0.62, 0.72, 1.0])) } } }
+        let e = self.entry.as_ref().unwrap();
+        let (mid, big, small) = (self.g.font(14.0 * s, false)?, self.g.font(20.0 * s, false)?, self.g.font(12.0 * s, false)?); let (key, word) = (self.g.font(17.0 * s, true)?, self.g.font(14.0 * s, true)?); let (w, h) = (e.p.w, e.p.h); let box_h = e.cao * s;
         // chỗ con trỏ chữ đo bằng chính bộ dàn chữ nên khớp với mọi phông
         let head: String = e.text[..e.at].iter().rev().take_while(|c| **c != '\n').collect::<Vec<_>>().into_iter().rev().collect(); let row = e.text[..e.at].iter().filter(|c| **c == '\n').count() as f32; let cx = 24.0 * s + self.g.measure(&head, &big)?;
         self.g.draw(&e.p, |p| {
             p.round([0.0, 0.0, w, h], 5.0 * s, [0.6, 0.62, 0.65, 1.0]); p.round([1.0, 1.0, w - 1.0, h - 1.0], 4.5 * s, BAR); p.text(&e.title, &mid, [16.0 * s, 13.0 * s, w - 10.0, 40.0 * s], TXT);
             p.round([14.0 * s, 40.0 * s, w - 14.0 * s, 40.0 * s + box_h], 2.0 * s, ACC); p.round([14.0 * s + 1.5, 40.0 * s + 1.5, w - 14.0 * s - 1.5, 40.0 * s + box_h - 1.5], 2.0 * s, [1.0; 4]);
-            for (i, l) in e.text.split(|c| *c == '\n').enumerate() { let t: String = l.iter().collect(); let y = (45.0 + 28.0 * i as f32) * s; p.text(&t, &big, [24.0 * s, y, w - 18.0 * s, y + 28.0 * s], TXT); }
-            let y = (47.0 + 28.0 * row) * s; p.poly(&[[cx + 1.0, y], [cx + 1.0, y + 23.0 * s]], 1.6 * s, ACC);
+            if e.toan.is_none() { for (i, l) in e.text.split(|c| *c == '\n').enumerate() { let t: String = l.iter().collect(); let y = (45.0 + 28.0 * i as f32) * s; p.text(&t, &big, [24.0 * s, y, w - 18.0 * s, y + 28.0 * s], TXT); }
+            let y = (47.0 + 28.0 * row) * s; p.poly(&[[cx + 1.0, y], [cx + 1.0, y + 23.0 * s]], 1.6 * s, ACC); }
             let (t, c) = if e.err.is_empty() { (&e.hint, SUB) } else { (&e.err, [0.75, 0.12, 0.1, 1.0]) }; p.text(t, &small, [16.0 * s, 45.0 * s + box_h, w - 10.0, 70.0 * s + box_h], c);
-            for b in &e.keys { let r = b.r; let ok = b.a == Act::EntryEnd(true); p.round(r, 3.0 * s, LINE); p.round([r[0] + 1.0, r[1] + 1.0, r[2] - 1.0, r[3] - 1.0], 2.5 * s, if ok { ACC } else if matches!(b.a, Act::Type('⌫' | '↵')) { SEL } else { [1.0; 4] }); let m = (r[1] + r[3]) / 2.0; p.text(&b.label, if matches!(b.a, Act::Type(c) if !matches!(c, '⌫' | '↵')) { &key } else { &word }, [r[0], m - 12.0 * s, r[2], m + 14.0 * s], if ok { [1.0; 4] } else { TXT }); }
+            for b in &e.keys { let r = b.r; let ok = b.a == Act::EntryEnd(true); p.round(r, 3.0 * s, LINE); p.round([r[0] + 1.0, r[1] + 1.0, r[2] - 1.0, r[3] - 1.0], 2.5 * s, if ok { ACC } else if matches!(b.a, Act::Type('⌫' | '↵')) { SEL } else { [1.0; 4] }); let m = (r[1] + r[3]) / 2.0; if e.toan.is_some() && matches!(b.a, Act::Type(c) if Soan::mau(c).is_some()) { continue; } p.text(&b.label, if matches!(b.a, Act::Type(c) if !matches!(c, '⌫' | '↵')) { &key } else { &word }, [r[0], m - 12.0 * s, r[2], m + 14.0 * s], if ok { [1.0; 4] } else { TXT }); }
+            for (t, q, w, c) in &ve_chu { match t { Some((t, i)) => { let f = &fonts[*i]; p.text(t, &f.2, [q[0][0], q[0][1] - f.3, q[0][0] + 900.0 * s, q[0][1] + 60.0 * s], *c); } None => p.poly(q, *w, *c) } }
+            if let Some(c) = nhay { p.poly(&[[c[0], c[1]], [c[0], c[2]]], 1.6 * s, ACC); }
         })
     }
 }
