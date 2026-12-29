@@ -13,10 +13,11 @@ pub struct Day {
     /// giữ yên bút để nắn hình; tự căn dòng sau khi viết
     pub giu: bool, pub tu: bool,
     pub nan: Option<Nan>, yen: (P, i64), thu: bool, moi: Option<(u32, u32, i64)>, /// tấm che: tung độ mép trên, theo bảng
-    pub che: Option<f32>, pub dem: Option<Dem>,
+    pub che: Option<f32>, pub dem: Option<Dem>, /// đang chỉnh hệ trục, và hệ trục nào
+    pub chinh: bool, pub truc: Option<u32>,
 }
 fn day_conf() -> PathBuf { conf().with_file_name("BangPhan-day.txt") }
-impl Default for Day { fn default() -> Self { let t = std::fs::read_to_string(day_conf()).unwrap_or_default(); let mut v = t.split_whitespace().map(|x| x == "1"); Day { giu: v.next().unwrap_or(true), tu: v.next().unwrap_or(false), nan: None, yen: ([0.0; 2], 0), thu: true, moi: None, che: None, dem: None } } }
+impl Default for Day { fn default() -> Self { let t = std::fs::read_to_string(day_conf()).unwrap_or_default(); let mut v = t.split_whitespace().map(|x| x == "1"); Day { giu: v.next().unwrap_or(true), tu: v.next().unwrap_or(false), nan: None, yen: ([0.0; 2], 0), thu: true, moi: None, che: None, dem: None, chinh: false, truc: None } } }
 impl Day { fn save(&self) { let _ = std::fs::write(day_conf(), format!("{} {}", self.giu as u8, self.tu as u8)); } }
 
 impl App {
@@ -129,15 +130,67 @@ impl App {
         l.iter().enumerate().map(|(i, t)| dothi::doc(t).map(|h| { let k = h.khao_sat(); (h, k) }).map_err(|e| if l.len() > 1 { format!("Dòng {}: {e}", i + 1) } else { let mut c = e.chars(); c.next().map_or(String::new(), |a| a.to_uppercase().collect::<String>() + c.as_str()) })).collect()
     }
     pub(super) unsafe fn ham_ve(&mut self, t: &str) -> Result<Option<String>> {
-        let v = match Self::doc_ham(t) { Ok(v) => v, Err(e) => return Ok(Some(e)) }; let pen = self.pen(); let mut g = (*self.b.geo).clone(); let n0 = g.n.len(); let dash = self.geo_line().min(3);
-        let ax = match self.axes_seen() { Some(a) => a, None => {
+        let v = match Self::doc_ham(t) { Ok(v) => v, Err(e) => return Ok(Some(e)) }; let pen = self.pen(); let mut g = (*self.b.geo).clone(); let n0 = g.n.len(); let line = self.geo_line(); let old = self.axes_seen();
+        let ax = match old { Some(a) => a, None => {
             let (f, st) = dothi::khung(&v); let k = (55.0f64).min(1210.0 / (f[1] - f[0])).min(880.0 / (f[3] - f[2])); let f = f.map(|x| (x * k) as f32); let c = self.cho_trong([f[1] - f[0], f[3] - f[2]]); let grid = |x: f32| (x / 55.0).round() * 55.0;
             let o = [grid(c[0] - (f[0] + f[1]) / 2.0), grid(c[1] + (f[2] + f[3]) / 2.0)]; axes_at(&mut g, Snap::New(K::Free, [0; 4], o), [f[0], -f[3]], [f[1], -f[2]], k as f32, [st[0] as f32, st[1] as f32], pen) } };
-        let pos = g.eval(); let s: Vec<Vec<Seg>> = v.iter().flat_map(|(h, k)| dothi::ve(&g, ax, &pos, h, k, pen, dash)).collect(); if s.is_empty() { return Ok(Some("Đồ thị nằm ngoài hệ trục đang thấy. Cuộn tới chỗ trống rồi vẽ lại".into())); }
-        let mm = s.iter().flatten().map(|q| dist(q.a, q.b)).sum::<f32>() * bangphan::sound::MM; let on: Vec<u32> = s.iter().map(|s| self.b.put(pen.color, pen.feel.kind, s, None)).collect(); let mut r: Vec<Rect> = vec![self.b.bounds(&on)];
-        let op = Op { on, ..Default::default() }; if g.n.len() > n0 { let d: Vec<bool> = (0..g.n.len()).map(|i| i >= n0).collect(); r.extend(self.b.set_geo(g, &d, op)); } else { self.b.push_op(op); }
+        let mut ids = vec![]; for l in t.lines().map(str::trim).filter(|l| !l.is_empty()) { ids.extend(g.func(ax, l, line, pen).unwrap_or_default()); }
+        let pos = g.eval(); let mut s = vec![]; let mut hut = false; for &i in &ids { let k = s.len(); g.build(i, &pos, &mut s); if s.len() == k && g.n[i as usize].f[0] == 0.0 { hut = true; } }
+        let mm = s.iter().map(|q| dist(q.a, q.b)).sum::<f32>() * bangphan::sound::MM; let d: Vec<bool> = (0..g.n.len()).map(|i| i >= n0 || ids.contains(&(i as u32))).collect(); let r = self.b.set_geo(g, &d, Op::default());
         // hàm vừa vẽ được điền sẵn cho bảng biến thiên
-        if let Some(l) = t.lines().find(|l| !l.trim().is_empty()) { self.typed.insert(Ask::Bien, l.into()); } self.typed.remove(&Ask::Ham); self.xong_ve(&r, mm); Ok(None)
+        if let Some(l) = t.lines().find(|l| !l.trim().is_empty()) { self.typed.insert(Ask::Bien, l.into()); } self.typed.remove(&Ask::Ham); self.d.truc = Some(ax); self.xong_ve(&r, mm);
+        self.note = if hut { "Có đồ thị nằm ngoài khung. Bấm Chỉnh trục rồi Vừa đồ thị để thấy hết" } else { "Bấm Chỉnh trục để dời gốc O, phóng to hay đổi khoảng tọa độ" }.into(); self.hud_dirty = true; Ok(None)
+    }
+    // ---- chỉnh hệ trục ----
+    /// Hệ trục đang được chỉnh: cái chạm gần nhất, không thì cái đang thấy trên màn.
+    fn truc_nay(&self) -> Option<u32> { let g = &self.b.geo; self.d.truc.filter(|&a| g.n.get(a as usize).is_some_and(|n| n.k == K::Axes && n.vis)).filter(|&a| { let f = g.frame(a, &g.eval()); let (p, q) = (self.world(self.left(), self.top()), self.world(self.g.w as f32, self.g.h as f32)); f[2] > p[0] && f[0] < q[0] && f[3] > p[1] && f[1] < q[1] }).or_else(|| self.axes_seen()) }
+    /// Các núm: 1 gốc O, 2 trái, 3 trên, 4 phải, 5 dưới, 6 góc phóng to.
+    fn num_truc(&self, g: &Geo, ax: u32) -> [P; 6] { let pos = g.eval(); let f = g.frame(ax, &pos); let m = self.px(16.0); let c = [(f[0] + f[2]) / 2.0, (f[1] + f[3]) / 2.0]; [pos[ax as usize], [f[0] - m, c[1]], [c[0], f[1] - m], [f[2] + m, c[1]], [c[0], f[3] + m], [f[2] + m, f[3] + m]] }
+    pub(super) unsafe fn truc_cham(&mut self, w: P) -> Result<()> {
+        let g = self.b.geo.clone(); let pos = g.eval(); let near = |ax: u32| self.num_truc(&g, ax).iter().enumerate().map(|(i, p)| (dist(*p, w), i as u8 + 1)).filter(|d| d.0 < self.px(24.0)).min_by(|a, b| a.0.total_cmp(&b.0)).map(|d| (ax, d.1));
+        let Some((ax, h)) = self.truc_nay().and_then(near).or_else(|| g.axes_at(&pos, w).map(|a| (a, 0))) else { self.note = "Chạm vào trong khung của hệ trục cần chỉnh".into(); self.hud_dirty = true; return Ok(()) };
+        self.d.truc = Some(ax); let f = g.frame(ax, &pos); let mut t = (*g).clone(); let dirty = t.set_axes(ax, pos[ax as usize], f, g.n[ax as usize].f[0], g.steps(ax)); for (n, d) in g.n.iter().zip(&dirty) { if *d && n.item != NONE { let r = self.b.hide(n.item); self.g.invalidate(&r, self.v.zoom); } }
+        self.drag = Drag::Truc { g0: (*g).clone(), g: t, ax, h, from: w, dirty, moved: false }; Ok(())
+    }
+    pub(super) fn truc_keo(&mut self, w: P) {
+        let z = self.px(9.0); let gap = self.px(26.0); let Drag::Truc { g0, g, ax, h, from, moved, .. } = &mut self.drag else { return }; let d = [w[0] - from[0], w[1] - from[1]]; if d[0].hypot(d[1]) > z * 0.4 { *moved = true; } if !*moved { return; }
+        let pos = g0.eval(); let mut f = g0.frame(*ax, &pos); let mut o = pos[*ax as usize]; let mut u = g0.n[*ax as usize].f[0]; let st = g0.steps(*ax);
+        // gốc O bắt nhẹ vào dòng kẻ của bảng
+        let line = |x: f32| { let q = (x / 55.0).round() * 55.0; if (q - x).abs() < z { q } else { x } };
+        match *h {
+            0 => { let q = [line(o[0] + d[0]), line(o[1] + d[1])]; for i in 0..4 { f[i] += q[i % 2] - o[i % 2]; } o = q; }
+            1 => for i in 0..2 { let (a, b) = (f[i] + gap, f[i + 2] - gap); if a < b { o[i] = line(o[i] + d[i]).clamp(a, b); } },
+            2 | 3 => { let i = *h as usize - 2; f[i] = (f[i] + d[i]).min(o[i] - gap); } 4 | 5 => { let i = *h as usize - 4; f[i + 2] = (f[i + 2] + d[i]).max(o[i] + gap); }
+            _ => { let e = [f[2] - f[0], f[3] - f[1]]; let k = (1.0 + (d[0] * e[0] + d[1] * e[1]) / (e[0] * e[0] + e[1] * e[1])).clamp(14.0 / u, 240.0 / u); let c = [f[0], f[1]]; for i in 0..4 { f[i] = c[i % 2] + (f[i] - c[i % 2]) * k; } for i in 0..2 { o[i] = c[i] + (o[i] - c[i]) * k; } u *= k; }
+        }
+        let mut t = g0.clone(); t.set_axes(*ax, o, f, u, st); *g = t;
+    }
+    /// Đặt hệ trục vào khoảng `r` (tính theo vạch), giữ gốc O gần chỗ cũ mà không tràn khỏi bảng.
+    fn truc_dat(&mut self, ax: u32, r: [f32; 4], st: P, u: f32) {
+        let mut g = (*self.b.geo).clone(); let pos = g.eval(); let mut o = pos[ax as usize]; let u = u.min((PAGE_W - 60.0) / (r[1] - r[0])).min(2400.0 / (r[3] - r[2])); let mut f = [o[0] + r[0] * u, o[1] - r[3] * u, o[0] + r[1] * u, o[1] - r[2] * u];
+        let dx = if f[0] < 30.0 { 30.0 - f[0] } else if f[2] > PAGE_W - 30.0 { PAGE_W - 30.0 - f[2] } else { 0.0 }; let dy = (30.0 - f[1]).max(0.0); for i in 0..2 { f[2 * i] += dx; f[2 * i + 1] += dy; } o = [o[0] + dx, o[1] + dy];
+        let d = g.set_axes(ax, o, f, u, st); let r = self.b.set_geo(g, &d, Op::default()); self.redraw(&r); self.d.truc = Some(ax);
+    }
+    unsafe fn truc_nut(&mut self, k: u8) -> Result<()> {
+        if k == 0 { self.d.chinh = !self.d.chinh; self.got.clear(); if self.d.chinh && self.truc_nay().is_none() { self.d.chinh = false; self.note = "Chưa có hệ trục nào ở đây. Bấm Hệ trục hoặc Hàm số trước".into(); } return self.open_strip(); }
+        let Some(ax) = self.truc_nay() else { self.note = "Chưa có hệ trục nào ở đây".into(); return Ok(()) }; let g = self.b.geo.clone(); let pos = g.eval(); let (f, o, u, mut st) = (g.frame(ax, &pos), pos[ax as usize], g.n[ax as usize].f[0], g.steps(ax)); let r = [(f[0] - o[0]) / u, (f[2] - o[0]) / u, (o[1] - f[3]) / u, (o[1] - f[1]) / u];
+        match k {
+            1 | 2 => { let q = (u * if k == 1 { 1.2 } else { 1.0 / 1.2 }).clamp(14.0, 240.0); self.truc_dat(ax, r, st, q); }
+            3..=6 => { let i = (k as usize - 3) / 2; let up = k % 2 == 1; let p = 10f32.powf((st[i] * 1.0001).log10().floor()); let m = (st[i] / p).round() as i32; st[i] = p * if up { match m { 1 => 2.0, 2..=4 => 5.0, _ => 10.0 } } else { match m { 1 => 0.5, 2 => 1.0, 3..=5 => 2.0, _ => 5.0 } }; st[i] = format!("{:.4}", st[i]).parse().unwrap_or(1.0f32).clamp(0.01, 100000.0); self.truc_dat(ax, r, st, u); }
+            7 => { let so = |v: f32| format!("{}", (v * 1e4).round() / 1e4).replace('.', ","); let l = |a: f32, b: f32, s: f32| format!("{}; {}; {}", so(((a + 0.3).ceil() * s).min(0.0)), so(((b - 0.72).floor() * s).max(0.0)), so(s)); let t = format!("x: {}\ny: {}", l(r[0], r[1], st[0]), l(r[2], r[3], st[1])); return self.ask(Ask::Khung, "Khoảng tọa độ: số đầu; số cuối; mỗi vạch", "Ví dụ x: -2; 6; 1 và y: -10; 40; 5. Ctrl+Enter là xong", &t); }
+            _ => { let mut t: Vec<u32> = g.n.iter().filter(|n| n.k == K::Func && n.vis && n.i[0] == ax).map(|n| n.i[1]).collect(); t.dedup(); let v: Vec<_> = t.iter().filter_map(|i| dothi::nho(&g.tx[*i as usize])).map(|q| (*q).clone()).collect(); if v.is_empty() { self.note = "Hệ trục này chưa có đồ thị nào vẽ bằng nút Hàm số".into(); return Ok(()); } let (r, st) = dothi::khung(&v); self.truc_dat(ax, r.map(|x| x as f32), [st[0] as f32, st[1] as f32], u.max(40.0)); }
+        }
+        Ok(())
+    }
+    pub(super) unsafe fn khung_dat(&mut self, t: &str) -> Result<Option<String>> {
+        let (r, st) = match dothi::doc_khung(t) { Ok(q) => q, Err(e) => return Ok(Some(e)) }; let Some(ax) = self.truc_nay() else { return Ok(Some("Hệ trục không còn trên màn".into())) }; let st = [st[0] as f32, st[1] as f32]; let r = [r[0] as f32 / st[0] - 0.5, r[1] as f32 / st[0] + 0.95, r[2] as f32 / st[1] - 0.5, r[3] as f32 / st[1] + 0.95];
+        let u = self.b.geo.n[ax as usize].f[0]; self.truc_dat(ax, r, st, u); self.typed.remove(&Ask::Khung); self.flush(); self.thumb_dirty = true; self.last_edit = qpc(); self.entry = None; self.bar_dirty = true; Ok(None)
+    }
+    pub(super) unsafe fn ve_truc(&self, p: &Paint) {
+        if !self.d.chinh || self.tool != Tool::Plot { return; } let (g, ax, cur) = match &self.drag { Drag::Truc { g, ax, h, .. } => (g, Some(*ax), *h), _ => (&*self.b.geo, self.truc_nay(), 255) }; let Some(ax) = ax else { return }; let s = self.s; let f = g.frame(ax, &g.eval()); let (a, b) = (self.screen([f[0], f[1]]), self.screen([f[2], f[3]])); let m = 16.0 * s;
+        p.frame([a[0] - m, a[1] - m, b[0] + m, b[1] + m], 1.2 * s, [0.45, 0.75, 1.0, 0.9]);
+        for (i, q) in self.num_truc(g, ax).iter().enumerate() { let q = self.screen(*q); let on = cur == i as u8 + 1; let (w, h) = if i == 2 || i == 4 { (13.0 * s, 4.5 * s) } else { (4.5 * s, 13.0 * s) };
+            if i == 0 { p.ring(q[0], q[1], 13.0 * s, 2.4 * s, ACC); p.ring(q[0], q[1], 15.0 * s, 1.4 * s, [1.0; 4]); } else if i == 5 { p.dot(q[0], q[1], 9.0 * s, [1.0; 4]); p.ring(q[0], q[1], 9.0 * s, 2.0 * s, ACC); } else { p.round([q[0] - w - 1.5 * s, q[1] - h - 1.5 * s, q[0] + w + 1.5 * s, q[1] + h + 1.5 * s], 5.0 * s, ACC); p.round([q[0] - w, q[1] - h, q[0] + w, q[1] + h], 4.0 * s, if on { ACC } else { [1.0; 4] }); } }
     }
     pub(super) unsafe fn bang_ve(&mut self, t: &str) -> Result<Option<String>> {
         let v = match Self::doc_ham(t) { Ok(v) => v, Err(e) => return Ok(Some(e)) }; let (h, k) = &v[0]; let pen = self.pen(); let z = match dothi::bang(h, k, [0.0; 2], pen) { Ok(q) => q.1, Err(e) => return Ok(Some(e.into())) }; if z[0] > PAGE_W - 40.0 { return Ok(Some("Bảng dài quá khổ bảng. Thêm đoạn xét, ví dụ [0; 3]".into())); }
@@ -148,7 +201,7 @@ impl App {
 
     pub(super) unsafe fn act_day(&mut self, a: Act) -> Result<()> {
         match a {
-            Act::Neat(k) => return self.gon_chon(k),
+            Act::Neat(k) => return self.gon_chon(k), Act::Truc(k) => return self.truc_nut(k),
             Act::Hold => { self.d.giu = !self.d.giu; self.d.save(); self.note = if self.d.giu { "Vẽ xong giữ yên bút nửa giây, nét tự thành hình gọn. Còn giữ thì kéo để chỉnh" } else { "Đã tắt nắn hình khi giữ yên bút" }.into(); }
             Act::Line2 => { self.d.tu = !self.d.tu; self.d.save(); self.note = if self.d.tu { "Viết xong ngừng tay một chút, dòng chữ tự thẳng lại" } else { "Đã tắt tự thẳng dòng" }.into(); }
             Act::Curtain => self.bat_che(), Act::Timer(m) => self.hen(m as u32 * 60)?,
@@ -174,6 +227,11 @@ pub(super) unsafe fn icon_day(p: &Paint, a: Act, x: f32, y: f32, k: f32, c: [f32
         Act::Mark => { o(8., 10., 6.5); l(&[[5.5, 13.], [8., 6.5], [10.5, 13.]]); l(&[[6.5, 10.8], [9.5, 10.8]]); l(&[[16.5, 7.], [18.5, 7.]]); l(&[[16.5, 13.], [18.5, 13.]]); }
         Act::Timer(_) => { o(10., 11., 7.); l(&[[10., 7.], [10., 11.], [13., 12.5]]); l(&[[8., 1.8], [12., 1.8]]); }
         Act::Ham => { l(&[[1., 12.], [19., 12.]]); l(&[[10., 18.], [10., 2.]]); let v: Vec<P> = (0..=20).map(|i| { let t = i as f32 / 20.0 * 3.4 - 1.7; [10. + 4.6 * t, 11. - 3.2 * (t * t * t - 2.2 * t)] }).collect(); l(&v); }
+        Act::Truc(0) => { l(&[[2., 13.], [18., 13.]]); l(&[[7., 18.], [7., 2.]]); o(7., 13., 3.2); l(&[[12., 8.], [17., 3.]]); l(&[[13.5, 3.], [17., 3.], [17., 6.5]]); }
+        Act::Truc(k @ (1 | 2)) => { o(8.5, 8.5, 6.); l(&[[13., 13.], [18., 18.]]); l(&[[5.5, 8.5], [11.5, 8.5]]); if k == 1 { l(&[[8.5, 5.5], [8.5, 11.5]]); } }
+        Act::Truc(k @ 3..=6) => { let (y, out) = (k > 4, k % 2 == 1); for s in [-1.0f32, 1.0] { let (a, b): (f32, f32) = if out { (3.0, 8.5) } else { (8.5, 3.0) }; let e = b - (b - a).signum() * 3.0; let f = |u: f32, v: f32| if y { [10. + v, 10. + s * u] } else { [10. + s * u, 10. + v] }; l(&[f(a, 0.), f(b, 0.)]); l(&[f(e, -3.), f(b, 0.), f(e, 3.)]); } if y { l(&[[4., 10.], [16., 10.]]) } else { l(&[[10., 4.], [10., 16.]]) } }
+        Act::Truc(7) => { l(&[[2., 5.], [2., 3.], [18., 3.], [18., 17.], [2., 17.], [2., 5.]]); for t in [7.5, 12.5] { l(&[[5., t], [7., t]]); l(&[[10., t], [15., t]]); } }
+        Act::Truc(_) => { for q in [[[2., 6.], [2., 2.], [6., 2.]], [[14., 2.], [18., 2.], [18., 6.]], [[18., 14.], [18., 18.], [14., 18.]], [[6., 18.], [2., 18.], [2., 14.]]] { l(&q); } let v: Vec<P> = (0..=12).map(|i| { let t = i as f32 / 6.0 - 1.0; [10. + 5. * t, 14. - 9. * t * t] }).collect(); l(&v); }
         Act::Bien => { l(&[[1., 3.], [19., 3.], [19., 17.], [1., 17.], [1., 3.]]); l(&[[1., 7.5], [19., 7.5]]); l(&[[6., 3.], [6., 17.]]); l(&[[8., 15.], [12., 10.], [17., 15.]]); }
         _ => {}
     }
