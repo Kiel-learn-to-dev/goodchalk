@@ -154,7 +154,7 @@ pub struct App {
     tool: Tool, lock: bool, shape: T, line: u8, got: Vec<u32>, erase: u8, lasso: bool, sel: Vec<u32>, clip: Vec<(u8, u8, u32, Rect, Vec<Seg>)>, clip_seq: u32, gear: Gear, laser: Vec<(P, i64)>, hover: Option<P>,
     slots: [Slot; 10], cur: usize, pub pop: Option<Panel>, pbtns: Vec<Btn>, pop_dirty: bool, drag: Drag,
     btns: Vec<Btn>, seps: Vec<[f32; 3]>, bar: Panel, hud: Panel, strip: Option<Panel>, sbtns: Vec<Btn>, side: Option<Panel>, side_on: bool, side_y: f32, side_add: Btn,
-    msg: Option<(Panel, String)>, ui: bool, bar_dirty: bool, hud_dirty: bool, hud_t: i64, stats: bool, note: String,
+    msg: Option<(Panel, String)>, ui: bool, pub bar_dirty: bool, hud_dirty: bool, hud_t: i64, stats: bool, note: String,
     pub dirty: bool, more: bool, bench: Option<Bench>, gaps: Vec<f32>, lat: Vec<f32>, work: Vec<f32>, last_present: i64, newest: i64, pen_seen: u8, cursor_key: (u8, u8, u8, u32),
 }
 

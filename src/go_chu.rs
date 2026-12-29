@@ -42,7 +42,7 @@ impl App {
     pub fn entry_key(&mut self, k: u16) { let Some(e) = &mut self.entry else { return }; let line = |e: &Entry, i: usize| e.text[..i].iter().rposition(|c| *c == '\n').map_or(0, |p| p + 1); match k { 0x25 => e.at = e.at.saturating_sub(1), 0x27 => e.at = (e.at + 1).min(e.text.len()), 0x24 => e.at = line(e, e.at), 0x23 => e.at = e.text[e.at..].iter().position(|c| *c == '\n').map_or(e.text.len(), |p| e.at + p), 0x2E => if e.at < e.text.len() { e.text.remove(e.at); }, 0x26 => { let a = line(e, e.at); if a > 0 { let b = line(e, a - 1); e.at = (b + e.at - a).min(a - 1); } } 0x28 => if let Some(p) = e.text[e.at..].iter().position(|c| *c == '\n') { let c = e.at - line(e, e.at); let b = e.at + p + 1; let end = e.text[b..].iter().position(|c| *c == '\n').map_or(e.text.len(), |p| b + p); e.at = (b + c).min(end); }, _ => return } e.dirty = true; self.dirty = true; }
     pub unsafe fn entry_end(&mut self, ok: bool) -> Result<()> {
         let Some(e) = &self.entry else { return Ok(()) }; let (kind, t) = (e.kind, e.text.iter().collect::<String>()); self.typed.insert(kind, t.clone()); self.dirty = true;
-        if ok { if let Some(m) = self.answer(kind, &t)? { if let Some(e) = &mut self.entry { e.err = m; e.dirty = true; } return Ok(()); } } self.entry = None; Ok(())
+        if ok { if let Some(m) = self.answer(kind, &t)? { if let Some(e) = &mut self.entry { e.err = m; e.dirty = true; } return Ok(()); } } self.entry = None; self.bar_dirty = true; Ok(())
     }
     pub unsafe fn draw_entry(&mut self) -> Result<()> {
         let Some(e) = &mut self.entry else { return Ok(()) }; if !e.dirty { return Ok(()); } e.dirty = false; let s = self.s; let e = self.entry.as_ref().unwrap();

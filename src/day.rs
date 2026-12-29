@@ -126,7 +126,7 @@ impl App {
     }
     fn doc_ham(t: &str) -> std::result::Result<Vec<(dothi::Ham, dothi::KhaoSat)>, String> {
         let l: Vec<&str> = t.lines().map(str::trim).filter(|l| !l.is_empty()).collect(); if l.is_empty() { return Err("Gõ một hàm số, ví dụ y = x^2 - 2x".into()); }
-        l.iter().enumerate().map(|(i, t)| dothi::doc(t).map(|h| { let k = h.khao_sat(); (h, k) }).map_err(|e| if l.len() > 1 { format!("Dòng {}: {e}", i + 1) } else { e.to_string() })).collect()
+        l.iter().enumerate().map(|(i, t)| dothi::doc(t).map(|h| { let k = h.khao_sat(); (h, k) }).map_err(|e| if l.len() > 1 { format!("Dòng {}: {e}", i + 1) } else { let mut c = e.chars(); c.next().map_or(String::new(), |a| a.to_uppercase().collect::<String>() + c.as_str()) })).collect()
     }
     pub(super) unsafe fn ham_ve(&mut self, t: &str) -> Result<Option<String>> {
         let v = match Self::doc_ham(t) { Ok(v) => v, Err(e) => return Ok(Some(e)) }; let pen = self.pen(); let mut g = (*self.b.geo).clone(); let n0 = g.n.len(); let dash = self.geo_line().min(3);
@@ -136,14 +136,15 @@ impl App {
         let pos = g.eval(); let s: Vec<Vec<Seg>> = v.iter().flat_map(|(h, k)| dothi::ve(&g, ax, &pos, h, k, pen, dash)).collect(); if s.is_empty() { return Ok(Some("Đồ thị nằm ngoài hệ trục đang thấy. Cuộn tới chỗ trống rồi vẽ lại".into())); }
         let mm = s.iter().flatten().map(|q| dist(q.a, q.b)).sum::<f32>() * bangphan::sound::MM; let on: Vec<u32> = s.iter().map(|s| self.b.put(pen.color, pen.feel.kind, s, None)).collect(); let mut r: Vec<Rect> = vec![self.b.bounds(&on)];
         let op = Op { on, ..Default::default() }; if g.n.len() > n0 { let d: Vec<bool> = (0..g.n.len()).map(|i| i >= n0).collect(); r.extend(self.b.set_geo(g, &d, op)); } else { self.b.push_op(op); }
-        self.xong_ve(&r, mm); Ok(None)
+        // hàm vừa vẽ được điền sẵn cho bảng biến thiên
+        if let Some(l) = t.lines().find(|l| !l.trim().is_empty()) { self.typed.insert(Ask::Bien, l.into()); } self.typed.remove(&Ask::Ham); self.xong_ve(&r, mm); Ok(None)
     }
     pub(super) unsafe fn bang_ve(&mut self, t: &str) -> Result<Option<String>> {
         let v = match Self::doc_ham(t) { Ok(v) => v, Err(e) => return Ok(Some(e)) }; let (h, k) = &v[0]; let pen = self.pen(); let z = match dothi::bang(h, k, [0.0; 2], pen) { Ok(q) => q.1, Err(e) => return Ok(Some(e.into())) }; if z[0] > PAGE_W - 40.0 { return Ok(Some("Bảng dài quá khổ bảng. Thêm đoạn xét, ví dụ [0; 3]".into())); }
         let c = self.cho_trong(z); let Ok((s, _)) = dothi::bang(h, k, [c[0] - z[0] / 2.0, c[1] - z[1] / 2.0], pen) else { return Ok(None) }; let mm = s.iter().flatten().map(|q| dist(q.a, q.b)).sum::<f32>() * bangphan::sound::MM;
         let on: Vec<u32> = s.iter().map(|s| self.b.put(pen.color, pen.feel.kind, s, None)).collect(); let r = self.b.bounds(&on); self.b.push_op(Op { on, ..Default::default() }); self.xong_ve(&[r], mm); Ok(None)
     }
-    unsafe fn xong_ve(&mut self, r: &[Rect], mm: f32) { if let Some(d) = &self.snd { d.send(Cmd::Auto(self.pen().feel.kind, mm.min(900.0))); } self.redraw(r); self.flush(); self.thumb_dirty = true; self.last_edit = qpc(); self.entry = None; }
+    unsafe fn xong_ve(&mut self, r: &[Rect], mm: f32) { if let Some(d) = &self.snd { d.send(Cmd::Auto(self.pen().feel.kind, mm.min(900.0))); } self.redraw(r); self.flush(); self.thumb_dirty = true; self.last_edit = qpc(); self.entry = None; self.bar_dirty = true; }
 
     pub(super) unsafe fn act_day(&mut self, a: Act) -> Result<()> {
         match a {
@@ -152,7 +153,7 @@ impl App {
             Act::Line2 => { self.d.tu = !self.d.tu; self.d.save(); self.note = if self.d.tu { "Viết xong ngừng tay một chút, dòng chữ tự thẳng lại" } else { "Đã tắt tự thẳng dòng" }.into(); }
             Act::Curtain => self.bat_che(), Act::Timer(m) => self.hen(m as u32 * 60)?,
             Act::Ham => return self.ask(Ask::Ham, "Vẽ đồ thị, mỗi dòng một hàm số", "Ví dụ: y = x^3 - 3x + 1. Thêm đoạn: y = sin x [0; 2π]. Ctrl+Enter là xong", ""),
-            Act::Bien => { let t = self.typed.get(&Ask::Ham).and_then(|t| t.lines().find(|l| !l.trim().is_empty())).unwrap_or("").to_string(); let t = if self.typed.contains_key(&Ask::Bien) { String::new() } else { t }; return self.ask(Ask::Bien, "Lập bảng biến thiên", "Ví dụ: y = (2x + 1)/(x - 1). Xét trên đoạn: y = x^2 [0; 3]", &t); }
+            Act::Bien => return self.ask(Ask::Bien, "Lập bảng biến thiên", "Ví dụ: y = (2x + 1)/(x - 1). Xét trên đoạn: y = x^2 [0; 3]", ""),
             _ => {}
         }
         Ok(())
