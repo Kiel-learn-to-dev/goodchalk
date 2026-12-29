@@ -5,7 +5,8 @@ use std::fmt::Write as _;
 /// Ảnh đã sẵn sàng để nhúng.
 pub enum Pic { /// file JPEG nguyên gốc, kèm số kênh màu
     Jpeg(u32, u32, u8, Vec<u8>), /// điểm ảnh RGBA
-    Rgba(u32, u32, Vec<u8>) }
+    Rgba(u32, u32, Vec<u8>), /// ảnh kín, có cả hai dạng: điểm ảnh RGB và JPEG; dạng nào nhẹ hơn thì dùng
+    Full(u32, u32, Vec<u8>, Vec<u8>) }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Paper { /// bảng xanh như trên màn hình
     Board, /// nền trắng, phấn đổi thành mực đậm để in
@@ -23,6 +24,13 @@ pub fn jpeg_size(d: &[u8]) -> Option<(u32, u32, u8)> {
 pub fn on_white(c: [f32; 3]) -> [f32; 3] {
     let (hi, lo) = (c[0].max(c[1]).max(c[2]), c[0].min(c[1]).min(c[2])); if hi - lo < 0.13 { let v = ((1.0 - hi) * 0.7 + 0.05).min(0.5); return if hi < 0.45 { c } else { [v; 3] }; }
     let mut o = c.map(|v| (v - lo) / (hi - lo)); let lum = |o: &[f32; 3]| 0.3 * o[0] + 0.59 * o[1] + 0.11 * o[2]; let l = lum(&o); if l > 0.33 { let k = 0.33 / l; o = o.map(|v| v * k); } o
+}
+/// Đổi điểm ảnh BGRA nhân sẵn độ trong thành RGBA thường.
+pub fn straight(px: &mut [u8]) { for p in px.chunks_exact_mut(4) { p.swap(0, 2); let a = p[3] as u32; if a > 0 && a < 255 { for c in &mut p[..3] { *c = (*c as u32 * 255 / a).min(255) as u8; } } } }
+/// Chồng ảnh BGRA (nhân sẵn độ trong) rộng bằng trang lên mặt bảng có kẻ ô.
+pub fn on_board(w: u32, px: &mut [u8]) {
+    let k = PAGE_W / w as f32; let near = |i: usize, s: f32| { let x = (i as f32 + 0.5) * k; let d = x - (x / s).round() * s; d.abs() < k / 2.0 }; let edge = |x: usize| { let q = (x as f32 + 0.5) * k; (q - 120.0).abs() < k * 0.8 || (q - PAGE_W + 120.0).abs() < k * 0.8 };
+    for (i, p) in px.chunks_exact_mut(4).enumerate() { let (x, y) = (i % w as usize, i / w as usize); let q: [u8; 3] = if edge(x) { [141, 114, 196] } else if near(x, 55.0) || near(y, 55.0) { [77, 115, 38] } else { [52, 110, 3] }; let a = 255 - p[3] as u32; for c in 0..3 { p[c] = (p[c] as u32 + q[c] as u32 * a / 255).min(255) as u8; } p[3] = 255; }
 }
 /// Chỗ cắt trang dài: ưu tiên ngay trên đầu một câu, rồi tới khe trống lớn nhất gần đáy.
 fn cuts(b: &Board) -> Vec<(f32, f32)> {
@@ -60,6 +68,7 @@ pub fn export(pages: &[&Board], paper: Paper, colors: &[[f32; 4]], mut pic: impl
         for i in b.within(y0, y1) { let q = &b.strokes[i as usize];
             if q.img != NONE { let id = match imgs.get(&q.img) { Some(i) => *i, None => { let i = match pic(q.img) { None => 0, Some(p) => { let id = out.at.len(); match p {
                     Pic::Jpeg(w, h, c, d) => out.put(id, &format!("/Type/XObject/Subtype/Image/Width {w}/Height {h}/ColorSpace/{}/BitsPerComponent 8/Filter/DCTDecode", if c == 1 { "DeviceGray" } else { "DeviceRGB" }), Some(&d)),
+                    Pic::Full(w, h, rgb, jpg) => { let z = miniz_oxide::deflate::compress_to_vec_zlib(&rgb, 6); let head = format!("/Type/XObject/Subtype/Image/Width {w}/Height {h}/ColorSpace/DeviceRGB/BitsPerComponent 8"); if jpg.is_empty() || z.len() < jpg.len() { out.put(id, &format!("{head}/Filter/FlateDecode"), Some(&z)); } else { out.put(id, &format!("{head}/Filter/DCTDecode"), Some(&jpg)); } }
                     Pic::Rgba(w, h, d) => { let rgb: Vec<u8> = d.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect(); let clear = d.chunks_exact(4).any(|p| p[3] < 255); let m = if clear { let a: Vec<u8> = d.chunks_exact(4).map(|p| p[3]).collect(); out.zip(id + 1, &format!("/Type/XObject/Subtype/Image/Width {w}/Height {h}/ColorSpace/DeviceGray/BitsPerComponent 8"), &a); format!("/SMask {} 0 R", id + 1) } else { String::new() }; out.zip(id, &format!("/Type/XObject/Subtype/Image/Width {w}/Height {h}/ColorSpace/DeviceRGB/BitsPerComponent 8{m}"), &rgb); }
                 } id } }; imgs.insert(q.img, i); i } }; if id == 0 { continue; } if !used.contains(&id) { used.push(id); } let r = q.bbox; let _ = write!(s, "q {:.2} 0 0 {:.2} {:.2} {:.2} cm /I{id} Do Q\n", r.x1 - r.x0, r.y0 - r.y1, r.x0, r.y1); continue; }
             if q.color != col { col = q.color; let c = colors.get(col as usize).copied().unwrap_or([1.0; 4]); let mut c = [c[0], c[1], c[2]]; if white { c = on_white(c); } let _ = write!(s, "{:.3} {:.3} {:.3} RG\n", c[0], c[1], c[2]); }

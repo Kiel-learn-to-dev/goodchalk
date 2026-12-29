@@ -287,12 +287,12 @@ fn row_end(ink: f32) -> f32 { ((ink - 8.0) / ROW).ceil() * ROW }
 pub fn parts(b: &Board) -> Vec<Part> {
     let mut v: Vec<Part> = b.strokes.iter().enumerate().filter(|(i, s)| s.alive && is_mark(b, *i as u32)).map(|(i, s)| { let g = &b.segs[s.first as usize]; Part { id: i as u32, y0: g.a[1], y1: g.b[1], ink: g.a[1] } }).collect(); if v.is_empty() { return v; }
     v.sort_by(|a, b| a.y0.total_cmp(&b.y0));
-    for (i, s) in b.strokes.iter().enumerate() { if !s.alive || is_mark(b, i as u32) { continue; } let c = (s.bbox.y0 + s.bbox.y1) / 2.0; let k = v.partition_point(|p| p.y0 <= c); if k > 0 && c < v[k - 1].y1 { v[k - 1].ink = v[k - 1].ink.max(s.bbox.y1); } } v
+    for (i, s) in b.strokes.iter().enumerate() { if !s.alive || s.kind == NEN || is_mark(b, i as u32) { continue; } let c = (s.bbox.y0 + s.bbox.y1) / 2.0; let k = v.partition_point(|p| p.y0 <= c); if k > 0 && c < v[k - 1].y1 { v[k - 1].ink = v[k - 1].ink.max(s.bbox.y1); } } v
 }
 /// Dời mọi thứ từ `y` trở xuống một đoạn `dy`; câu nào chứa `y` thì phần trống của nó dài hoặc ngắn theo. Một bước hoàn tác.
 pub fn shift(b: &mut Board, y: f32, dy: f32) -> Vec<Rect> {
     if dy == 0.0 { return vec![]; } let mut ids = vec![]; let mut grow = vec![];
-    for i in 0..b.strokes.len() as u32 { let s = &b.strokes[i as usize]; if !s.alive { continue; } if is_mark(b, i) { let g = b.segs[s.first as usize]; if g.a[1] > y { ids.push(i); } else if g.b[1] > y { grow.push((i, g.a[1], g.b[1] + dy)); } } else if (s.bbox.y0 + s.bbox.y1) / 2.0 > y { ids.push(i); } }
+    for i in 0..b.strokes.len() as u32 { let s = &b.strokes[i as usize]; if !s.alive { continue; } if is_mark(b, i) { let g = b.segs[s.first as usize]; if g.a[1] > y { ids.push(i); } else if g.b[1] > y { grow.push((i, g.a[1], g.b[1] + dy)); } } else if s.kind != NEN && (s.bbox.y0 + s.bbox.y1) / 2.0 > y { ids.push(i); } }
     let r = b.transform(&ids, Xf { k: 1.0, d: [0.0, dy] }, false, None).1; if !grow.is_empty() { let mut op = Op::default(); for (i, y0, y1) in grow { b.hide(i); op.off.push(i); op.on.push(put_mark(b, y0, y1.max(y0 + ROW))); } b.push_op(op); if !ids.is_empty() { b.merge_last(); } } settle(b); r
 }
 /// Thêm (hoặc bớt, khi `n` âm) dòng trống của một câu. Không bao giờ lấn vào chỗ đã viết.

@@ -22,7 +22,13 @@ pub const COLORS: [[f32; 4]; 30] = [hex(0xF5F7F0), hex(0xD0D3D0), hex(0x9EA39F),
 struct Cb { origin: [f32; 2], zoom: f32, kind: f32, target: [f32; 2], page: [f32; 2], color: [f32; 4], rect: [f32; 4] }
 
 pub struct Tex { pub rtv: ID3D11RenderTargetView, pub srv: ID3D11ShaderResourceView, tex: ID3D11Texture2D }
-struct Tile { t: Tex, used: u64, valid: bool }
+struct Tile { t: Tex, used: u64, valid: bool, /// có ảnh chưa kịp tải lúc dựng ô
+    miss: bool }
+/// Ảnh đang nằm trên card.
+struct Img { srv: ID3D11ShaderResourceView, w: u32, bytes: usize, used: std::cell::Cell<u64> }
+/// Đánh dấu bản nhỏ dùng cho ảnh thu nhỏ.
+pub const SMALL: u32 = 1 << 31;
+const IMG_CAP: usize = 420 << 20;
 /// Một hình chữ nhật dán lên màn hình.
 pub type Quad = (ID3D11ShaderResourceView, [f32; 4]);
 /// Nhóm nét cùng màu, cùng loại, vẽ đè lên bảng theo khung nhìn riêng.
@@ -44,7 +50,7 @@ pub struct Gpu {
     segb: ID3D11Buffer, seg_cap: usize, seg_len: usize,
     tile_mask: Tex, wet: Option<Tex>, tail: Option<Tex>, wet_drawn: usize, wet_view: Option<View>,
     tiles: HashMap<(i32, i32), Tile>, pool: Vec<Tex>, tile_key: (f32, f32), frame: u64,
-    pub d2: ID2D1DeviceContext, dw: IDWriteFactory, wic: IWICImagingFactory, imgs: HashMap<u32, ID3D11ShaderResourceView>,
+    pub d2: ID2D1DeviceContext, dw: IDWriteFactory, wic: IWICImagingFactory, imgs: HashMap<u32, Img>, missed: std::cell::Cell<bool>,
 }
 
 fn sv(b: &ID3DBlob) -> &[u8] { unsafe { std::slice::from_raw_parts(b.GetBufferPointer() as *const u8, b.GetBufferSize()) } }
@@ -153,7 +159,7 @@ impl Gpu {
             segb: buffer(&dev, seg_cap * 32, D3D11_BIND_VERTEX_BUFFER, false)?, seg_cap, seg_len: 0, tile_mask: tex(&dev, TILE, TILE, DXGI_FORMAT_R8G8_UNORM)?,
             dev, ctx, swap, wait, adapter, back: None, w, h, vs_seg: vs_seg.unwrap(), vs_quad: vs_quad.unwrap(), ps_seg, ps_board, ps_ink, ps_copy, ps_img, layout: layout.unwrap(),
             rast: rast.unwrap(), grain: gs.unwrap(), samp: samp.unwrap(), wet: None, tail: None, wet_drawn: 0, wet_view: None,
-            sheets: HashMap::new(), sheet: u32::MAX, tiles: HashMap::new(), pool: vec![], tile_key: (0.0, 0.0), frame: 0, d2, dw: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?, wic: CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?, imgs: HashMap::new(),
+            sheets: HashMap::new(), sheet: u32::MAX, tiles: HashMap::new(), pool: vec![], tile_key: (0.0, 0.0), frame: 0, d2, dw: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?, missed: Default::default(), wic: CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?, imgs: HashMap::new(),
         };
         g.size_targets()?;
         Ok(g)
@@ -253,46 +259,30 @@ impl Gpu {
         self.quad(&self.ps_ink, &self.bover, &[Some(self.tile_mask.srv.clone()), None, Some(self.grain.clone())]);
     }
     unsafe fn image(&self, to: &ID3D11RenderTargetView, w: i32, h: i32, im: u32, r: &Rect, v: &View) {
-        let Some(t) = self.imgs.get(&im) else { return };
+        let t = match self.imgs.get(&im) { Some(t) => t, None => { self.missed.set(true); let Some(t) = self.imgs.get(&(im | SMALL)) else { return }; t } }; t.used.set(self.frame);
         let mut c = self.cb0([v.ox, v.oy], v, w, h); c.rect = [r.x0 * v.zoom - v.ox, r.y0 * v.zoom - v.oy, r.x1 * v.zoom - v.ox, r.y1 * v.zoom - v.oy]; self.cbuf(c);
-        self.to(to, w, h); self.quad(&self.ps_img, &self.bover, &[Some(t.clone())]);
+        self.to(to, w, h); self.quad(&self.ps_img, &self.bover, &[Some(t.srv.clone())]);
     }
     // ---- ảnh ----
     pub fn drop_images(&mut self) { self.imgs.clear(); }
+    pub fn drop_image(&mut self, id: u32) { self.imgs.remove(&id); }
+    /// Ảnh đã có trên card chưa, rộng bao nhiêu điểm. Gọi hàm này cũng là báo ảnh còn đang dùng.
+    pub fn has_image(&self, id: u32) -> Option<u32> { self.imgs.get(&id).map(|t| { t.used.set(self.frame); t.w }) }
     /// Giải mã ảnh, đưa lên card. Trả về kích thước điểm ảnh.
-    pub unsafe fn load_image(&mut self, id: u32, data: &[u8]) -> Result<(u32, u32)> {
-        let src = self.decode(data)?; let (mut w, mut h) = (0, 0); src.GetSize(&mut w, &mut h)?;
-        let mut px = vec![0u8; w as usize * h as usize * 4]; src.CopyPixels(std::ptr::null(), w * 4, &mut px)?;
+    pub unsafe fn load_image(&mut self, id: u32, data: &[u8]) -> Result<(u32, u32)> { let (w, h, px) = decode(&self.wic, data, 4096)?; self.put_pixels(id, w, h, &px)?; Ok((w, h)) }
+    /// Đưa điểm ảnh BGRA lên card, rồi dựng lại những ô đang thiếu ảnh.
+    pub unsafe fn put_pixels(&mut self, id: u32, w: u32, h: u32, px: &[u8]) -> Result<()> {
         let d = D3D11_TEXTURE2D_DESC { Width: w, Height: h, MipLevels: 0, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32, MiscFlags: D3D11_RESOURCE_MISC_GENERATE_MIPS.0 as u32, ..Default::default() };
         let (mut t, mut s) = (None, None); self.dev.CreateTexture2D(&d, None, Some(&mut t))?; let t: ID3D11Texture2D = t.unwrap();
         self.ctx.UpdateSubresource(&t, 0, None, px.as_ptr() as _, w * 4, 0); self.dev.CreateShaderResourceView(&t, None, Some(&mut s))?; let s = s.unwrap(); self.ctx.GenerateMips(&s);
-        self.imgs.insert(id, s); Ok((w, h))
-    }
-    /// Ảnh dạng PBGRA, cạnh dài tối đa 4096 điểm.
-    unsafe fn decode(&self, data: &[u8]) -> Result<IWICBitmapSource> {
-        let st = self.wic.CreateStream()?; st.InitializeFromMemory(data)?;
-        let f = self.wic.CreateDecoderFromStream(&st, std::ptr::null(), WICDecodeMetadataCacheOnLoad)?.GetFrame(0)?; let c = self.wic.CreateFormatConverter()?;
-        c.Initialize(&f, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?;
-        let (mut w, mut h) = (0, 0); c.GetSize(&mut w, &mut h)?; if w == 0 || h == 0 { return Err(E_INVALIDARG.into()); }
-        let k = 4096.0 / w.max(h) as f32; if k >= 1.0 { return c.cast(); }
-        let q = self.wic.CreateBitmapScaler()?; q.Initialize(&c, ((w as f32 * k) as u32).max(1), ((h as f32 * k) as u32).max(1), WICBitmapInterpolationModeFant)?; q.cast()
+        self.imgs.insert(id, Img { srv: s, w, bytes: w as usize * h as usize * 16 / 3, used: std::cell::Cell::new(self.frame) });
+        // bỏ bớt ảnh lâu không dùng, giữ bộ nhớ card có trần
+        let mut sum: usize = self.imgs.values().map(|i| i.bytes).sum(); while sum > IMG_CAP { let Some((&k, i)) = self.imgs.iter().filter(|(k, i)| **k != id && i.used.get() + 2 < self.frame).min_by_key(|(_, i)| i.used.get()) else { break }; sum -= i.bytes; self.imgs.remove(&k); }
+        for t in self.tiles.values_mut().chain(self.sheets.values_mut().flat_map(|s| s.tiles.values_mut())) { if t.miss { t.valid = false; } } Ok(())
     }
     /// Nén lại thành PNG, dùng cho ảnh chụp từ bộ nhớ tạm.
-    pub unsafe fn to_png(&self, data: &[u8]) -> Result<Vec<u8>> {
-        let src = self.decode(data)?; self.png_of(&src)
-    }
-    unsafe fn png_of(&self, src: &IWICBitmapSource) -> Result<Vec<u8>> {
-        let (mut w, mut h) = (0, 0); src.GetSize(&mut w, &mut h)?;
-        let st = windows::Win32::System::Com::StructuredStorage::CreateStreamOnHGlobal(HGLOBAL::default(), true)?; let e = self.wic.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?; e.Initialize(&st, WICBitmapEncoderNoCache)?;
-        let mut f = None; let mut bag = None; e.CreateNewFrame(&mut f, &mut bag)?; let f = f.unwrap(); f.Initialize(None)?; f.SetSize(w, h)?; let mut pf = GUID_WICPixelFormat32bppBGRA; f.SetPixelFormat(&mut pf)?; f.WriteSource(src, std::ptr::null())?; f.Commit()?; e.Commit()?;
-        let mut st2 = STATSTG::default(); st.Stat(&mut st2, STATFLAG_NONAME)?; let n = st2.cbSize as usize; st.Seek(0, STREAM_SEEK_SET, None)?;
-        let mut o = vec![0u8; n]; let mut got = 0; st.Read(o.as_mut_ptr() as _, n as u32, Some(&mut got)).ok()?; o.truncate(got as usize); Ok(o)
-    }
-    /// Điểm ảnh RGBA thường (không nhân sẵn độ trong), để nhúng vào PDF.
-    pub unsafe fn pixels(&self, data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
-        let src = self.decode(data)?; let (mut w, mut h) = (0, 0); src.GetSize(&mut w, &mut h)?; let mut px = vec![0u8; w as usize * h as usize * 4]; src.CopyPixels(std::ptr::null(), w * 4, &mut px)?;
-        for p in px.chunks_exact_mut(4) { p.swap(0, 2); let a = p[3] as u32; if a > 0 && a < 255 { for c in &mut p[..3] { *c = (*c as u32 * 255 / a).min(255) as u8; } } } Ok((w, h, px))
-    }
+    pub unsafe fn to_png(&self, data: &[u8]) -> Result<Vec<u8>> { encode(&self.wic, &source(&self.wic, data, 4096)?, true) }
+    pub unsafe fn image_size(&self, data: &[u8]) -> Result<(u32, u32)> { let s = source(&self.wic, data, 4096)?; let (mut w, mut h) = (0, 0); s.GetSize(&mut w, &mut h)?; Ok((w, h)) }
     /// Cả trang thành ảnh PNG rộng 2500 điểm, đúng nét phấn như trên màn hình.
     pub unsafe fn page_png(&mut self, b: &Board, page_h: f32) -> Result<Vec<u8>> {
         let (w, h) = (PAGE_W as i32, (page_h as i32).min(30_000)); let v = View { ox: 0.0, oy: 0.0, zoom: 1.0, page_h }; self.drop_tiles(); self.sync_segs(&b.segs)?; self.begin(); let mut o = vec![0u8; w as usize * h as usize * 4]; let mut ids = vec![];
@@ -301,7 +291,7 @@ impl Gpu {
             self.render_tile((x, y), b, &v, &mut ids)?; let Some(t) = self.tiles.remove(&(x, y)) else { continue }; self.ctx.CopyResource(&s, &t.t.tex); self.pool.push(t.t); let mut m = D3D11_MAPPED_SUBRESOURCE::default(); self.ctx.Map(&s, 0, D3D11_MAP_READ, 0, Some(&mut m))?; let n = (w - x * TILE).min(TILE) as usize * 4;
             for r in 0..(h - y * TILE).min(TILE) { let a = ((y * TILE + r) as usize * w as usize + (x * TILE) as usize) * 4; std::ptr::copy_nonoverlapping((m.pData as *const u8).add(r as usize * m.RowPitch as usize), o.as_mut_ptr().add(a), n); } self.ctx.Unmap(&s, 0);
         } }
-        for p in o.chunks_exact_mut(4) { p[3] = 255; } let bm = self.wic.CreateBitmapFromMemory(w as u32, h as u32, &GUID_WICPixelFormat32bppBGRA, w as u32 * 4, &o)?; self.png_of(&bm.cast()?)
+        for p in o.chunks_exact_mut(4) { p[3] = 255; } pack(&self.wic, w as u32, h as u32, &o, true)
     }
     /// Ảnh thu nhỏ của một trang, rộng `w` điểm.
     pub unsafe fn thumb(&mut self, b: &Board, w: f32, h: f32, old: Option<Tex>) -> Result<Tex> {
@@ -332,12 +322,12 @@ impl Gpu {
         Ok(())
     }
     unsafe fn render_tile(&mut self, k: (i32, i32), b: &Board, v: &View, ids: &mut Vec<u32>) -> Result<()> {
-        let mut t = match self.tiles.remove(&k) { Some(t) => t, None => Tile { t: match self.pool.pop() { Some(t) => t, None => tex(&self.dev, TILE, TILE, DXGI_FORMAT_B8G8R8A8_UNORM)? }, used: 0, valid: false } };
+        let mut t = match self.tiles.remove(&k) { Some(t) => t, None => Tile { t: match self.pool.pop() { Some(t) => t, None => tex(&self.dev, TILE, TILE, DXGI_FORMAT_B8G8R8A8_UNORM)? }, used: 0, valid: false, miss: false } }; self.missed.set(false);
         self.cbuf(self.cb0([(k.0 * TILE) as f32, (k.1 * TILE) as f32], v, TILE, TILE));
         self.to(&t.t.rtv, TILE, TILE); self.quad(&self.ps_board, &self.bnone, &[]);
         b.query(&tile_rect(k, v.zoom), ids);
         for l in bangphan::layers(b, ids, 2.0 / v.zoom) { self.ink_tile(k, &t.t, b, &l, v); }
-        t.valid = true; t.used = self.frame; self.tiles.insert(k, t); Ok(())
+        t.miss = self.missed.get(); t.valid = true; t.used = self.frame; self.tiles.insert(k, t); Ok(())
     }
     /// Dựng các ô mực đang thấy của trang đang chọn, có trần thời gian để không lỡ nhịp màn hình.
     unsafe fn ready(&mut self, b: &Board, v: &View, prefetch: bool) -> Result<(bool, [i32; 4])> {
@@ -431,11 +421,36 @@ impl Gpu {
         if center { f.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?; f.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?; }
         Ok(f)
     }
+    /// Bề rộng một dòng chữ, kể cả dấu cách ở cuối.
+    pub unsafe fn measure(&self, t: &str, f: &IDWriteTextFormat) -> Result<f32> { let v: Vec<u16> = t.encode_utf16().collect(); let l = self.dw.CreateTextLayout(&v, f, 1e5, 100.0)?; let mut m = DWRITE_TEXT_METRICS::default(); l.GetMetrics(&mut m)?; Ok(m.widthIncludingTrailingWhitespace) }
     pub unsafe fn draw(&self, p: &Panel, f: impl FnOnce(&Paint)) -> Result<()> {
         self.ctx.OMSetRenderTargets(None, None); self.ctx.PSSetShaderResources(0, Some(&[None, None, None]));
         self.d2.SetTarget(&p.bmp); self.d2.BeginDraw(); self.d2.Clear(Some(&D2D1_COLOR_F::default()));
         f(&Paint(&self.d2)); let r = self.d2.EndDraw(None, None); self.d2.SetTarget(None); r
     }
+}
+/// Bộ giải mã ảnh cho luồng tải riêng.
+pub unsafe fn wic() -> Result<IWICImagingFactory> { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER) }
+pub unsafe fn decode(wic: &IWICImagingFactory, data: &[u8], max: u32) -> Result<(u32, u32, Vec<u8>)> {
+    let src = source(wic, data, max)?; let (mut w, mut h) = (0, 0); src.GetSize(&mut w, &mut h)?; let mut px = vec![0u8; w as usize * h as usize * 4]; src.CopyPixels(std::ptr::null(), w * 4, &mut px)?; Ok((w, h, px))
+}
+/// Nén điểm ảnh BGRA thành PNG hoặc JPEG.
+pub unsafe fn pack(wic: &IWICImagingFactory, w: u32, h: u32, px: &[u8], png: bool) -> Result<Vec<u8>> { encode(wic, &wic.CreateBitmapFromMemory(w, h, &GUID_WICPixelFormat32bppBGRA, w * 4, px)?.cast()?, png) }
+unsafe fn encode(wic: &IWICImagingFactory, src: &IWICBitmapSource, png: bool) -> Result<Vec<u8>> {
+    let (mut w, mut h) = (0, 0); src.GetSize(&mut w, &mut h)?; let kind = if png { GUID_ContainerFormatPng } else { GUID_ContainerFormatJpeg };
+    let st = windows::Win32::System::Com::StructuredStorage::CreateStreamOnHGlobal(HGLOBAL::default(), true)?; let e = wic.CreateEncoder(&kind, std::ptr::null())?; e.Initialize(&st, WICBitmapEncoderNoCache)?;
+    let mut f = None; let mut bag = None; e.CreateNewFrame(&mut f, &mut bag)?; let f = f.unwrap(); f.Initialize(None)?; f.SetSize(w, h)?; let mut pf = if png { GUID_WICPixelFormat32bppBGRA } else { GUID_WICPixelFormat24bppBGR }; f.SetPixelFormat(&mut pf)?; let c = wic.CreateFormatConverter()?; c.Initialize(src, &pf, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?; f.WriteSource(&c, std::ptr::null())?; f.Commit()?; e.Commit()?;
+    let mut st2 = STATSTG::default(); st.Stat(&mut st2, STATFLAG_NONAME)?; let n = st2.cbSize as usize; st.Seek(0, STREAM_SEEK_SET, None)?;
+    let mut o = vec![0u8; n]; let mut got = 0; st.Read(o.as_mut_ptr() as _, n as u32, Some(&mut got)).ok()?; o.truncate(got as usize); Ok(o)
+}
+/// Ảnh dạng PBGRA, cạnh dài tối đa `max` điểm.
+unsafe fn source(wic: &IWICImagingFactory, data: &[u8], max: u32) -> Result<IWICBitmapSource> {
+    let st = wic.CreateStream()?; st.InitializeFromMemory(data)?;
+    let f = wic.CreateDecoderFromStream(&st, std::ptr::null(), WICDecodeMetadataCacheOnLoad)?.GetFrame(0)?; let c = wic.CreateFormatConverter()?;
+    c.Initialize(&f, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?;
+    let (mut w, mut h) = (0, 0); c.GetSize(&mut w, &mut h)?; if w == 0 || h == 0 { return Err(E_INVALIDARG.into()); }
+    let k = max as f32 / w.max(h) as f32; if k >= 1.0 { return c.cast(); }
+    let q = wic.CreateBitmapScaler()?; q.Initialize(&c, ((w as f32 * k) as u32).max(1), ((h as f32 * k) as u32).max(1), WICBitmapInterpolationModeFant)?; q.cast()
 }
 impl Panel { pub fn at(&self, x: f32, y: f32) -> Quad { (self.t.srv.clone(), [x, y, x + self.w, y + self.h]) } }
 pub fn tile_rect(k: (i32, i32), z: f32) -> Rect {

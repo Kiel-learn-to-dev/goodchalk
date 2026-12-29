@@ -5,8 +5,7 @@ pub mod bpt; pub mod dung;
 pub mod chu;
 pub mod de;
 pub mod geo;
-pub mod pdf;
-pub mod sound;
+pub mod mopdf; pub mod pdf; pub mod sound;
 pub mod store;
 pub mod tex;
 use std::rc::Rc;
@@ -137,7 +136,10 @@ fn mid(a: Pt, b: Pt) -> Pt { Pt { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5, p:
 
 /// Loại riêng cho ảnh dán, không phải đầu bút.
 pub const IMAGE: u8 = 100;
+/// Trang PDF làm nền: viết lên được nhưng không chọn, không dời, không xóa nhầm.
+pub const NEN: u8 = 101;
 /// Một vật trên bảng: nét viết, nét của hình sống, hoặc ảnh (`img` khác NONE, nằm trọn trong `bbox`).
+#[derive(Clone)]
 pub struct Stroke { pub color: u8, pub kind: u8, pub first: u32, pub count: u32, pub bbox: Rect, pub alive: bool, pub img: u32 }
 
 /// Một bước hoàn tác được: bỏ `off`, thêm `on`, kèm hình sống trước và sau.
@@ -279,13 +281,13 @@ impl Board {
         let mut b = Rect::EMPTY; for p in poly { b.x0 = b.x0.min(p[0]); b.y0 = b.y0.min(p[1]); b.x1 = b.x1.max(p[0]); b.y1 = b.y1.max(p[1]); }
         if b.is_empty() { return vec![]; } let mut v = vec![]; self.query(&b, &mut v);
         let has = |p: [f32; 2]| { let mut c = false; let mut j = poly.len() - 1; for i in 0..poly.len() { let (a, d) = (poly[i], poly[j]); if (a[1] > p[1]) != (d[1] > p[1]) && p[0] < (d[0] - a[0]) * (p[1] - a[1]) / (d[1] - a[1]) + a[0] { c = !c; } j = i; } c };
-        v.retain(|&i| { let s = &self.strokes[i as usize]; if s.img != NONE { return has([(s.bbox.x0 + s.bbox.x1) / 2.0, (s.bbox.y0 + s.bbox.y1) / 2.0]); }
+        v.retain(|&i| { let s = &self.strokes[i as usize]; if s.kind == NEN { return false; } if s.img != NONE { return has([(s.bbox.x0 + s.bbox.x1) / 2.0, (s.bbox.y0 + s.bbox.y1) / 2.0]); }
             let g = &self.segs[s.first as usize..(s.first + s.count) as usize]; g.iter().filter(|g| has(g.a)).count() * 2 >= g.len().max(1) }); v
     }
     /// Vật trên cùng tại một điểm.
     pub fn top_at(&self, p: [f32; 2], rad: f32) -> Option<u32> {
         if let Some(&i) = self.hit(p[0], p[1], rad).last() { return Some(i); }
-        let mut v = vec![]; self.query(&Rect { x0: p[0], y0: p[1], x1: p[0], y1: p[1] }, &mut v); v.into_iter().rev().find(|&i| self.strokes[i as usize].img != NONE)
+        let mut v = vec![]; self.query(&Rect { x0: p[0], y0: p[1], x1: p[0], y1: p[1] }, &mut v); v.into_iter().rev().find(|&i| self.strokes[i as usize].img != NONE && self.strokes[i as usize].kind != NEN)
     }
     pub fn bounds(&self, ids: &[u32]) -> Rect { let mut r = Rect::EMPTY; for &i in ids { r.join(&self.strokes[i as usize].bbox); } r }
     /// Chèn khoảng trống: mọi vật bắt đầu từ `y` trở xuống dời thêm `dy`.
