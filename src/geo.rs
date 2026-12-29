@@ -237,7 +237,7 @@ impl Geo {
 
     /// Kiểu nét của một đoạn: 0 liền, 1 đứt, 2 mũi tên (thân liền), 3 chấm, 4 chấm gạch.
     fn style(line: u8) -> u8 { match line { 1 => 1, 3 => 2, 4 => 3, _ => 0 } }
-    fn path(pen: Pen, pts: &[P], style: u8, out: &mut Vec<Seg>) {
+    pub(crate) fn path(pen: Pen, pts: &[P], style: u8, out: &mut Vec<Seg>) {
         let total: f32 = pts.windows(2).map(|w| dist(w[0], w[1])).sum(); if !total.is_finite() || total > 60000.0 { return; }
         let step = if pts.len() > 2 { 5.0 } else { 9.0 };
         // chia đều điểm để nét thư pháp và vân phấn ăn đúng như viết tay
