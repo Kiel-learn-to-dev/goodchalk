@@ -3,9 +3,10 @@ use crate::{geo::{dist, Geo, Pen, P}, glyph_lines, stroke_from, Builder, Pt, Seg
 use std::f64::consts::{E as EU, PI};
 
 #[derive(Clone, Debug, PartialEq)]
-enum Ex { X, N(f64), Add(Box<Ex>, Box<Ex>), Sub(Box<Ex>, Box<Ex>), Mul(Box<Ex>, Box<Ex>), Div(Box<Ex>, Box<Ex>), Pow(Box<Ex>, Box<Ex>), Neg(Box<Ex>), F(&'static str, Box<Ex>) }
+enum Ex { X, N(f64), Add(Box<Ex>, Box<Ex>), Sub(Box<Ex>, Box<Ex>), Mul(Box<Ex>, Box<Ex>), Div(Box<Ex>, Box<Ex>), Pow(Box<Ex>, Box<Ex>), Neg(Box<Ex>), F(&'static str, Box<Ex>), /// căn bậc n
+    Can(i32, Box<Ex>) }
 use Ex::*;
-const FN: [&str; 10] = ["sqrt", "sin", "cos", "tan", "cot", "exp", "log", "abs", "ln", "√"];
+const FN: [&str; 11] = ["sqrt", "sin", "cos", "tan", "cot", "exp", "log", "abs", "ln", "lg", "√"];
 
 /// Hàm số một biến, có thể kèm đoạn xét [a; b].
 #[derive(Clone, Debug, PartialEq)]
@@ -28,9 +29,12 @@ impl Doc {
         if self.eat('(') { let b = std::mem::take(&mut self.bars); let e = self.sum()?; self.bars = b; return self.eat(')').then_some(e); }
         if self.eat('|') { self.bars += 1; let e = self.sum()?; self.bars -= 1; return self.eat('|').then_some(F("abs", e.into())); }
         if let Some(f) = self.func() {
-            self.i += f.chars().count(); let up = if self.eat('^') { Some(self.atom()?) } else { None };
+            self.i += f.chars().count(); let f = if f == "lg" { "log" } else { f };
+            // √[3](x): căn bậc ba; log_(2)(x): logarit cơ số 2
+            if f == "√" && self.eat('[') { let N(n) = self.sum()? else { return None }; if !self.eat(']') || n.fract() != 0.0 || !(2.0..=99.0).contains(&n) { return None; } return Some(Can(n as i32, self.atom()?.into())); }
+            let co = if matches!(f, "log" | "ln") && self.eat('_') { Some(self.atom()?) } else { None }; let up = if self.eat('^') { Some(self.atom()?) } else { None };
             // sin2x, ln x: đối số là cả tích viết liền; có ngoặc thì chỉ lấy trong ngoặc
-            let a = if self.peek() == '(' { self.atom()? } else { let mut a = if self.eat('-') { Neg(self.pow()?.into()) } else { self.pow()? }; while f != "√" && self.starts() && self.func().is_none() { a = Mul(a.into(), self.pow()?.into()); } a }; let e = F(if f == "√" { "sqrt" } else { f }, a.into());
+            let a = if self.peek() == '(' { self.atom()? } else { let mut a = if self.eat('-') { Neg(self.pow()?.into()) } else { self.pow()? }; while f != "√" && self.starts() && self.func().is_none() { a = Mul(a.into(), self.pow()?.into()); } a }; let e = match co { Some(b) => Div(F("ln", a.into()).into(), F("ln", b.into()).into()), None => F(if f == "√" { "sqrt" } else { f }, a.into()) };
             return Some(match up { Some(k) => Pow(e.into(), k.into()), None => e });
         }
         if self.eat('x') { return Some(X); } if self.eat('e') { return Some(N(EU)); } if self.eat('π') { return Some(N(PI)); } if self.c[self.i..].starts_with(&['p', 'i']) { self.i += 2; return Some(N(PI)); } None
@@ -40,7 +44,7 @@ fn expr(s: &str) -> Option<Ex> { let mut d = Doc { c: s.chars().collect(), i: 0,
 /// Đọc một hàm: "y = x^3 - 3x + 2", "f(x) = (2x+1)/(x-1)", thêm "[-1; 3]" ở cuối nếu chỉ xét trên một đoạn.
 pub fn doc(t: &str) -> Result<Ham, &'static str> {
     let mut s = String::new(); for c in t.to_lowercase().chars() { match c { ' ' | '\t' => {} '²' => s += "^2", '³' => s += "^3", '⁴' => s += "^4", '−' | '–' => s.push('-'), '·' | '×' => s.push('*'), ':' => s.push('/'), ',' => s.push('.'), c => s.push(c) } }
-    let mut doan = None; if s.ends_with([']', ')']) { if let Some(i) = s.rfind(['[', '(']) { if s[i..].contains(';') { let b: Vec<&str> = s[i + 1..s.len() - 1].split(';').collect(); let v: Vec<f64> = b.iter().filter_map(|q| expr(q)).map(|e| run(&e, 0.0).0).collect(); if v.len() != 2 || !(v[0] < v[1]) || !v[1].is_finite() { return Err("đoạn xét viết như [-1; 3]"); } doan = Some((v[0], v[1])); s.truncate(i); let q = s.trim_end_matches(['∈', 'x']).len(); if s[q..].contains('∈') { s.truncate(q); } } } }
+    let mut doan = None; if s.ends_with([']', ')']) { let mut k = 0; if let Some((i, _)) = s.char_indices().rev().find(|(_, c)| { match c { ']' | ')' => k += 1, '[' | '(' => k -= 1, _ => {} } k == 0 }) { if s[i..].contains(';') { let b: Vec<&str> = s[i + 1..s.len() - 1].split(';').collect(); let v: Vec<f64> = b.iter().filter_map(|q| expr(q)).map(|e| run(&e, 0.0).0).collect(); if v.len() != 2 || !(v[0] < v[1]) || !v[1].is_finite() { return Err("đoạn xét viết như [-1; 3]"); } doan = Some((v[0], v[1])); s.truncate(i); let q = s.trim_end_matches(['∈', 'x']).len(); if s[q..].contains('∈') { s.truncate(q); } } } }
     let body = match s.split_once('=') { Some((l, r)) if matches!(l, "y" | "f(x)" | "g(x)" | "h(x)") => r, Some(_) => return Err("viết dạng y = ..., ví dụ y = x^3 - 3x + 2"), None => &s[..] }; if body.is_empty() { return Err("chưa có công thức"); }
     expr(body).map(|e| Ham { e, doan }).ok_or("chưa đọc được, ví dụ đúng: y = (2x+1)/(x-1)")
 }
@@ -52,6 +56,7 @@ fn run(e: &Ex, x: f64) -> (f64, f64) {
         Mul(a, b) => { let (a, b) = (run(a, x), run(b, x)); (a.0 * b.0, a.1 * b.0 + a.0 * b.1) }
         Div(a, b) => { let (a, b) = (run(a, x), run(b, x)); if b.0 == 0.0 { (f64::NAN, f64::NAN) } else { (a.0 / b.0, (a.1 * b.0 - a.0 * b.1) / (b.0 * b.0)) } }
         Pow(a, b) => { let (a, b) = (run(a, x), run(b, x)); if b.1 == 0.0 && b.0.fract() == 0.0 && b.0.abs() < 60.0 { let n = b.0 as i32; if a.0 == 0.0 && n < 0 { return (f64::NAN, f64::NAN); } (a.0.powi(n), if n == 0 { 0.0 } else { b.0 * a.0.powi(n - 1) * a.1 }) } else if a.0 > 0.0 { let v = a.0.powf(b.0); (v, v * (b.1 * a.0.ln() + b.0 * a.1 / a.0)) } else if a.0 == 0.0 && b.0 > 0.0 && b.1 == 0.0 { (0.0, if b.0 > 1.0 { 0.0 } else { f64::INFINITY }) } else { (f64::NAN, f64::NAN) } }
+        Can(n, a) => { let (v, d) = run(a, x); if v == 0.0 { (0.0, f64::NAN) } else if v < 0.0 && n % 2 == 0 { (f64::NAN, f64::NAN) } else { let r = v.signum() * v.abs().powf(1.0 / *n as f64); (r, d * r / (*n as f64 * v)) } }
         F(f, a) => { let (v, d) = run(a, x); let bad = (f64::NAN, f64::NAN); match *f {
             "sin" => (v.sin(), v.cos() * d), "cos" => (v.cos(), -v.sin() * d), "tan" => (v.tan(), d / v.cos().powi(2)), "cot" => (1.0 / v.tan(), -d / v.sin().powi(2)), "exp" => (v.exp(), v.exp() * d),
             "ln" => if v > 0.0 { (v.ln(), d / v) } else { bad }, "log" => if v > 0.0 { (v.log10(), d / v / std::f64::consts::LN_10) } else { bad }, "abs" => (v.abs(), if v == 0.0 { f64::NAN } else { d * v.signum() }), _ => if v > 0.0 { (v.sqrt(), d / 2.0 / v.sqrt()) } else if v == 0.0 { (0.0, f64::NAN) } else { bad } } }
@@ -223,8 +228,8 @@ mod tests {
     use super::*;
     fn f(s: &str) -> Ham { doc(s).unwrap_or_else(|e| panic!("{s}: {e}")) }
     #[test] fn reads_formulas() {
-        for (s, x, y) in [("y = x^3 - 3x + 2", 2.0, 4.0), ("f(x)=(2x+1)/(x-1)", 3.0, 3.5), ("-x²+4", 3.0, -5.0), ("sin2x", 0.5, 1f64.sin()), ("2sin x + 1", 0.5, 2.0 * 0.5f64.sin() + 1.0), ("sin²x", 0.7, 0.7f64.sin().powi(2)), ("√(x+1)", 3.0, 2.0), ("sqrt(4-x^2)", 0.0, 2.0), ("|x-2|", 0.0, 2.0), ("2|x|-1", -3.0, 5.0), ("e^-x", 1.0, (-1f64).exp()), ("x·e^x", 1.0, EU), ("ln x", EU, 1.0), ("2^x", 3.0, 8.0), ("0,5x", 4.0, 2.0), ("1/2x^2", 4.0, 8.0), ("x(x-1)(x+2)", 2.0, 8.0), ("cos(pi x)", 1.0, -1.0), ("xsinx", 1.0, 1f64.sin()), ("√x", 9.0, 3.0), ("2√x", 9.0, 6.0), ("log100x", 1.0, 2.0)] { let v = f(s).tai(x); assert!((v - y).abs() < 1e-9, "{s} tại {x}: {v} chứ không phải {y}"); }
-        assert_eq!(f("y = sin x [0; 2π]").doan, Some((0.0, 2.0 * PI))); assert_eq!(f("y=x^2 x∈[-1;3]").doan, Some((-1.0, 3.0))); for bad in ["", "y=", "x+", "2x+3y", "x = 3", "sin", "(x+1", "|x", "x^2 [3;1]"] { assert!(doc(bad).is_err(), "{bad}"); }
+        for (s, x, y) in [("y = x^3 - 3x + 2", 2.0, 4.0), ("f(x)=(2x+1)/(x-1)", 3.0, 3.5), ("-x²+4", 3.0, -5.0), ("sin2x", 0.5, 1f64.sin()), ("2sin x + 1", 0.5, 2.0 * 0.5f64.sin() + 1.0), ("sin²x", 0.7, 0.7f64.sin().powi(2)), ("√(x+1)", 3.0, 2.0), ("sqrt(4-x^2)", 0.0, 2.0), ("|x-2|", 0.0, 2.0), ("2|x|-1", -3.0, 5.0), ("e^-x", 1.0, (-1f64).exp()), ("x·e^x", 1.0, EU), ("ln x", EU, 1.0), ("2^x", 3.0, 8.0), ("0,5x", 4.0, 2.0), ("1/2x^2", 4.0, 8.0), ("x(x-1)(x+2)", 2.0, 8.0), ("cos(pi x)", 1.0, -1.0), ("xsinx", 1.0, 1f64.sin()), ("√x", 9.0, 3.0), ("2√x", 9.0, 6.0), ("log100x", 1.0, 2.0), ("log_(2)(x)", 8.0, 3.0), ("log_2 x + 1", 8.0, 4.0), ("log_(1/2)(x)", 4.0, -2.0), ("√[3](x)", -8.0, -2.0), ("2√[4](x)-1", 16.0, 3.0), ("abs(x-3)", 1.0, 2.0), ("((x^(2)+1)/(x-1))", 3.0, 5.0), ("lg x", 100.0, 2.0)] { let v = f(s).tai(x); assert!((v - y).abs() < 1e-9, "{s} tại {x}: {v} chứ không phải {y}"); }
+        assert_eq!(f("y = sin x [0; 2π]").doan, Some((0.0, 2.0 * PI))); assert_eq!(f("y=sinx[0;((π)/(2))]").doan, Some((0.0, PI / 2.0))); assert_eq!(f("y=x^2 x∈[-1;3]").doan, Some((-1.0, 3.0))); for bad in ["", "y=", "x+", "2x+3y", "x = 3", "sin", "(x+1", "|x", "x^2 [3;1]", "√[1](x)", "((x)/(□))", "log_()x"] { assert!(doc(bad).is_err(), "{bad}"); }
     }
     #[test] fn derivative_matches() { for s in ["x^3-3x", "(x^2+1)/(x-3)", "sin(x^2)", "e^(2x)", "ln(x+5)", "√(x+4)", "x^x", "tan x", "|x-9|", "2^x/x"] { let h = f(s); let x = 1.234; let d = (h.tai(x + 1e-6) - h.tai(x - 1e-6)) / 2e-6; assert!((d - h.dao(x)).abs() < 1e-5 * (1.0 + d.abs()), "{s}"); } }
     fn moc(s: &str) -> Vec<(String, Moc)> { f(s).khao_sat().moc.iter().map(|m| (so(m.0), m.1)).collect() }

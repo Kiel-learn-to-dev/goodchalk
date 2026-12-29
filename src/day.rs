@@ -207,8 +207,8 @@ impl App {
             Act::Hold => { self.d.giu = !self.d.giu; self.d.save(); self.note = if self.d.giu { "Vẽ xong giữ yên bút nửa giây, nét tự thành hình gọn. Còn giữ thì kéo để chỉnh" } else { "Đã tắt nắn hình khi giữ yên bút" }.into(); }
             Act::Line2 => { self.d.tu = !self.d.tu; self.d.save(); self.note = if self.d.tu { "Viết xong ngừng tay một chút, dòng chữ tự thẳng lại" } else { "Đã tắt tự thẳng dòng" }.into(); }
             Act::Curtain => self.bat_che(), Act::Timer(m) => self.hen(m as u32 * 60)?,
-            Act::Ham => return self.ask(Ask::Ham, "Vẽ đồ thị, mỗi dòng một hàm số", "Ví dụ: y = x^3 - 3x + 1. Thêm đoạn: y = sin x [0; 2π]. Ctrl+Enter là xong", ""),
-            Act::Bien => return self.ask(Ask::Bien, "Lập bảng biến thiên", "Ví dụ: y = (2x + 1)/(x - 1). Xét trên đoạn: y = x^2 [0; 3]", ""),
+            Act::Ham => return self.ask(Ask::Ham, "Vẽ đồ thị, mỗi dòng một hàm số", "Gõ / ra phân số, ^ ra số mũ, → để thoát ô nhỏ. Thêm đoạn: sin x [0; 2π]. Ctrl+Enter là xong", ""),
+            Act::Bien => return self.ask(Ask::Bien, "Lập bảng biến thiên", "Gõ / ra phân số, ^ ra số mũ, → để thoát ô nhỏ. Xét trên đoạn: y = x^2 [0; 3]", ""),
             _ => {}
         }
         Ok(())
