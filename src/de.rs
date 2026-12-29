@@ -148,6 +148,19 @@ impl Ctx<'_> {
         let (a, d) = (c.a - gap * 0.2, c.d - gap * 0.2); let mut o = self.delim(l, a, d, z); o.next(c, 0.0); let r = self.delim(r, a, d, z); o.next(r, 0.0); o
     }
     /// Bảng biến thiên.
+    /// Hình TikZ: phóng cho vừa bảng, nhãn viết tay cùng cỡ với chữ trong đề.
+    fn pic(&mut self, t: &tex::tikz::Pic, z: f32) -> Bx {
+        let all: Vec<[f32; 2]> = t.lines.iter().flat_map(|l| l.l.iter().copied()).chain(t.dots.iter().map(|d| d.0)).chain(t.labels.iter().map(|l| l.at)).collect(); let (a, e) = all.iter().fold(([f32::MAX; 2], [f32::MIN; 2]), |q, p| ([q.0[0].min(p[0]), q.0[1].min(p[1])], [q.1[0].max(p[0]), q.1[1].max(p[1])])); let (w, h) = ((e[0] - a[0]).max(0.1), (e[1] - a[1]).max(0.1));
+        let k = (z * 2.2).min(1700.0 / w).min(1000.0 / h).max((z * 5.0 / w.max(h)).min(z * 4.0)); let at = |p: [f32; 2]| [(p[0] - a[0]) * k, (a[1] - p[1]) * k]; let mut b = Bx::default(); let tz = z * 0.84;
+        for l in &t.lines { let v: Vec<[f32; 2]> = l.l.iter().map(|p| at(*p)).collect(); let n = b.ink.len(); match l.dash { 0 => b.line(&v), d => { let (on, off) = if d == 1 { (z * 0.24, z * 0.17) } else { (z * 0.03, z * 0.15) }; for s in dashes(&v, on, off) { b.line(&s); } } } for i in &mut b.ink[n..] { i.hi = l.hi; } }
+        for (p, full) in &t.dots { let c = at(*p); let r = z * if *full { 0.045 } else { 0.075 }; let ring = |r: f32| -> Vec<[f32; 2]> { (0..=12).map(|i| { let (s, q) = (i as f32 * std::f32::consts::TAU / 12.0).sin_cos(); [c[0] + r * q, c[1] + r * s] }).collect() }; b.line(&ring(r)); if *full { b.line(&[[c[0] - r * 0.6, c[1]], [c[0] + r * 0.6, c[1]]]); } }
+        for l in &t.labels { let q = self.inline(&l.t, tz); let c = at(l.at); let dx = l.side[0] as f32; let pad = z * if l.side[0] != 0 && l.side[1] != 0 { 0.12 } else { 0.16 }; let x = c[0] + dx * pad - q.w * (0.5 - dx * 0.5); let (top, low) = (q.ink.iter().flat_map(|i| &i.l).map(|p| p[1]).fold(f32::MAX, f32::min).min(0.0), q.ink.iter().flat_map(|i| &i.l).map(|p| p[1]).fold(0.0, f32::max)); let y = match l.side[1] { 1 => c[1] - pad - low, -1 => c[1] + pad - top, _ => c[1] - (top + low) / 2.0 };
+            // nhãn có nền trắng nằm trên đường thì đường chừa chỗ cho chữ
+            if l.frame == 3 { let g = z * 0.12; let (x0, x1, y0, y1) = (x - g, x + q.w + g, y + top - g, y + low + g); let hit = |p: &[f32; 2]| p[0] > x0 && p[0] < x1 && p[1] > y0 && p[1] < y1; for i in std::mem::take(&mut b.ink) { let fine: Line = i.l.windows(2).flat_map(|w| { let n = ((w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]) / 6.0).ceil().max(1.0) as usize; (0..n).map(|k| { let t = k as f32 / n as f32; [w[0][0] + (w[1][0] - w[0][0]) * t, w[0][1] + (w[1][1] - w[0][1]) * t] }).collect::<Vec<_>>() }).chain(i.l.last().copied()).collect(); if !fine.iter().any(hit) { b.ink.push(i); continue; } for c in fine.split(hit) { if c.len() > 1 { b.ink.push(Ink { l: c.to_vec(), ..i }); } } } }
+            let (w, n) = (q.w, b.ink.len()); b.put(q, x, y); if l.hi { for i in &mut b.ink[n..] { i.hi = true; } } if matches!(l.frame, 1 | 2) { let g = z * 0.18; let (x0, x1, y0, y1) = (x - g, x + w + g, y + top - g, y + low + g); if l.frame == 1 { b.line(&[[x0, y1], [x0, y0], [x1, y0], [x1, y1], [x0, y1]]); } else { let (m, r) = ([(x0 + x1) / 2.0, (y0 + y1) / 2.0], (x1 - x0).max(y1 - y0) / 2.0); b.line(&(0..=48).map(|i| { let (s, q) = (i as f32 * std::f32::consts::TAU / 48.0).sin_cos(); [m[0] + r * q, m[1] + r * s] }).collect::<Vec<_>>()); } } }
+        // nhãn có thể thò ra bên trái: dời cả hình cho đủ chỗ
+        let x0 = b.ink.iter().flat_map(|i| &i.l).map(|p| p[0]).fold(0.0, f32::min); let mut o = Bx::default(); let w = b.w; o.put(b, -x0, 0.0); o.w = w - x0; let (top, low) = (o.a, o.d); let mut r = Bx::default(); r.put(o, 0.0, -low); r.a = top + low; r.d = 0.0; r
+    }
     fn vary(&mut self, t: &Vary, z: f32) -> Bx {
         let heads: Vec<Bx> = t.heads.iter().map(|h| self.inline(&h.0, z)).collect(); let xs: Vec<Bx> = t.xs.iter().map(|x| self.inline(x, z)).collect(); let n = xs.len(); let hw = heads.iter().map(|b| b.w).fold(0.0, f32::max) + z * 1.1; let mut o = Bx::default();
         let mut wide = xs.iter().map(|b| b.w).fold(0.0, f32::max); let mut vals = vec![]; for r in &t.rows { if let VRow::Var(v) = r { let q: Vec<Vec<Bx>> = v.iter().map(|(_, p)| p.iter().map(|c| self.inline(c, z)).collect()).collect(); for b in q.iter().flatten() { wide = wide.max(b.w); } vals.push(q); } else { vals.push(vec![]); } }
@@ -183,6 +196,7 @@ impl Ctx<'_> {
                 In::Math(m, d) => { let gap = if sp && std::mem::take(&mut was_hi) { z * 0.45 } else { gap }; for (k, b) in self.pieces(m, z, *d, false).into_iter().enumerate() { o.push(El { b, gap: if k == 0 { gap } else { 0.0 }, cut: k > 0 || cut, br: k == 0 && br, own: false }); } }
                 In::Tab(t) => { let b = self.table(t, z, false); let own = b.h() > z * 2.0; o.push(El { b, gap, cut: true, br, own }); }
                 In::Vary(t) => { let b = self.vary(t, z); o.push(El { b, gap: 0.0, cut: true, br: true, own: true }); }
+                In::Pic(t) => { let b = self.pic(t, z); o.push(El { b, gap: 0.0, cut: true, br: true, own: true }); }
                 In::Fig(f) => { let b = match f.as_deref().and_then(|f| (self.img)(f)) { Some((id, w, h)) => { let k = (1100.0 / w).min(650.0 / h).min(if w < 700.0 { 1.6 } else { 1.0 }); let (w, h) = (w * k, h * k); Bx { w, a: h, d: 0.0, ink: vec![], img: vec![(id, Rect { x0: 0.0, y0: -h, x1: w, y1: 0.0 })] } }
                     None => { let (w, h) = (z * 13.0, z * 5.5); let mut b = Bx::default(); b.line(&[[0.0, 0.0], [0.0, -h], [w, -h], [w, 0.0], [0.0, 0.0]]); let t = self.word("(hình vẽ)", z * 0.8, Sty::default(), false); let x = (w - t.w) / 2.0; b.put(t, x, -h / 2.0 + z * 0.2); b } }; o.push(El { b, gap: 0.0, cut: true, br: true, own: true }); }
             }
@@ -192,6 +206,12 @@ impl Ctx<'_> {
         for k in 1..o.len() { if o[k - 1].own { o[k].br = true; } if o[k].own { o[k].br = true; } } o
     }
     fn inline(&mut self, v: &[In], z: f32) -> Bx { let mut b = Bx::default(); for e in self.els(v, z) { b.next(e.b, e.gap); } b.w += if matches!(v.last(), Some(In::Sp)) && v.len() > 1 { z * 0.3 } else { 0.0 }; if matches!(v.first(), Some(In::Sp)) && v.len() > 1 { let mut c = Bx { w: 0.0, ..Default::default() }; c.next(b, 0.0); return c; } b }
+}
+/// Chia đường thành các vạch dài `on`, cách nhau `off`.
+fn dashes(l: &[[f32; 2]], on: f32, off: f32) -> Vec<Vec<[f32; 2]>> {
+    let mut o = vec![]; let mut cur = vec![l[0]]; let mut left = on; let mut down = true;
+    for w in l.windows(2) { let (mut a, b) = (w[0], w[1]); loop { let d = (b[0] - a[0]).hypot(b[1] - a[1]); if d <= left { left -= d; if down { cur.push(b); } break; } let t = left / d; a = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; if down { cur.push(a); o.push(std::mem::take(&mut cur)); left = off; } else { cur = vec![a]; left = on; } down = !down; } }
+    if cur.len() > 1 { o.push(cur); } o
 }
 /// Một hàng đã xếp: các mảnh kèm vị trí ngang.
 struct Row { v: Vec<(f32, Bx)>, w: f32, a: f32, d: f32, own: bool }
@@ -313,7 +333,7 @@ mod tests {
     fn page(src: &str, blank: u32) -> Report { write(&parse(src), &Style::of((WHITE, 2.2, F), 54.0, blank), &mut |f| if f == "co.png" { Some((0, 400.0, 300.0)) } else { None }) }
     fn look(b: &Board) -> Vec<(i32, i32)> { let mut v: Vec<_> = b.strokes.iter().filter(|s| s.alive).map(|s| (s.bbox.y0.round() as i32, s.bbox.y1.round() as i32)).collect(); v.sort(); v }
     #[test] fn sample_exam_is_fully_understood() {
-        let d = parse(include_str!("../de-mau.tex")); assert!(d.unknown.is_empty(), "{:?}", d.unknown); assert_eq!(d.b.iter().filter(|b| matches!(b, Bl::Q(_))).count(), 8); let r = page(include_str!("../de-mau.tex"), 4); assert_eq!((r.questions, r.lost), (8, 0));
+        let d = parse(include_str!("../de-mau.tex")); assert!(d.unknown.is_empty(), "{:?}", d.unknown); assert_eq!(d.b.iter().filter(|b| matches!(b, Bl::Q(_))).count(), 10); let r = page(include_str!("../de-mau.tex"), 4); assert_eq!((r.questions, r.lost), (10, 0));
         for b in &r.pages { for (i, s) in b.strokes.iter().enumerate() { if !is_mark(b, i as u32) { assert!(s.bbox.x0 > 100.0 && s.bbox.x1 < PAGE_W - 100.0 && s.bbox.y0 > 0.0 && s.bbox.y1 < page_height(b.bottom), "{:?}", s.bbox); } } }
     }
     #[test] fn blank_rows_grow_shrink_and_undo() {

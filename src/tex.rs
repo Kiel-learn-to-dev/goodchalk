@@ -1,12 +1,13 @@
 //! Đọc file .tex thành các khối đề: tiêu đề, câu hỏi, đoạn văn, phương án, bảng, công thức.
 //! Không dựng lại LaTeX: lệnh trình bày thì bỏ qua, lệnh lạ thì vẫn giữ chữ bên trong và ghi vào `unknown`.
 use std::collections::{BTreeSet, HashMap};
+pub mod tikz;
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Sty { pub bold: bool, /// chữ nhấn: đề mục, nhãn câu
     pub hi: bool, pub under: bool }
 #[derive(Clone, Debug, PartialEq)]
-pub enum In { Word(String, Sty), Sp, Math(Vec<M>, bool), Br, Tab(Table), Fig(Option<String>), Vary(Vary) }
+pub enum In { Word(String, Sty), Sp, Math(Vec<M>, bool), Br, Tab(Table), Fig(Option<String>), Vary(Vary), Pic(tikz::Pic) }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Cls { Ord, Bin, Rel, Open, Close, Punct }
 #[derive(Clone, Debug, PartialEq)]
@@ -30,7 +31,7 @@ pub enum Bl { Title(Vec<In>), /// bắt đầu một câu, kèm nhãn
     Q(Vec<In>), P { lead: Vec<In>, ins: Vec<In>, center: bool, indent: u8 }, Ch { opts: Vec<Vec<In>>, tf: bool, cols: usize } }
 #[derive(Default, Debug)]
 pub struct Doc { pub b: Vec<Bl>, pub unknown: BTreeSet<String>, /// số lời giải đã giấu
-    pub solutions: usize, /// số hình TikZ chưa vẽ được
+    pub solutions: usize, /// số hình TikZ chưa vẽ được hoặc vẽ thiếu
     pub tikz: usize }
 
 type Macros = HashMap<String, (usize, Option<String>, String)>;
@@ -188,7 +189,7 @@ impl P {
             "True" | "TRUE" => {}
             "immini" | "imminiL" | "immini2" => { self.opt(); let (a, b) = (self.arg(), self.arg()); self.run(&a); self.run(&b); }
             "includegraphics" => { self.opt(); let f = self.arg(); self.cur.push(In::Fig(Some(f.trim().to_string()))); }
-            "tikz" => { self.opt(); if self.try_arg().is_none() { self.until(";"); } self.d.tikz += 1; self.cur.push(In::Fig(None)); }
+            "tikz" => { let o = self.opt().map(|o| format!("[{o}]")).unwrap_or_default(); let r = match self.try_arg() { Some(r) => r, None => { let a = self.i; self.until(";"); self.s[a..self.i].iter().collect() } }; self.picture(&format!("{o}{r}")); }
             "ce" | "chemfig" => { let r = self.arg(); let m = self.ce(&r); self.cur.push(In::Math(m, false)); }
             "SI" | "qty" | "num" | "si" | "unit" | "ang" => { let m = self.si(n); self.cur.push(In::Math(m, false)); }
             "quad" | "qquad" | "hfill" | "hspace" | "enspace" | " " | "," | ";" | ":" | "thinspace" | "xspace" | "\n" => { if n == "hspace" { self.arg(); } self.sp(); }
@@ -221,7 +222,9 @@ impl P {
             "equation" | "displaymath" | "math" => { let r = self.body(e); let m = self.mlist(&r); self.display(m); }
             "align" | "gather" | "multline" | "eqnarray" | "flalign" | "alignat" => { if base == "alignat" { self.arg(); } let r = self.body(e); let t = self.grid(&r, "", true, base != "gather" && base != "multline", '.', '.'); self.display(vec![M::Tab(t)]); }
             "tabular" | "tabularx" | "longtable" | "array" | "tabulary" => { self.opt(); if base == "tabularx" || base == "tabulary" { self.arg(); } let c = self.arg(); let r = self.body(e); let mut t = self.grid(&r, &c, false, false, '.', '.'); if t.cols.is_empty() { t.cols.push('l'); } self.cur.push(In::Tab(t)); }
-            "tikzpicture" | "tikzcd" | "pspicture" | "circuitikz" | "axis" => { let r = self.body(e); match self.vary(&r) { Some(v) => self.cur.push(In::Vary(v)), None => { self.d.tikz += 1; self.cur.push(In::Fig(None)); } } }
+            "tikzpicture" => { let r = self.body(e); match self.vary(&r) { Some(v) => self.cur.push(In::Vary(v)), None => self.picture(&r) } }
+            "axis" => { let r = self.body(e); self.picture(&format!("\\begin{{axis}}{r}\\end{{axis}}")); }
+            "tikzcd" | "pspicture" | "circuitikz" => { self.body(e); self.d.tikz += 1; self.cur.push(In::Fig(None)); }
             "loigiai" | "solution" | "huongdan" | "dapan" | "answer" | "answers" => { self.body(e); self.d.solutions += 1; }
             "comment" | "filecontents" => { self.body(e); }
             "center" | "figure" | "table" | "wrapfigure" | "flushright" | "titlepage" => { self.opt(); if base == "wrapfigure" { self.opt(); self.arg(); self.arg(); } let r = self.body(e); self.para(); let c = std::mem::replace(&mut self.center, true); self.run(&r); self.para(); self.center = c; }
@@ -348,6 +351,7 @@ impl P {
         o
     }
     /// Bảng biến thiên soạn bằng tkz-tab.
+    fn picture(&mut self, raw: &str) { match if self.depth > 40 { None } else { tikz::read(self, raw) } { Some(p) => { if p.odd { self.d.tikz += 1; } self.cur.push(In::Pic(p)); } None => { self.d.tikz += 1; self.cur.push(In::Fig(None)); } } }
     fn vary(&mut self, raw: &str) -> Option<Vary> {
         let i = raw.find("\\tkzTabInit")?; let mut p = self.sub(&raw[i + 11..]); p.opt(); let (a, b) = (p.arg(), p.arg()); let mut v = Vary::default();
         for h in commas(&a) { let (t, k) = h.rsplit_once('/').unwrap_or((&h, "1")); let t = self.inl(t.trim()); v.heads.push((t, k.trim().parse().unwrap_or(1.0))); } for x in commas(&b) { let x = self.inl(x.trim()); v.xs.push(x); }

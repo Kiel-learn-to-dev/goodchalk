@@ -74,4 +74,42 @@ Cân bằng các phương trình hóa học sau:
 \item \ce{Ba^2+ + SO4^2- -> BaSO4 v}
 \end{enumerate}
 \end{bt}
+\begin{ex}
+Cho hàm số $y=ax^3+bx^2+cx+d$ có đồ thị như hình vẽ. Hàm số đã cho đồng biến trên khoảng nào?
+\begin{center}
+\begin{tikzpicture}[scale=0.8,>=stealth]
+\draw[->] (-3,0)--(3,0) node[below]{$x$};
+\draw[->] (0,-3)--(0,3.5) node[left]{$y$};
+\node[below left] at (0,0) {$O$};
+\foreach \x in {-1,1} \draw (\x,0.1)--(\x,-0.1);
+\draw[dashed] (-1,0) node[below]{$-1$}--(-1,2)--(0,2) node[right]{$2$};
+\draw[dashed] (1,0) node[above]{$1$}--(1,-2)--(0,-2) node[left]{$-2$};
+\begin{scope}
+\clip (-3,-3) rectangle (3,3);
+\draw[blue,smooth,samples=100,domain=-2.5:2.5] plot(\x,{(\x)^3-3*(\x)});
+\end{scope}
+\end{tikzpicture}
+\end{center}
+\choice{$(-1;1)$}{\True $(-\infty;-1)$}{$(-2;2)$}{$(0;+\infty)$}
+\end{ex}
+
+\begin{bt}
+Cho hình chóp $S.ABCD$ có đáy là hình bình hành, $SA\perp(ABCD)$. Gọi $M$ là trung điểm của $SC$.
+\begin{center}
+\begin{tikzpicture}
+\coordinate (A) at (0,0);
+\coordinate (B) at (-1.5,-1.5);
+\coordinate (D) at (4,0);
+\coordinate (C) at ($(B)+(D)-(A)$);
+\coordinate (S) at ($(A)+(0,3.5)$);
+\coordinate (M) at ($(S)!0.5!(C)$);
+\draw (S)--(B)--(C)--(D)--cycle (S)--(C);
+\draw[dashed] (B)--(A)--(D) (S)--(A)--(C) (A)--(M);
+\foreach \p/\g in {A/150,B/180,C/-45,D/0,S/90,M/45}
+  \fill (\p) circle (1.2pt) +(\g:3mm) node{$\p$};
+\end{tikzpicture}
+\end{center}
+Chứng minh $AM$ và $BC$ chéo nhau.
+\end{bt}
+
 \end{document}
