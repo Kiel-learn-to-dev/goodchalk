@@ -1,0 +1,3 @@
+go.pcm, miet.pcm (48 kHz, 16 bit, một kênh): cắt từ "Chalk on chalkboard.wav" của fattirewhitey,
+https://freesound.org/people/fattirewhitey/sounds/264944/ , giấy phép Creative Commons 0.
+go.pcm: 37 cú gõ, mỗi cú 2.400 mẫu. miet.pcm: 4,5 giây tiếng miết đã san đều âm lượng.

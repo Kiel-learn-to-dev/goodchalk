@@ -1,6 +1,7 @@
 //! Phần tính toán của trang thử, không phụ thuộc Windows để kiểm thử được ở mọi máy.
 //! Đơn vị: "đơn vị bảng", cùng thang với trang Scrble (rộng 2500).
 
+pub mod dung;
 pub mod geo;
 pub mod sound;
 pub mod store;
@@ -9,6 +10,9 @@ use geo::{Geo, NONE};
 
 pub const PAGE_W: f32 = 2500.0;
 pub const PAGE_H0: f32 = 3535.0;
+/// Khe giữa hai trang liền nhau.
+pub const GAP: f32 = 30.0;
+pub fn page_height(bottom: f32) -> f32 { if bottom + 40.0 <= PAGE_H0 { PAGE_H0 } else { ((bottom + 60.0) / 55.0).ceil() * 55.0 } }
 const CELL: f32 = 128.0;
 
 /// Một đoạn nét phấn: hai đầu, bán kính và độ phủ ở mỗi đầu. Trùng bố cục với shader.
@@ -48,11 +52,25 @@ pub const WHITE: u8 = 0; pub const YELLOW: u8 = 13; pub const CYAN: u8 = 19;
 pub struct Pt { pub x: f32, pub y: f32, pub p: f32 }
 
 /// Dựng nét dần theo từng điểm bút. Chi phí mỗi điểm không phụ thuộc độ dài nét.
-pub struct Builder { base: f32, feel: Feel, pts: Vec<Pt>, dir: [f32; 2], last: Option<([f32; 2], f32, f32)>, raw: Pt }
+/// Kiểu nét: 0 liền, 1 đứt, 2 chấm, 3 chấm gạch. Trả về độ dài vạch, khoảng trống, vạch, khoảng trống.
+pub fn dash_of(style: u8, base: f32) -> [f32; 4] {
+    let (on, off) = (12.0 + base * 3.0, 9.0 + base * 2.9); let (dot, gap) = (0.6, 7.0 + base * 2.7);
+    match style { 1 => [on, off, on, off], 2 => [dot, gap, dot, gap], 3 => [on * 1.3, gap, dot, gap], _ => [f32::MAX, 0.0, 0.0, 0.0] }
+}
+/// Đang ở vạch hay khoảng trống, và còn bao xa thì đổi.
+fn dash_at(c: &[f32; 4], s: f32) -> (bool, f32) { let mut t = s % c.iter().sum::<f32>(); for (i, l) in c.iter().enumerate() { if t < *l { return (i % 2 == 0, l - t); } t -= l; } (true, 0.01) }
+pub struct Builder { cyc: [f32; 4], run: f32, dash: bool, base: f32, feel: Feel, pts: Vec<Pt>, dir: [f32; 2], last: Option<([f32; 2], f32, f32)>, raw: Pt }
 
 impl Builder {
     pub fn new(base: f32, feel: Feel, p: Pt) -> Self {
-        Builder { base, feel, pts: vec![p], dir: [0.0; 2], last: None, raw: p }
+        Builder { cyc: [0.0; 4], run: 0.0, dash: false, base, feel, pts: vec![p], dir: [0.0; 2], last: None, raw: p }
+    }
+    pub fn dashed(mut self, style: u8) -> Self { self.dash = style > 0; self.cyc = dash_of(style, self.base); self }
+    /// Ngắt một đoạn theo kiểu nét đứt, tính theo quãng đường đã đi từ đầu nét.
+    fn emit(&mut self, g: Seg, out: &mut Vec<Seg>) {
+        if !self.dash { out.push(g); return; } let l = (g.b[0] - g.a[0]).hypot(g.b[1] - g.a[1]); let mix = |t: f32| [g.a[0] + (g.b[0] - g.a[0]) * t, g.a[1] + (g.b[1] - g.a[1]) * t]; let mut s = 0.0; let mut n = 0;
+        while s < l && n < 400 { n += 1; let (on, left) = dash_at(&self.cyc, self.run + s); let e = (s + left.max(0.05)).min(l); if on { let (t0, t1) = (s / l, e / l); let m = |v: [f32; 2], t: f32| v[0] + (v[1] - v[0]) * t; out.push(Seg { a: mix(t0), b: mix(t1), r: [m(g.r, t0), m(g.r, t1)], d: [m(g.d, t0), m(g.d, t1)] }); } s = e; }
+        self.run += l;
     }
     fn shape(&self, p: f32) -> (f32, f32) {
         let p = p.clamp(0.0, 1.0);
@@ -84,7 +102,7 @@ impl Builder {
             let m = mid(self.pts[0], self.pts[1]);
             let (r0, d0) = self.shape(self.pts[0].p);
             let (r1, d1) = self.shape(m.p);
-            out.push(Seg { a: [self.pts[0].x, self.pts[0].y], b: [m.x, m.y], r: [r0, r1], d: [d0, d1] });
+            let g = Seg { a: [self.pts[0].x, self.pts[0].y], b: [m.x, m.y], r: [r0, r1], d: [d0, d1] }; self.emit(g, out);
             self.last = Some(([m.x, m.y], r1, d1));
             return;
         }
@@ -97,7 +115,7 @@ impl Builder {
             let t = i as f32 / steps as f32; let u = 1.0 - t;
             let q = [u * u * s[0] + 2.0 * u * t * c.x + t * t * e.x, u * u * s[1] + 2.0 * u * t * c.y + t * t * e.y];
             let (r, d) = (sr + (er - sr) * t, sd + (ed - sd) * t);
-            out.push(Seg { a: pa, b: q, r: [pr, r], d: [pd, d] });
+            self.emit(Seg { a: pa, b: q, r: [pr, r], d: [pd, d] }, out);
             pa = q; pr = r; pd = d;
         }
         self.last = Some(([e.x, e.y], er, ed));
@@ -106,7 +124,9 @@ impl Builder {
     pub fn tail(&self) -> Seg {
         let (s, r, d) = self.last.unwrap_or_else(|| { let (r, d) = self.shape(self.pts[0].p); ([self.pts[0].x, self.pts[0].y], r, d) });
         let (r1, d1) = self.shape(self.raw.p);
-        Seg { a: s, b: [self.raw.x, self.raw.y], r: [r, if self.last.is_some() { r1 * 0.85 } else { r1 }], d: [d, d1] }
+        let g = Seg { a: s, b: [self.raw.x, self.raw.y], r: [r, if self.last.is_some() { r1 * 0.85 } else { r1 }], d: [d, d1] };
+        if !self.dash { return g; } let (on, left) = dash_at(&self.cyc, self.run); if !on { return Seg { b: g.a, r: [0.0; 2], d: [0.0; 2], ..g }; }
+        let l = (g.b[0] - g.a[0]).hypot(g.b[1] - g.a[1]); if l <= left { return g; } let t = left / l; Seg { b: [g.a[0] + (g.b[0] - g.a[0]) * t, g.a[1] + (g.b[1] - g.a[1]) * t], ..g }
     }
 }
 fn mid(a: Pt, b: Pt) -> Pt { Pt { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5, p: (a.p + b.p) * 0.5 } }
@@ -409,9 +429,9 @@ pub fn grain(n: usize, blotch: f32) -> Vec<u8> {
 }
 
 /// Con trỏ viên phấn, ảnh RGBA cạnh `n`, đầu phấn nằm ở `CHALK_TIP * n`. `k` là tỉ lệ màn hình.
-pub const CHALK_TIP: [f32; 2] = [0.06, 0.90];
+pub const CHALK_TIP: [f32; 2] = [0.20, 0.06];
 pub fn chalk_cursor(n: usize, k: f32, col: [f32; 3]) -> Vec<u8> {
-    let (sn, cs) = (-50.0f32).to_radians().sin_cos(); let tip = [CHALK_TIP[0] * n as f32, CHALK_TIP[1] * n as f32]; let (len, hw) = (100.0 * k, 7.2 * k); let coat = 30.0 * k; let mut rng = Rng(77);
+    let (sn, cs) = (68.0f32).to_radians().sin_cos(); let tip = [CHALK_TIP[0] * n as f32, CHALK_TIP[1] * n as f32]; let (len, hw) = (62.0 * k, 5.0 * k); let coat = 19.0 * k; let mut rng = Rng(77);
     // nửa bề rộng tại khoảng cách t tính từ đầu phấn: đầu đã mòn tròn, thân thẳng
     let half = |t: f32| { let nose = hw * 1.15; if t < 0.0 || t > len { 0.0 } else if t < nose { let q = 1.0 - t / nose; hw * (1.0 - q * q).max(0.0).sqrt() } else { hw } };
     let lum = 0.3 * col[0] + 0.59 * col[1] + 0.11 * col[2]; let mut o = vec![0u8; n * n * 4];
@@ -526,7 +546,11 @@ mod tests {
     #[test] fn chalk_cursor_touches_its_tip() {
         let n = 128; let c = chalk_cursor(n, 1.0, [1.0, 0.9, 0.0]); if let Ok(p) = std::env::var("CHALK_OUT") { for (i, q) in [[0.96, 0.97, 0.94], [1.0, 0.9, 0.0], [0.18, 0.94, 1.0], [1.0, 0.62, 0.72], [0.06, 0.08, 0.07]].iter().enumerate() { std::fs::write(format!("{p}{i}.rgba"), chalk_cursor(n, 1.0, *q)).unwrap(); } }
         let a = |x: i32, y: i32| c[((y * n as i32 + x) * 4 + 3) as usize]; let (x, y) = ((CHALK_TIP[0] * 128.0) as i32, (CHALK_TIP[1] * 128.0) as i32);
-        assert!(a(x + 2, y - 2) > 200); assert!(a(x - 3, y + 1) < 90); assert_eq!(a(3, 3), 0); assert_eq!(a(120, 120), 0);
+        assert!(a(x + 1, y + 3) > 200); assert!(a(x - 3, y - 1) < 90); assert_eq!(a(3, 120), 0); assert_eq!(a(120, 3), 0);
+    }
+    #[test] fn dashed_pen_leaves_gaps_and_same_length() {
+        for style in 1..4u8 { let mut b = Builder::new(3.0, F, Pt { x: 0.0, y: 0.0, p: 0.5 }).dashed(style); let mut o = vec![]; for i in 1..=150 { b.push(Pt { x: i as f32 * 4.0, y: 0.0, p: 0.5 }, &mut o); } o.push(b.tail());
+            let gaps = o.windows(2).filter(|w| w[1].a[0] - w[0].b[0] > 3.0 + 2.0 * 3.0).count(); assert!(gaps > 12, "{style} {gaps}"); assert!(o.iter().all(|s| s.a[0] >= 0.0 && s.b[0] <= 601.0)); assert!(o.last().unwrap().b[0] > 540.0); }
     }
     #[test] fn grain_uniform() { let g = grain(128, 1.1); assert_eq!(g.iter().filter(|&&x| x < 128).count(), 128 * 64); }
 }

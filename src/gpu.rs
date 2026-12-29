@@ -34,6 +34,7 @@ pub struct Panel { t: Tex, bmp: ID2D1Bitmap1, pub w: f32, pub h: f32 }
 pub struct View { pub ox: f32, pub oy: f32, pub zoom: f32, pub page_h: f32 }
 
 pub struct Gpu {
+    sheets: HashMap<u32, Sheet>, sheet: u32,
     dev: ID3D11Device, ctx: ID3D11DeviceContext, swap: IDXGISwapChain1, pub wait: HANDLE, adapter: IDXGIAdapter,
     back: Option<ID3D11RenderTargetView>, pub w: i32, pub h: i32,
     vs_seg: ID3D11VertexShader, vs_quad: ID3D11VertexShader, ps_seg: ID3D11PixelShader, ps_board: ID3D11PixelShader,
@@ -83,7 +84,21 @@ unsafe fn blend(dev: &ID3D11Device, on: bool, op: D3D11_BLEND_OP, dst: D3D11_BLE
     let mut b = None; dev.CreateBlendState(&d, Some(&mut b))?; Ok(b.unwrap())
 }
 
+/// Mực đã dựng sẵn của một trang, cất đi khi trang đó không phải trang đang viết.
+struct Sheet { segb: ID3D11Buffer, seg_cap: usize, seg_len: usize, tiles: HashMap<(i32, i32), Tile>, key: (f32, f32), used: u64 }
+
 impl Gpu {
+    /// Chuyển sang mực của trang `uid`. Giữ sẵn vài trang quanh đó để cuộn qua lại không phải vẽ lại.
+    pub unsafe fn select(&mut self, uid: u32) -> Result<()> {
+        if uid == self.sheet { return Ok(()); }
+        let new = match self.sheets.remove(&uid) { Some(s) => s, None => { let cap = 1 << 13; Sheet { segb: buffer(&self.dev, cap * 32, D3D11_BIND_VERTEX_BUFFER, false)?, seg_cap: cap, seg_len: 0, tiles: HashMap::new(), key: (0.0, 0.0), used: 0 } } };
+        let old = Sheet { segb: std::mem::replace(&mut self.segb, new.segb), seg_cap: std::mem::replace(&mut self.seg_cap, new.seg_cap), seg_len: std::mem::replace(&mut self.seg_len, new.seg_len), tiles: std::mem::replace(&mut self.tiles, new.tiles), key: std::mem::replace(&mut self.tile_key, new.key), used: self.frame };
+        self.sheets.insert(self.sheet, old); self.sheet = uid;
+        while self.sheets.len() > 3 { let k = *self.sheets.iter().min_by_key(|(_, s)| s.used).unwrap().0; self.forget(k); }
+        Ok(())
+    }
+    pub fn forget(&mut self, uid: u32) { if uid == self.sheet { self.seg_len = 0; self.drop_tiles(); } else if let Some(s) = self.sheets.remove(&uid) { for (_, t) in s.tiles { if self.pool.len() < 6 { self.pool.push(t.t); } } } }
+    pub fn forget_all(&mut self) { self.sheets.clear(); self.seg_len = 0; self.drop_tiles(); }
     pub unsafe fn new(hwnd: HWND, w: i32, h: i32) -> Result<Gpu> {
         let (mut dev, mut ctx) = (None, None);
         let mut last = Ok(());
@@ -119,7 +134,7 @@ impl Gpu {
         let ps = |e: PCSTR| -> Result<ID3D11PixelShader> { let b = compile(e, s!("ps_4_0"))?; let mut p = None; dev.CreatePixelShader(sv(&b), None, Some(&mut p))?; Ok(p.unwrap()) };
         let ps_img = ps(s!("ps_img"))?; let (ps_seg, ps_board, ps_ink, ps_copy) = (ps(s!("ps_seg"))?, ps(s!("ps_board"))?, ps(s!("ps_ink"))?, ps(s!("ps_copy"))?);
         let mut rast = None;
-        dev.CreateRasterizerState(&D3D11_RASTERIZER_DESC { FillMode: D3D11_FILL_SOLID, CullMode: D3D11_CULL_NONE, DepthClipEnable: true.into(), ..Default::default() }, Some(&mut rast))?;
+        dev.CreateRasterizerState(&D3D11_RASTERIZER_DESC { FillMode: D3D11_FILL_SOLID, CullMode: D3D11_CULL_NONE, DepthClipEnable: true.into(), ScissorEnable: true.into(), ..Default::default() }, Some(&mut rast))?;
         let mut samp = None;
         dev.CreateSamplerState(&D3D11_SAMPLER_DESC { Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR, AddressU: D3D11_TEXTURE_ADDRESS_WRAP, AddressV: D3D11_TEXTURE_ADDRESS_WRAP, AddressW: D3D11_TEXTURE_ADDRESS_WRAP, MaxLOD: f32::MAX, ComparisonFunc: D3D11_COMPARISON_NEVER, ..Default::default() }, Some(&mut samp))?;
         let (g0, g1) = (bangphan::grain(512, 1.1), bangphan::grain(512, 0.15));
@@ -138,7 +153,7 @@ impl Gpu {
             segb: buffer(&dev, seg_cap * 32, D3D11_BIND_VERTEX_BUFFER, false)?, seg_cap, seg_len: 0, tile_mask: tex(&dev, TILE, TILE, DXGI_FORMAT_R8G8_UNORM)?,
             dev, ctx, swap, wait, adapter, back: None, w, h, vs_seg: vs_seg.unwrap(), vs_quad: vs_quad.unwrap(), ps_seg, ps_board, ps_ink, ps_copy, ps_img, layout: layout.unwrap(),
             rast: rast.unwrap(), grain: gs.unwrap(), samp: samp.unwrap(), wet: None, tail: None, wet_drawn: 0, wet_view: None,
-            tiles: HashMap::new(), pool: vec![], tile_key: (0.0, 0.0), frame: 0, d2, dw: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?, wic: CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?, imgs: HashMap::new(),
+            sheets: HashMap::new(), sheet: u32::MAX, tiles: HashMap::new(), pool: vec![], tile_key: (0.0, 0.0), frame: 0, d2, dw: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?, wic: CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?, imgs: HashMap::new(),
         };
         g.size_targets()?;
         Ok(g)
@@ -195,6 +210,7 @@ impl Gpu {
         self.ctx.PSSetShaderResources(0, Some(&[None, None, None]));
         self.ctx.OMSetRenderTargets(Some(&[Some(r.clone())]), None);
         self.ctx.RSSetViewports(Some(&[D3D11_VIEWPORT { Width: w as f32, Height: h as f32, MaxDepth: 1.0, ..Default::default() }]));
+        self.ctx.RSSetScissorRects(Some(&[RECT { left: 0, top: 0, right: w, bottom: h }]));
     }
     unsafe fn segs(&self, buf: &ID3D11Buffer, first: u32, n: u32) {
         let c = &self.ctx;
@@ -305,17 +321,20 @@ impl Gpu {
         for l in bangphan::layers(b, ids, 2.0 / v.zoom) { self.ink_tile(k, &t.t, b, &l, v); }
         t.valid = true; t.used = self.frame; self.tiles.insert(k, t); Ok(())
     }
-    /// Vẽ một khung. Trả về true nếu còn ô chưa dựng xong.
-    pub unsafe fn frame(&mut self, b: &Board, v: &View, wet: Option<(&[Seg], Seg, u8, u8)>, overs: &[Over], imgs: &[(u32, Rect, View)], panels: &[Quad], samples: &[Over], prefetch: bool) -> Result<bool> {
-        self.frame += 1; self.begin(); self.sync_segs(&b.segs)?;
-        if self.tile_key != (v.zoom, v.page_h) { self.drop_tiles(); self.tile_key = (v.zoom, v.page_h); }
+    /// Dựng các ô mực đang thấy của trang đang chọn, có trần thời gian để không lỡ nhịp màn hình.
+    unsafe fn ready(&mut self, b: &Board, v: &View, prefetch: bool) -> Result<(bool, [i32; 4])> {
+        self.begin(); self.sync_segs(&b.segs)?;
+        if self.tile_key.0 != v.zoom { self.drop_tiles(); }
+        // trang dài thêm: chỉ dựng lại các ô quanh mép dưới
+        else if self.tile_key.1 != v.page_h { let y = (self.tile_key.1.min(v.page_h) * v.zoom) as i32; for (k, t) in self.tiles.iter_mut() { if (k.1 + 1) * TILE >= y { t.valid = false; } } }
+        self.tile_key = (v.zoom, v.page_h);
         let (tx0, tx1) = ((v.ox.max(0.0) as i32).div_euclid(TILE), ((v.ox + self.w as f32).min(PAGE_W * v.zoom) as i32 - 1).div_euclid(TILE));
         let (ty0, ty1) = ((v.oy.max(0.0) as i32).div_euclid(TILE), ((v.oy + self.h as f32).min(v.page_h * v.zoom) as i32 - 1).div_euclid(TILE));
         let last = ((v.page_h * v.zoom) as i32 - 1).div_euclid(TILE);
         let t0 = std::time::Instant::now(); let mut ids = vec![]; let mut more = false; let mut done = 0;
         for y in ty0..=ty1 { for x in tx0..=tx1 {
             if self.tiles.get(&(x, y)).map_or(true, |t| !t.valid) {
-                if done > 0 && t0.elapsed().as_secs_f32() > 0.006 { more = true; continue; }
+                if done > 0 && t0.elapsed().as_secs_f32() > 0.0035 { more = true; continue; }
                 self.render_tile((x, y), b, v, &mut ids)?; done += 1;
             }
             if let Some(t) = self.tiles.get_mut(&(x, y)) { t.used = self.frame; }
@@ -330,6 +349,24 @@ impl Gpu {
             if let Some(t) = self.tiles.remove(&k) { if self.pool.len() < 6 { self.pool.push(t.t); } }
         }
 
+        Ok((more, [tx0, tx1, ty0, ty1]))
+    }
+    unsafe fn blit(&self, v: &View, r: [i32; 4]) {
+        let (w, h) = (self.w, self.h);
+        for y in r[2]..=r[3] { for x in r[0]..=r[1] {
+            let mut c = self.cb0([v.ox, v.oy], v, w, h); let (px, py) = ((x * TILE) as f32 - v.ox, (y * TILE) as f32 - v.oy);
+            // cắt đúng mép trang để không đè lên trang bên cạnh
+            c.rect = [px, py, px + TILE as f32, py + TILE as f32]; self.cbuf(c);
+            let (y0, y1) = ((-v.oy).max(0.0) as i32, ((v.page_h * v.zoom - v.oy).ceil().max(0.0) as i32).min(h)); self.ctx.RSSetScissorRects(Some(&[RECT { left: 0, top: y0, right: w, bottom: y1 }]));
+            match self.tiles.get(&(x, y)) { Some(t) => self.quad(&self.ps_copy, &self.bnone, &[Some(t.t.srv.clone())]), None => self.quad(&self.ps_board, &self.bnone, &[]) }
+        } }
+        self.ctx.RSSetScissorRects(Some(&[RECT { left: 0, top: 0, right: w, bottom: h }]));
+    }
+    /// Vẽ một khung. Trả về true nếu còn ô chưa dựng xong.
+    pub unsafe fn frame(&mut self, b: &Board, v: &View, wet: Option<(&[Seg], Seg, u8, u8)>, overs: &[Over], imgs: &[(u32, Rect, View)], panels: &[Quad], samples: &[Over], prefetch: bool, sides: &[(u32, &Board, View)]) -> Result<bool> {
+        self.frame += 1; let cur = self.sheet; let mut more = false; let mut parts = vec![];
+        let (m, r) = self.ready(b, v, prefetch)?; more |= m;
+        for (u, q, sv) in sides { self.select(*u)?; let (m, r) = self.ready(q, sv, false)?; more |= m; parts.push((*u, *sv, r)); } self.select(cur)?; self.begin();
         let back = self.back.clone().unwrap(); let (w, h) = (self.w, self.h); let o = [v.ox, v.oy];
         // nét đang viết: chỉ vẽ thêm đoạn mới vào mặt nạ
         if let Some((segs, _, _, _)) = wet {
@@ -340,12 +377,7 @@ impl Gpu {
         } else { self.wet_view = None; }
 
         self.to(&back, w, h); self.ctx.ClearRenderTargetView(&back, &[0.02, 0.17, 0.09, 1.0]);
-        for y in ty0..=ty1 { for x in tx0..=tx1 {
-            let mut c = self.cb0(o, v, w, h);
-            let (px, py) = ((x * TILE) as f32 - v.ox, (y * TILE) as f32 - v.oy);
-            c.rect = [px, py, px + TILE as f32, py + TILE as f32]; self.cbuf(c);
-            match self.tiles.get(&(x, y)) { Some(t) => self.quad(&self.ps_copy, &self.bnone, &[Some(t.t.srv.clone())]), None => self.quad(&self.ps_board, &self.bnone, &[]) }
-        } }
+        self.blit(v, r); for (u, sv, r) in parts { self.select(u)?; self.blit(&sv, r); } self.select(cur)?;
         for (i, r, iv) in imgs { self.image(&back, w, h, *i, r, iv); }
         for (l, c, k, ov) in overs { let mut bb = Rect::EMPTY; for s in l { bb.add_seg(s); } self.over(l, bb, *c, *k, ov, None); }
         if let Some((segs, tail, color, kind)) = wet { let mut bb = Rect::EMPTY; for s in segs { bb.add_seg(s); } bb.add_seg(&tail); self.over(&[tail], bb, color, kind, v, Some(self.wet.as_ref().unwrap().srv.clone())); }

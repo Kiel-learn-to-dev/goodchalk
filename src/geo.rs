@@ -186,17 +186,19 @@ impl Geo {
         vec![id]
     }
 
-    fn path(pen: Pen, pts: &[P], dash: bool, out: &mut Vec<Seg>) {
+    /// Kiểu nét của một đoạn: 0 liền, 1 đứt, 2 mũi tên (thân liền), 3 chấm, 4 chấm gạch.
+    fn style(line: u8) -> u8 { match line { 1 => 1, 3 => 2, 4 => 3, _ => 0 } }
+    fn path(pen: Pen, pts: &[P], style: u8, out: &mut Vec<Seg>) {
         let total: f32 = pts.windows(2).map(|w| dist(w[0], w[1])).sum(); if !total.is_finite() || total > 60000.0 { return; }
         let step = if pts.len() > 2 { 5.0 } else { 9.0 };
         // chia đều điểm để nét thư pháp và vân phấn ăn đúng như viết tay
-        let (on, off) = (9.0 + pen.base * 2.6, 7.0 + pen.base * 2.6);
+        let dash = style > 0; let mut c = crate::dash_of(style, pen.base); let full: f32 = c.iter().sum(); // co giãn cho nét kết thúc đúng bằng một vạch
+        if dash { let half = if style == 3 { full } else { full / 2.0 }; let k = ((total + c[1]) / half).round().max(1.0); let z = (total + 0.01) / (k * half - c[1]).max(1.0); for q in &mut c { *q *= z; } }
         let mut run: Vec<Pt> = vec![]; let mut s = 0.0f32;
         let mut emit = |run: &mut Vec<Pt>| { if run.len() > 1 { out.extend(stroke_from(run, pen.base, pen.feel)); } run.clear(); };
-        let cyc = if dash { let k = ((total + off) / (on + off)).round().max(1.0); (total + off) / k } else { f32::MAX }; let on = if dash { cyc * on / (on + off) } else { f32::MAX };
         for w in pts.windows(2) {
-            let l = dist(w[0], w[1]); let n = (l / if dash { 3.0 } else { step }).ceil().max(1.0) as i32;
-            for i in 0..=n { let t = i as f32 / n as f32; let q = add(w[0], sub(w[1], w[0]), t); let at = s + l * t; if at % cyc <= on { run.push(Pt { x: q[0], y: q[1], p: 0.5 }); } else { emit(&mut run); } }
+            let l = dist(w[0], w[1]); let n = (l / if dash { 2.0 } else { step }).ceil().max(1.0) as i32;
+            for i in 0..=n { let t = i as f32 / n as f32; let q = add(w[0], sub(w[1], w[0]), t); let at = s + l * t; if !dash || crate::dash_at(&c, at).0 { if run.is_empty() && dash { run.push(Pt { x: q[0], y: q[1], p: 0.5 }); let u = sub(w[1], w[0]); run.push(Pt { x: q[0] + u[0] / l.max(1e-3) * 0.4, y: q[1] + u[1] / l.max(1e-3) * 0.4, p: 0.5 }); } else { run.push(Pt { x: q[0], y: q[1], p: 0.5 }); } } else { emit(&mut run); } }
             s += l;
         }
         emit(&mut run);
@@ -208,18 +210,18 @@ impl Geo {
         let all = Self::deps(n).iter().all(|d| pos[*d as usize][0].is_finite()); if !all || !me[0].is_finite() { return; }
         match n.k {
             K::Seg => {
-                let (a, b) = (p(0), p(1)); if dist(a, b) < 0.5 { return; } Self::path(n.pen, &[a, b], n.line == 1, out);
-                if n.line == 2 { let u = norm(sub(a, b)); let k = 14.0 + n.pen.base * 2.4; for s in [0.42f32, -0.42] { let (y, x) = s.sin_cos(); Self::path(n.pen, &[b, add(b, [u[0] * x - u[1] * y, u[0] * y + u[1] * x], k)], false, out); } }
+                let (a, b) = (p(0), p(1)); if dist(a, b) < 0.5 { return; } Self::path(n.pen, &[a, b], Self::style(n.line), out);
+                if n.line == 2 { let u = norm(sub(a, b)); let k = 14.0 + n.pen.base * 2.4; for s in [0.42f32, -0.42] { let (y, x) = s.sin_cos(); Self::path(n.pen, &[b, add(b, [u[0] * x - u[1] * y, u[0] * y + u[1] * x], k)], 0, out); } }
             }
-            K::Circle => { let r = dist(p(0), p(1)); let k = (r / 4.0).clamp(32.0, 400.0) as i32; let v: Vec<P> = (0..=k).map(|i| { let t = i as f32 / k as f32 * std::f32::consts::TAU; [p(0)[0] + r * t.cos(), p(0)[1] + r * t.sin()] }).collect(); Self::path(n.pen, &v, n.line == 1, out); }
-            K::Right => { let (u, v) = (norm(sub(p(0), p(1))), norm(sub(p(2), p(1)))); let k = 17.0f32.min(dist(p(0), p(1)) * 0.35).min(dist(p(2), p(1)) * 0.35).max(6.0); let (a, c) = (add(p(1), u, k), add(p(1), v, k)); let b = add(a, v, k); Self::path(thin, &[a, b], false, out); Self::path(thin, &[b, c], false, out); }
+            K::Circle => { let r = dist(p(0), p(1)); let k = (r / 4.0).clamp(32.0, 400.0) as i32; let v: Vec<P> = (0..=k).map(|i| { let t = i as f32 / k as f32 * std::f32::consts::TAU; [p(0)[0] + r * t.cos(), p(0)[1] + r * t.sin()] }).collect(); Self::path(n.pen, &v, Self::style(n.line), out); }
+            K::Right => { let (u, v) = (norm(sub(p(0), p(1))), norm(sub(p(2), p(1)))); let k = 17.0f32.min(dist(p(0), p(1)) * 0.35).min(dist(p(2), p(1)) * 0.35).max(6.0); let (a, c) = (add(p(1), u, k), add(p(1), v, k)); let b = add(a, v, k); Self::path(thin, &[a, b], 0, out); Self::path(thin, &[b, c], 0, out); }
             K::Angle => {
                 let a0 = (p(0)[1] - p(1)[1]).atan2(p(0)[0] - p(1)[0]); let mut d = (p(2)[1] - p(1)[1]).atan2(p(2)[0] - p(1)[0]) - a0;
                 let pi = std::f32::consts::PI; if d > pi { d -= 2.0 * pi; } if d < -pi { d += 2.0 * pi; }
                 let r0 = 34.0f32.min(dist(p(0), p(1)) * 0.4).min(dist(p(2), p(1)) * 0.4);
-                for c in 0..n.f[0] as i32 { let r = r0 + c as f32 * (4.0 + thin.base * 2.2); let v: Vec<P> = (0..=16).map(|i| { let t = a0 + d * i as f32 / 16.0; [p(1)[0] + r * t.cos(), p(1)[1] + r * t.sin()] }).collect(); Self::path(thin, &v, false, out); }
+                for c in 0..n.f[0] as i32 { let r = r0 + c as f32 * (4.0 + thin.base * 2.2); let v: Vec<P> = (0..=16).map(|i| { let t = a0 + d * i as f32 / 16.0; [p(1)[0] + r * t.cos(), p(1)[1] + r * t.sin()] }).collect(); Self::path(thin, &v, 0, out); }
             }
-            K::Tick => { let u = norm(sub(p(1), p(0))); let v = perp(u); let m = add(p(0), sub(p(1), p(0)), 0.5); let c = n.f[0]; for i in 0..c as i32 { let q = add(m, u, (i as f32 - (c - 1.0) / 2.0) * (5.0 + thin.base * 2.2)); Self::path(thin, &[add(q, v, 10.0), add(q, v, -10.0)], false, out); } }
+            K::Tick => { let u = norm(sub(p(1), p(0))); let v = perp(u); let m = add(p(0), sub(p(1), p(0)), 0.5); let c = n.f[0]; for i in 0..c as i32 { let q = add(m, u, (i as f32 - (c - 1.0) / 2.0) * (5.0 + thin.base * 2.2)); Self::path(thin, &[add(q, v, 10.0), add(q, v, -10.0)], 0, out); } }
             _ => {
                 let r = n.pen.base * 1.55 + 1.2; out.push(Seg { a: me, b: me, r: [r, r], d: [1.0, 1.0] });
                 if n.name != 0 {
@@ -229,7 +231,7 @@ impl Geo {
                     for s in self.n.iter().filter(|s| s.k == K::Circle && s.vis) { let o = pos[s.i[0] as usize]; if s.i[0] != id && (dist(o, me) - dist(o, pos[s.i[1] as usize])).abs() < 1.0 { d = add(d, norm(sub(me, o)), 0.9); } }
                     let d = if len(d) < 0.25 { [-0.75, 0.65] } else { norm(d) }; let h = 30.0; let q = add(me, d, 27.0 + n.pen.base);
                     let w = Pen { base: (n.pen.base * 0.75).clamp(1.2, 4.0), ..n.pen };
-                    for l in glyph_lines(n.name as char) { let v: Vec<P> = l.iter().map(|g| [q[0] + (g[0] - 0.4) * h, q[1] + (g[1] - 0.5) * h]).collect(); if v.len() > 6 { Self::path(w, &v, false, out); } else { for e in v.windows(2) { Self::path(w, e, false, out); } } }
+                    for l in glyph_lines(n.name as char) { let v: Vec<P> = l.iter().map(|g| [q[0] + (g[0] - 0.4) * h, q[1] + (g[1] - 0.5) * h]).collect(); if v.len() > 6 { Self::path(w, &v, 0, out); } else { for e in v.windows(2) { Self::path(w, e, 0, out); } } }
                 }
             }
         }
