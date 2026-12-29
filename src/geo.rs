@@ -210,7 +210,7 @@ impl Geo {
         match n.k {
             K::Free => *m = to,
             K::P3 if n.i[2] == 0 => { self.drag3(id, delta); }
-            K::Base => { m[0] = n.f[0] + delta[0] * 0.007; m[1] = (n.f[1] + delta[1] * 0.007).clamp(-1.5708, 1.5708); }
+            K::Base => { m[0] = n.f[0] + delta[0] * 0.007; m[1] = (n.f[1] + delta[1] * 0.005).clamp(0.04, 1.5708); }
             K::Rim => { if let Some(Snap::New(_, _, f)) = self.rim_at(&pos, to, 1e6) { self.n[id as usize].f = f; } }
             K::Grid => { let v = self.tick(n.i[0], to, &pos); self.n[id as usize].f = v; }
             K::Off => { m[0] += delta[0]; m[1] += delta[1]; }
@@ -361,6 +361,10 @@ impl Geo {
                     // nhãn nằm phía ít cạnh nhất
                     let mut d = [0.0f32; 2];
                     for s in self.n.iter().filter(|s| s.k == K::Seg && s.vis) { for (x, y) in [(0, 1), (1, 0)] { if s.i[x] == id { let u = norm(sub(pos[s.i[y] as usize], me)); if u[0].is_finite() { d = add(d, u, -1.0); } } } }
+                    // từ hai cạnh trở lên: đặt nhãn vào giữa khe rộng nhất giữa các cạnh
+                    let mut t: Vec<f32> = vec![]; let mut ray = |q: P| { if dist(q, me) > 1.0 { t.push((q[1] - me[1]).atan2(q[0] - me[0])); } };
+                    for s in self.n.iter().filter(|s| s.vis) { if s.k == K::Seg { let (a, b) = (pos[s.i[0] as usize], pos[s.i[1] as usize]); if a[0].is_finite() && b[0].is_finite() && dist_seg(me, a, b) < 1.0 { ray(a); ray(b); } } else if s.k == K::Cut && s.i[1..].contains(&id) { for j in &s.i[1..] { ray(pos[*j as usize]); } } }
+                    if t.len() > 1 { t.sort_by(f32::total_cmp); let tau = std::f32::consts::TAU; let (mut g, mut at) = (0.0, 0.0); for k in 0..t.len() { let w = if k + 1 < t.len() { t[k + 1] - t[k] } else { t[0] + tau - t[k] }; if w > g + 0.02 { g = w; at = t[k] + w / 2.0; } } d = [at.cos(), at.sin()]; }
                     for s in self.n.iter().filter(|s| s.k == K::Circle && s.vis) { let o = pos[s.i[0] as usize]; if s.i[0] != id && (dist(o, me) - dist(o, pos[s.i[1] as usize])).abs() < 1.0 { d = add(d, norm(sub(me, o)), 0.9); } }
                     let d = if len(d) < 0.25 { [-0.75, 0.65] } else { norm(d) }; let h = 30.0; let q = add(me, d, 27.0 + n.pen.base);
                     let w = Pen { base: (n.pen.base * 0.75).clamp(1.2, 4.0), ..n.pen };
