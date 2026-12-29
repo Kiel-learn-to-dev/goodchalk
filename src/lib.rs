@@ -29,23 +29,35 @@ pub struct Feel {
     pub contrast: f32,
     /// nét kéo xuống tự đậm hơn nét đưa lên
     pub direction: bool,
+    /// loại đầu bút, xem `KINDS`
+    pub kind: u8,
 }
+pub const KINDS: [&str; 5] = ["Phấn mịn", "Phấn thường", "Bút trơn", "Thư pháp", "Dạ quang"];
+pub const FINE: u8 = 0; pub const SOLID: u8 = 2; pub const CHISEL: u8 = 3; pub const MARKER: u8 = 4;
+/// Vị trí ba màu hay dùng trong bảng 30 màu.
+pub const WHITE: u8 = 0; pub const YELLOW: u8 = 13; pub const CYAN: u8 = 19;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Pt { pub x: f32, pub y: f32, pub p: f32 }
 
 /// Dựng nét dần theo từng điểm bút. Chi phí mỗi điểm không phụ thuộc độ dài nét.
-pub struct Builder { base: f32, feel: Feel, pts: Vec<Pt>, dir: f32, last: Option<([f32; 2], f32, f32)>, raw: Pt }
+pub struct Builder { base: f32, feel: Feel, pts: Vec<Pt>, dir: [f32; 2], last: Option<([f32; 2], f32, f32)>, raw: Pt }
 
 impl Builder {
     pub fn new(base: f32, feel: Feel, p: Pt) -> Self {
-        Builder { base, feel, pts: vec![p], dir: 0.0, last: None, raw: p }
+        Builder { base, feel, pts: vec![p], dir: [0.0; 2], last: None, raw: p }
     }
     fn shape(&self, p: f32) -> (f32, f32) {
         let p = p.clamp(0.0, 1.0);
         let k = self.feel.contrast;
+        match self.feel.kind {
+            MARKER => return (self.base, 1.0),
+            // đầu vát 45°: rộng nhất khi kéo chéo xuống phải, mảnh nhất khi đưa chéo lên
+            CHISEL => { let c = ((self.dir[0] + self.dir[1]) * 0.7071).abs().min(1.0); return (self.base * (0.20 + 0.95 * c) * (1.0 + 0.5 * k * (p - 0.5)), 1.0); }
+            _ => {}
+        }
         let mut w = 1.0 + k * ((0.32 + 1.36 * p.powf(0.85)) - 1.0);
-        if self.feel.direction { w *= 1.0 + 0.34 * self.dir; }
+        if self.feel.direction { w *= 1.0 + 0.34 * self.dir[1]; }
         (self.base * w.max(0.22), (0.50 + 0.62 * p).min(1.0))
     }
     /// Thêm một điểm thô, đẩy các đoạn đã chốt vào `out`.
@@ -57,7 +69,8 @@ impl Builder {
         let n = Pt { x: l.x + (raw.x - l.x) * 0.72, y: l.y + (raw.y - l.y) * 0.72, p: l.p + (raw.p - l.p) * 0.45 };
         let len = (n.x - l.x).hypot(n.y - l.y).max(1e-3);
         let g = (len / 24.0).min(1.0);
-        self.dir += ((n.y - l.y) / len - self.dir) * g.max(0.08);
+        let g = if self.pts.len() == 1 { 1.0 } else { g.max(0.08) };
+        self.dir[0] += ((n.x - l.x) / len - self.dir[0]) * g; self.dir[1] += ((n.y - l.y) / len - self.dir[1]) * g;
         self.pts.push(n);
         let k = self.pts.len();
         if k == 2 {
@@ -91,7 +104,7 @@ impl Builder {
 }
 fn mid(a: Pt, b: Pt) -> Pt { Pt { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5, p: (a.p + b.p) * 0.5 } }
 
-pub struct Stroke { pub color: u8, pub first: u32, pub count: u32, pub bbox: Rect, pub alive: bool }
+pub struct Stroke { pub color: u8, pub kind: u8, pub first: u32, pub count: u32, pub bbox: Rect, pub alive: bool }
 
 #[derive(Clone)]
 pub enum Op { Add(u32), Erase(Vec<u32>) }
@@ -103,7 +116,7 @@ pub struct Board {
     grid: std::collections::HashMap<(i32, i32), Vec<u32>>, undo: Vec<Op>, redo: Vec<Op>, pub bottom: f32,
 }
 impl Board {
-    pub fn add(&mut self, color: u8, segs: &[Seg]) -> u32 {
+    pub fn add(&mut self, color: u8, kind: u8, segs: &[Seg]) -> u32 {
         let id = self.strokes.len() as u32;
         let mut bbox = Rect::EMPTY;
         let mut seen: Vec<(i32, i32)> = Vec::new();
@@ -117,7 +130,7 @@ impl Board {
             }
         }
         for c in seen { self.grid.entry(c).or_default().push(id); }
-        self.strokes.push(Stroke { color, first: self.segs.len() as u32, count: segs.len() as u32, bbox, alive: true });
+        self.strokes.push(Stroke { color, kind, first: self.segs.len() as u32, count: segs.len() as u32, bbox, alive: true });
         self.segs.extend_from_slice(segs);
         self.alive += 1; self.bottom = self.bottom.max(bbox.y1);
         self.undo.push(Op::Add(id)); self.redo.clear();
@@ -160,15 +173,16 @@ impl Board {
 /// Chia nét thành các lượt vẽ gộp: nét chồng lên nhau luôn nằm ở lượt sau, nên hình
 /// giống hệt vẽ từng nét một nhưng tốn ít lượt hơn nhiều.
 pub fn layers(b: &Board, ids: &[u32], pad: f32) -> Vec<Vec<u32>> {
-    let mut lv = vec![0usize; ids.len()]; let mut out: Vec<[Vec<u32>; 4]> = vec![];
+    let mut lv = vec![0usize; ids.len()]; let mut out: Vec<Vec<((u8, u8), Vec<u32>)>> = vec![];
     for i in 0..ids.len() {
         let s = &b.strokes[ids[i] as usize];
         let r = Rect { x0: s.bbox.x0 - pad, y0: s.bbox.y0 - pad, x1: s.bbox.x1 + pad, y1: s.bbox.y1 + pad };
         lv[i] = (0..i).filter(|&j| b.strokes[ids[j] as usize].bbox.hits(&r)).map(|j| lv[j] + 1).max().unwrap_or(0);
-        if out.len() <= lv[i] { out.push(Default::default()); }
-        out[lv[i]][s.color as usize].push(ids[i]);
+        if out.len() <= lv[i] { out.push(vec![]); }
+        let (l, k) = (&mut out[lv[i]], (s.color, s.kind));
+        match l.iter_mut().find(|g| g.0 == k) { Some(g) => g.1.push(ids[i]), None => l.push((k, vec![ids[i]])) }
     }
-    out.into_iter().flatten().filter(|v| !v.is_empty()).collect()
+    out.into_iter().flatten().map(|g| g.1).collect()
 }
 
 pub fn dist_seg(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
@@ -288,10 +302,10 @@ pub fn fill(board: &mut Board, n: usize, y0: f32, feel: Feel) {
         for l in glyph_lines(c) {
             if left == 0 { break; }
             let s = stroke_from(&sample_line(&l, [x, y + (rng.f() - 0.5) * 5.0], h, &mut rng), 3.0, feel);
-            board.add(color, &s); left -= 1;
+            board.add(color, feel.kind, &s); left -= 1;
         }
         x += 36.0;
-        if x > PAGE_W - 170.0 { x = 150.0; y += 55.0; color = match (rng.f() * 6.0) as u8 { 0 => 1, 1 => 2, _ => 0 }; }
+        if x > PAGE_W - 170.0 { x = 150.0; y += 55.0; color = match (rng.f() * 6.0) as u8 { 0 => YELLOW, 1 => CYAN, _ => WHITE }; }
     }
 }
 
@@ -301,8 +315,8 @@ pub fn percentile(v: &[f32], q: f32) -> f32 {
     s[((s.len() - 1) as f32 * q).round() as usize]
 }
 
-/// Vân mặt bảng lát kín được: nhiễu hạt mịn trộn hạt thô, phân bố đều 0..255.
-pub fn grain(n: usize) -> Vec<u8> {
+/// Vân mặt bảng lát kín được, phân bố đều 0..255. `blotch` = độ loang thành mảng, 0 là hạt mịn đều.
+pub fn grain(n: usize, blotch: f32) -> Vec<u8> {
     let mut r = Rng(0x1234567);
     let white: Vec<f32> = (0..n * n).map(|_| r.f()).collect();
     let at = |x: i32, y: i32| white[(y.rem_euclid(n as i32) as usize) * n + x.rem_euclid(n as i32) as usize];
@@ -310,7 +324,7 @@ pub fn grain(n: usize) -> Vec<u8> {
         let (x, y) = ((i % n) as i32, (i / n) as i32);
         let mut s = 0.0; for dy in -1..=1 { for dx in -1..=1 { s += at(x + dx, y + dy) * if dx == 0 && dy == 0 { 2.0 } else { 0.7 }; } }
         let mut c = 0.0; for dy in -3..=3 { for dx in -3..=3 { c += at(x + dx + 91, y + dy + 37); } }
-        (s / 7.6 + (c / 49.0 - 0.5) * 1.1, i)
+        (s / 7.6 + (c / 49.0 - 0.5) * blotch, i)
     }).collect();
     v.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut o = vec![0u8; n * n];
@@ -321,7 +335,7 @@ pub fn grain(n: usize) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const F: Feel = Feel { contrast: 0.8, direction: false };
+    const F: Feel = Feel { contrast: 0.8, direction: false, kind: 1 };
     #[test] fn tangent_is_perpendicular_and_equal() {
         for m in [[500.0, 90.0], [-300.0, 20.0], [101.0, 0.0]] {
             let (a, b) = tangents([0.0, 0.0], 100.0, m).unwrap();
@@ -337,8 +351,13 @@ mod tests {
         let s = |p| stroke_from(&(0..20).map(|i| Pt { x: i as f32 * 5.0, y: 0.0, p }).collect::<Vec<_>>(), 3.0, F)[8].r[1];
         assert!(s(0.9) > 1.8 * s(0.2));
     }
+    #[test] fn chisel_depends_on_direction() {
+        let f = Feel { contrast: 0.0, direction: false, kind: CHISEL };
+        let s = |x: f32, y: f32| stroke_from(&(0..20).map(|i| Pt { x: x * i as f32 * 6.0, y: y * i as f32 * 6.0, p: 0.5 }).collect::<Vec<_>>(), 5.0, f).last().unwrap().r[0];
+        assert!(s(1.0, 1.0) > 4.0 * s(1.0, -1.0));
+    }
     #[test] fn direction_thickens_down() {
-        let f = Feel { contrast: 0.5, direction: true };
+        let f = Feel { contrast: 0.5, direction: true, kind: 0 };
         let s = |k: f32| stroke_from(&(0..30).map(|i| Pt { x: 0.0, y: k * i as f32 * 6.0, p: 0.5 }).collect::<Vec<_>>(), 3.0, f).last().unwrap().r[0];
         assert!(s(1.0) > 1.5 * s(-1.0));
     }
@@ -375,5 +394,5 @@ mod tests {
         for (i, &x) in ids.iter().enumerate() { for &y in &ids[i + 1..] { if b.strokes[x as usize].bbox.hits(&b.strokes[y as usize].bbox) { assert!(pos(x) < pos(y)); } } }
         assert!(l.len() * 5 < ids.len(), "{} luot cho {} net", l.len(), ids.len());
     }
-    #[test] fn grain_uniform() { let g = grain(128); assert_eq!(g.iter().filter(|&&x| x < 128).count(), 128 * 64); }
+    #[test] fn grain_uniform() { let g = grain(128, 1.1); assert_eq!(g.iter().filter(|&&x| x < 128).count(), 128 * 64); }
 }

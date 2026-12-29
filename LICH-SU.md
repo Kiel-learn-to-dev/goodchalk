@@ -7,4 +7,6 @@ Kiểm thử phần tính: `cargo test --lib`. Tự đo: `BangPhan.exe --do`, k�
 - `src/gpu.rs`, `src/shader.hlsl`: ô mực giữ sẵn, vân phấn
 - `src/app.rs`: cửa sổ, bút, thanh công cụ, tự đo
 
-Chưa có: lưu bài, thước thẳng, thước đo độ, compa, dán ảnh, PDF.
+Bút: 10 ô, mỗi ô nhớ loại đầu, màu, cỡ, thanh đậm; lưu ở %LOCALAPPDATA%\BangPhan-but.txt.
+
+Chưa có: lưu bài, chế độ hình, thước thẳng, thước đo độ, compa, dán ảnh, PDF.

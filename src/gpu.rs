@@ -11,11 +11,13 @@ use windows::Win32::Graphics::Dxgi::{Common::*, *};
 
 pub const TILE: i32 = 512;
 const DYN: usize = 8192;
-pub const COLORS: [[f32; 4]; 4] = [[0.96, 0.97, 0.94, 1.0], [1.0, 0.902, 0.0, 1.0], [0.18, 0.941, 1.0, 1.0], [1.0, 0.62, 0.72, 1.0]];
+const fn hex(c: u32) -> [f32; 4] { [(c >> 16 & 255) as f32 / 255.0, (c >> 8 & 255) as f32 / 255.0, (c & 255) as f32 / 255.0, 1.0] }
+/// 30 màu có sẵn, xếp 3 hàng 10 màu.
+pub const COLORS: [[f32; 4]; 30] = [hex(0xF5F7F0), hex(0xD0D3D0), hex(0x9EA39F), hex(0x5A5F5C), hex(0x101412), hex(0xFFF3D6), hex(0xFFC9D3), hex(0xFF9EB8), hex(0xFF5FA8), hex(0xFF3B3B), hex(0xFF6A3D), hex(0xFF9A2E), hex(0xFFC21F), hex(0xFFE600), hex(0xFFF57A), hex(0xC6F24E), hex(0x5BE05B), hex(0x9BF2C0), hex(0x2FD3B0), hex(0x2EF0FF), hex(0x8FD8FF), hex(0x4AA8FF), hex(0x2F6BFF), hex(0x1E3FA8), hex(0xC9B8FF), hex(0x9A6BFF), hex(0xC04DFF), hex(0x9A6034), hex(0xD9AE7A), hex(0x8C1F38)];
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
-struct Cb { origin: [f32; 2], zoom: f32, grain: f32, target: [f32; 2], page: [f32; 2], color: [f32; 4], rect: [f32; 4] }
+struct Cb { origin: [f32; 2], zoom: f32, kind: f32, target: [f32; 2], page: [f32; 2], color: [f32; 4], rect: [f32; 4] }
 
 pub struct Tex { pub rtv: ID3D11RenderTargetView, pub srv: ID3D11ShaderResourceView, tex: ID3D11Texture2D }
 struct Tile { t: Tex, used: u64, valid: bool }
@@ -35,7 +37,7 @@ pub struct Gpu {
     segb: ID3D11Buffer, seg_cap: usize, seg_len: usize,
     tile_mask: Tex, wet: Option<Tex>, tail: Option<Tex>, wet_drawn: usize, wet_view: Option<View>,
     tiles: HashMap<(i32, i32), Tile>, pool: Vec<Tex>, tile_key: (f32, f32), frame: u64,
-    pub d2: ID2D1DeviceContext, dw: IDWriteFactory, pub grain_amt: f32,
+    pub d2: ID2D1DeviceContext, dw: IDWriteFactory,
 }
 
 fn sv(b: &ID3DBlob) -> &[u8] { unsafe { std::slice::from_raw_parts(b.GetBufferPointer() as *const u8, b.GetBufferSize()) } }
@@ -114,10 +116,11 @@ impl Gpu {
         dev.CreateRasterizerState(&D3D11_RASTERIZER_DESC { FillMode: D3D11_FILL_SOLID, CullMode: D3D11_CULL_NONE, DepthClipEnable: true.into(), ..Default::default() }, Some(&mut rast))?;
         let mut samp = None;
         dev.CreateSamplerState(&D3D11_SAMPLER_DESC { Filter: D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT, AddressU: D3D11_TEXTURE_ADDRESS_WRAP, AddressV: D3D11_TEXTURE_ADDRESS_WRAP, AddressW: D3D11_TEXTURE_ADDRESS_WRAP, MaxLOD: f32::MAX, ComparisonFunc: D3D11_COMPARISON_NEVER, ..Default::default() }, Some(&mut samp))?;
-        let gd = bangphan::grain(512);
-        let td = D3D11_TEXTURE2D_DESC { Width: 512, Height: 512, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_R8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_IMMUTABLE, BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32, ..Default::default() };
+        let (g0, g1) = (bangphan::grain(512, 1.1), bangphan::grain(512, 0.15));
+        let gd: Vec<u8> = g0.iter().zip(&g1).flat_map(|(a, b)| [*a, *b]).collect();
+        let td = D3D11_TEXTURE2D_DESC { Width: 512, Height: 512, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_R8G8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_IMMUTABLE, BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32, ..Default::default() };
         let (mut gt, mut gs) = (None, None);
-        dev.CreateTexture2D(&td, Some(&D3D11_SUBRESOURCE_DATA { pSysMem: gd.as_ptr() as _, SysMemPitch: 512, SysMemSlicePitch: 0 }), Some(&mut gt))?;
+        dev.CreateTexture2D(&td, Some(&D3D11_SUBRESOURCE_DATA { pSysMem: gd.as_ptr() as _, SysMemPitch: 1024, SysMemSlicePitch: 0 }), Some(&mut gt))?;
         let gt: ID3D11Texture2D = gt.unwrap(); dev.CreateShaderResourceView(&gt, None, Some(&mut gs))?;
         let f2: ID2D1Factory1 = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
         let d2 = f2.CreateDevice(&dx)?.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
@@ -129,7 +132,7 @@ impl Gpu {
             segb: buffer(&dev, seg_cap * 32, D3D11_BIND_VERTEX_BUFFER, false)?, seg_cap, seg_len: 0, tile_mask: tex(&dev, TILE, TILE, DXGI_FORMAT_R8G8_UNORM)?,
             dev, ctx, swap, wait, adapter, back: None, w, h, vs_seg: vs_seg.unwrap(), vs_quad: vs_quad.unwrap(), ps_seg, ps_board, ps_ink, ps_copy, layout: layout.unwrap(),
             rast: rast.unwrap(), grain: gs.unwrap(), samp: samp.unwrap(), wet: None, tail: None, wet_drawn: 0, wet_view: None,
-            tiles: HashMap::new(), pool: vec![], tile_key: (0.0, 0.0), frame: 0, d2, dw: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?, grain_amt: 0.75,
+            tiles: HashMap::new(), pool: vec![], tile_key: (0.0, 0.0), frame: 0, d2, dw: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?,
         };
         g.size_targets()?;
         Ok(g)
@@ -208,7 +211,7 @@ impl Gpu {
         c.Draw(4, 0);
     }
     fn cb0(&self, o: [f32; 2], v: &View, w: i32, h: i32) -> Cb {
-        Cb { origin: o, zoom: v.zoom, grain: self.grain_amt, target: [w as f32, h as f32], page: [PAGE_W, v.page_h], color: [0.0; 4], rect: [0.0, 0.0, w as f32, h as f32] }
+        Cb { origin: o, zoom: v.zoom, kind: 0.0, target: [w as f32, h as f32], page: [PAGE_W, v.page_h], color: [0.0; 4], rect: [0.0, 0.0, w as f32, h as f32] }
     }
     /// Chồng một nhóm nét cùng màu, không đè nhau, lên một ô đã có.
     unsafe fn ink_tile(&self, k: (i32, i32), t: &Tex, b: &Board, ids: &[u32], v: &View) {
@@ -217,7 +220,7 @@ impl Gpu {
         for &i in ids { let q = b.strokes[i as usize].bbox; bb = Rect { x0: bb.x0.min(q.x0), y0: bb.y0.min(q.y0), x1: bb.x1.max(q.x1), y1: bb.y1.max(q.y1) }; }
         let r = |x: f32, o: f32| (x * v.zoom - o).clamp(0.0, TILE as f32);
         c.rect = [r(bb.x0, o[0]).floor(), r(bb.y0, o[1]).floor(), r(bb.x1, o[0]).ceil(), r(bb.y1, o[1]).ceil()];
-        c.color = COLORS[b.strokes[ids[0] as usize].color as usize];
+        let s0 = &b.strokes[ids[0] as usize]; c.color = COLORS[s0.color as usize]; c.kind = s0.kind as f32;
         self.cbuf(c);
         self.to(&self.tile_mask.rtv, TILE, TILE);
         self.ctx.ClearRenderTargetView(&self.tile_mask.rtv, &[0.0; 4]);
@@ -241,7 +244,7 @@ impl Gpu {
         t.valid = true; t.used = self.frame; self.tiles.insert(k, t); Ok(())
     }
     /// Vẽ một khung. Trả về true nếu còn ô chưa dựng xong.
-    pub unsafe fn frame(&mut self, b: &Board, v: &View, wet: Option<(&[Seg], Seg, u8)>, figs: &[(&[Seg], u8)], panels: &[(&Panel, f32, f32)], prefetch: bool) -> Result<bool> {
+    pub unsafe fn frame(&mut self, b: &Board, v: &View, wet: Option<(&[Seg], Seg, u8, u8)>, figs: &[(&[Seg], u8, u8)], panels: &[(&Panel, f32, f32)], samples: &[(Vec<Seg>, u8, u8)], prefetch: bool) -> Result<bool> {
         self.frame += 1; self.begin(); self.sync_segs(&b.segs)?;
         if self.tile_key != (v.zoom, v.page_h) { self.drop_tiles(); self.tile_key = (v.zoom, v.page_h); }
         let (tx0, tx1) = ((v.ox.max(0.0) as i32).div_euclid(TILE), ((v.ox + self.w as f32).min(PAGE_W * v.zoom) as i32 - 1).div_euclid(TILE));
@@ -267,7 +270,7 @@ impl Gpu {
 
         let back = self.back.clone().unwrap(); let (w, h) = (self.w, self.h); let o = [v.ox, v.oy];
         // nét đang viết: chỉ vẽ thêm đoạn mới vào mặt nạ
-        if let Some((segs, _, _)) = wet {
+        if let Some((segs, _, _, _)) = wet {
             let wt = self.wet.as_ref().unwrap();
             self.cbuf(self.cb0(o, v, w, h)); self.to(&wt.rtv, w, h);
             if self.wet_view != Some(*v) || self.wet_drawn > segs.len() { self.ctx.ClearRenderTargetView(&wt.rtv, &[0.0; 4]); self.wet_drawn = 0; self.wet_view = Some(*v); }
@@ -282,20 +285,23 @@ impl Gpu {
             match self.tiles.get(&(x, y)) { Some(t) => self.quad(&self.ps_copy, &self.bnone, &[Some(t.t.srv.clone())]), None => self.quad(&self.ps_board, &self.bnone, &[]) }
         } }
         let tl = self.tail.as_ref().unwrap();
-        let over = |list: &[Seg], bb: Rect, color: u8, base: Option<ID3D11ShaderResourceView>| {
-            let mut c = self.cb0(o, v, w, h);
+        let over = |list: &[Seg], bb: Rect, color: u8, kind: u8, v: &View, base: Option<ID3D11ShaderResourceView>| {
+            let mut c = self.cb0([v.ox, v.oy], v, w, h); c.kind = kind as f32;
             c.rect = [(bb.x0 * v.zoom - v.ox).floor().max(0.0), (bb.y0 * v.zoom - v.oy).floor().max(0.0), (bb.x1 * v.zoom - v.ox).ceil().min(w as f32), (bb.y1 * v.zoom - v.oy).ceil().min(h as f32)];
             if c.rect[2] <= c.rect[0] || c.rect[3] <= c.rect[1] { return; }
             c.color = COLORS[color as usize]; self.cbuf(c);
             self.to(&tl.rtv, w, h); self.ctx.ClearRenderTargetView(&tl.rtv, &[0.0; 4]); self.dyn_segs(list);
             self.to(&back, w, h); self.quad(&self.ps_ink, &self.bover, &[Some(tl.srv.clone()), base, Some(self.grain.clone())]);
         };
-        for (l, c) in figs { let mut bb = Rect::EMPTY; for s in *l { bb.add_seg(s); } over(l, bb, *c, None); }
-        if let Some((segs, tail, color)) = wet { let mut bb = Rect::EMPTY; for s in segs { bb.add_seg(s); } bb.add_seg(&tail); over(&[tail], bb, color, Some(self.wet.as_ref().unwrap().srv.clone())); }
+        for (l, c, k) in figs { let mut bb = Rect::EMPTY; for s in *l { bb.add_seg(s); } over(l, bb, *c, *k, v, None); }
+        if let Some((segs, tail, color, kind)) = wet { let mut bb = Rect::EMPTY; for s in segs { bb.add_seg(s); } bb.add_seg(&tail); over(&[tail], bb, color, kind, v, Some(self.wet.as_ref().unwrap().srv.clone())); }
         for (p, x, y) in panels {
             let mut c = self.cb0(o, v, w, h); c.rect = [*x, *y, x + p.w, y + p.h]; self.cbuf(c);
             self.quad(&self.ps_copy, &self.bover, &[Some(p.t.srv.clone())]);
         }
+        // nét mẫu trong bảng chọn bút, vẽ bằng đúng lớp mực của bảng
+        let sv = View { ox: 0.0, oy: 0.0, zoom: 1.0, page_h: 1e6 };
+        for (l, c, k) in samples { let mut bb = Rect::EMPTY; for s in l { bb.add_seg(s); } over(l, bb, *c, *k, &sv, None); }
         Ok(more)
     }
     pub unsafe fn present(&self) -> Result<()> { self.swap.Present(1, DXGI_PRESENT(0)).ok() }

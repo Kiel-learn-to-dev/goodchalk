@@ -1,5 +1,5 @@
 cbuffer C : register(b0) {
-  float2 origin; float zoom; float grainAmt;   // origin: góc trên trái của đích, tính theo px của trang
+  float2 origin; float zoom; float kind;       // origin: góc trên trái của đích, tính theo px của trang
   float2 target; float2 page;                  // kích thước đích (px); khổ trang (đơn vị bảng)
   float4 color;
   float4 rect;                                 // vùng vẽ (px của đích)
@@ -40,13 +40,21 @@ float4 ps_board(float4 pos:SV_Position):SV_Target {
   if(any(p<0)||any(p>page)) c=float3(0.02,0.17,0.09);
   return float4(c,1);
 }
-Texture2D<float> gt : register(t2);
+Texture2D<float2> gt : register(t2);
 float4 ps_ink(float4 pos:SV_Position):SV_Target {
   int3 k=int3(pos.xy,0);
   float2 m=max(t0.Load(k).rg,t1.Load(k).rg);
-  // vân gắn vào mặt bảng nên hai nét đi qua cùng chỗ sẽ lộ cùng các lỗ
-  float g=gt.Sample(smp,(pos.xy+origin)/zoom/(512*1.25))*0.95;
-  float a=m.r*lerp(1,smoothstep(g-0.20,g+0.12,m.g),grainAmt)*0.97;
-  return float4(color.rgb*a,a);
+  float2 p=(pos.xy+origin)/zoom;   // vân gắn vào mặt bảng, không trôi theo nét
+  float a=m.r; float3 c=color.rgb;
+  if(kind<0.5) {
+    // phấn mịn: thân nét đặc và đều, mép gọn; chỉ chỗ nhẹ tay mới lộ hạt rất nhỏ
+    float g=gt.Sample(smp,p/(512*0.8)).g, u=gt.Sample(smp,p/(512*3.1)).r;
+    a*=smoothstep(g*0.58-0.30,g*0.58+0.16,m.g)*(0.97+0.03*(1-g));
+    c*=0.975+0.035*u;
+  } else if(kind<1.5) {
+    float g=gt.Sample(smp,p/(512*1.05)).r*0.80;
+    a*=lerp(1,smoothstep(g-0.22,g+0.14,m.g),0.8)*0.97;
+  } else if(kind>3.5) { a*=0.36; return float4(c*a,a*0.35); }  // sáng lên trên nền bảng thay vì xỉn đi
+  return float4(c*a,a);
 }
 float4 ps_copy(float4 pos:SV_Position):SV_Target { return t0.Load(int3(pos.xy-rect.xy,0)); }
