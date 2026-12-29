@@ -10,5 +10,5 @@ fn main() {
     o += "</g><g fill='none' stroke-linecap='round'>"; y0 = 0.0;
     for b in &r.pages { for (i, s) in b.strokes.iter().enumerate() { if de::is_mark(b, i as u32) { continue; } let c = if s.color == YELLOW { "#ffe600" } else { "#f5f7f0" }; let v = &b.segs[s.first as usize..(s.first + s.count) as usize]; let mut p = String::new(); let mut last = [f32::NAN; 2]; for g in v { if g.a != last { p += &format!("M{:.1} {:.1}", g.a[0], g.a[1] + y0); } p += &format!("L{:.1} {:.1}", g.b[0], g.b[1] + y0); last = g.b; } let w = v.iter().map(|g| g.r[0]).sum::<f32>() / v.len().max(1) as f32 * 2.0; o += &format!("<path d='{p}' stroke='{c}' stroke-width='{w:.1}'/>"); }
         for p in de::parts(b) { o += &format!("<path d='M20 {0}V{1}' stroke='#f80' stroke-width='6'/>", p.y0 + y0 + 6.0, p.y1 + y0 - 6.0); } y0 += page_height(b.bottom) + GAP; }
-    std::fs::write(&a[2], o + "</g></svg>").unwrap();
+    std::fs::write(&a[2], o + "</g></svg>").unwrap(); let mut col = [[0.96, 0.97, 0.94, 1.0]; 30]; col[YELLOW as usize] = [1.0, 0.9, 0.0, 1.0]; let v: Vec<&Board> = r.pages.iter().collect(); for (p, n) in [(pdf::Paper::Board, "bang.pdf"), (pdf::Paper::White, "in.pdf")] { std::fs::write(a[2].replace("svg", n), pdf::export(&v, p, &col, |_| None)).unwrap(); }
 }

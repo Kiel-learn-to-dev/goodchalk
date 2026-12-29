@@ -1,10 +1,11 @@
 //! Phần tính toán của trang thử, không phụ thuộc Windows để kiểm thử được ở mọi máy.
 //! Đơn vị: "đơn vị bảng", cùng thang với trang Scrble (rộng 2500).
 
-pub mod dung;
+pub mod bpt; pub mod dung;
 pub mod chu;
 pub mod de;
 pub mod geo;
+pub mod pdf;
 pub mod sound;
 pub mod store;
 pub mod tex;
@@ -231,8 +232,9 @@ impl Board {
         let mut r: Vec<Rect> = o.off.iter().map(|&i| self.set(i, !fwd)).collect(); r.extend(o.on.iter().map(|&i| self.set(i, fwd))); r
     }
     /// Thay hình sống bằng bản mới: chỉ dựng lại những nút thay đổi. Trả về vùng cần vẽ lại.
-    pub fn set_geo(&mut self, mut new: Geo, dirty: &[bool], mut extra: Op) -> Vec<Rect> {
-        let old = self.geo.clone(); let pos = new.eval(); let mut r = vec![];
+    pub fn set_geo(&mut self, new: Geo, dirty: &[bool], extra: Op) -> Vec<Rect> { let old = self.geo.clone(); self.set_geo_after(new, old, dirty, extra) }
+    fn set_geo_after(&mut self, mut new: Geo, old: Rc<Geo>, dirty: &[bool], mut extra: Op) -> Vec<Rect> {
+        let pos = new.eval(); let mut r = vec![];
         for i in 0..new.n.len() {
             let fresh = new.n[i].item == NONE && new.n[i].vis; let gone = !new.n[i].vis && new.n[i].item != NONE;
             if !(fresh || gone || dirty.get(i).copied().unwrap_or(false)) { continue; }
@@ -246,16 +248,18 @@ impl Board {
     /// Nút hình sống ứng với một vật.
     pub fn node_of(&self, item: u32) -> Option<u32> { self.geo.n.iter().position(|n| n.item == item && n.vis).map(|i| i as u32) }
     /// Xong một lượt tẩy: vật thuộc hình sống thì đánh dấu đã xóa để không tự hiện lại.
-    pub fn commit_erase(&mut self, off: Vec<u32>, on: Vec<u32>) {
-        if off.is_empty() { return; }
+    pub fn commit_erase(&mut self, off: Vec<u32>, on: Vec<u32>) -> Vec<Rect> {
+        if off.is_empty() { return vec![]; }
         // mảnh sinh ra rồi lại bị tẩy ngay trong lượt này thì không cần nhớ
         let on2: Vec<u32> = on.iter().copied().filter(|i| !off.contains(i)).collect(); let off2: Vec<u32> = off.iter().copied().filter(|i| !on.contains(i)).collect();
         let mut op = Op { off: off2, on: on2, geo: None };
         if op.off.iter().any(|&i| self.node_of(i).is_some()) {
-            let old = self.geo.clone(); let mut g = (*old).clone(); for n in &mut g.n { if n.item != NONE && op.off.contains(&n.item) { n.vis = false; n.item = NONE; } }
+            let old = self.geo.clone(); let mut g = (*old).clone(); for n in &mut g.n { if n.item != NONE && op.off.contains(&n.item) { n.vis = false; n.item = NONE; } } g.orphan();
+            // bỏ một đường thì vùng nó che phải được các đường sau gạch lại
+            let d = g.rehatch(&old); if d.iter().any(|d| *d) { return self.set_geo_after(g, old, &d, op); }
             let g = Rc::new(g); self.geo = g.clone(); self.log.push(Log::Geo); op.geo = Some((old, g));
         }
-        self.push_op(op);
+        self.push_op(op); vec![]
     }
     /// Dời, phóng, chép hoặc đổi màu một nhóm. Hình sống dời cả hình. Trả về (nhóm mới, vùng vẽ lại).
     pub fn transform(&mut self, ids: &[u32], x: Xf, copy: bool, recolor: Option<u8>) -> (Vec<u32>, Vec<Rect>) {
@@ -265,11 +269,11 @@ impl Board {
         if geo.is_empty() { self.push_op(op); return (out, r); }
         let mut g = (*self.geo).clone(); let mut roots: Vec<u32> = geo.iter().flat_map(|&n| g.roots(n)).collect(); roots.sort_unstable(); roots.dedup();
         let moved = x != Xf { k: 1.0, d: [0.0; 2] }; let mut d = vec![false; g.n.len()];
-        if moved { for &q in &roots { g.n[q as usize].f = x.at(g.n[q as usize].f); } d = g.affected(&roots); if x.k != 1.0 { for (n, d) in g.n.iter_mut().zip(&d) { if *d { n.pen.base = (n.pen.base * x.k).max(0.6); } } } }
+        if moved { for &q in &roots { g.n[q as usize].f = x.at(g.n[q as usize].f); } d = g.affected(&roots); if x.k != 1.0 { g.scale(&d, x.k); for (n, d) in g.n.iter_mut().zip(&d) { if *d { n.pen.base = (n.pen.base * x.k).max(0.6); } } } }
         if let Some(c) = recolor { for &n in &geo { g.n[n as usize].pen.color = c; d[n as usize] = true; } }
         r.extend(self.set_geo(g, &d, op)); out.extend(self.geo.n.iter().enumerate().filter(|(i, n)| (d[*i] || geo.contains(&(*i as u32))) && n.item != NONE && n.vis).map(|(_, n)| n.item)); (out, r)
     }
-    pub fn delete(&mut self, ids: &[u32]) -> Vec<Rect> { let r = ids.iter().map(|&i| self.hide(i)).collect(); self.commit_erase(ids.to_vec(), vec![]); r }
+    pub fn delete(&mut self, ids: &[u32]) -> Vec<Rect> { let mut r: Vec<Rect> = ids.iter().map(|&i| self.hide(i)).collect(); r.extend(self.commit_erase(ids.to_vec(), vec![])); r }
     /// Các vật nằm phần lớn trong vùng khoanh.
     pub fn inside(&self, poly: &[[f32; 2]]) -> Vec<u32> {
         let mut b = Rect::EMPTY; for p in poly { b.x0 = b.x0.min(p[0]); b.y0 = b.y0.min(p[1]); b.x1 = b.x1.max(p[0]); b.y1 = b.y1.max(p[1]); }
@@ -361,6 +365,16 @@ pub fn glyph_lines(c: char) -> Vec<Vec<[f32; 2]>> {
         'y' => vec![l(&[[0.05, 0.35], [0.3, 0.85]]), l(&[[0.6, 0.35], [0.1, 1.3]])],
         '=' => vec![l(&[[0.05, 0.5], [0.65, 0.5]]), l(&[[0.05, 0.75], [0.65, 0.75]])],
         '+' => vec![l(&[[0.35, 0.3], [0.35, 0.95]]), l(&[[0.02, 0.62], [0.68, 0.62]])],
+        '0' => vec![arc(0.33, 0.5, 0.3, 0.5, -70.0, 290.0)],
+        '1' => vec![l(&[[0.1, 0.22], [0.36, 0.0], [0.36, 1.0]])],
+        '4' => vec![l(&[[0.45, 0.0], [0.03, 0.66], [0.68, 0.66]]), l(&[[0.5, 0.38], [0.5, 1.0]])],
+        '5' => vec![j(vec![l(&[[0.6, 0.0], [0.14, 0.0], [0.1, 0.44]]), arc(0.28, 0.69, 0.33, 0.31, -110.0, 150.0)])],
+        '6' => vec![j(vec![l(&[[0.52, 0.0]]), arc(0.75, 0.62, 0.7, 0.62, 230.0, 185.0), arc(0.34, 0.7, 0.29, 0.3, 180.0, -180.0)])],
+        '7' => vec![l(&[[0.05, 0.0], [0.62, 0.0], [0.24, 1.0]])],
+        '8' => vec![arc(0.33, 0.24, 0.25, 0.24, 90.0, 450.0), arc(0.33, 0.74, 0.3, 0.26, -90.0, 270.0)],
+        '9' => vec![j(vec![arc(0.33, 0.3, 0.28, 0.3, 0.0, -360.0), l(&[[0.61, 0.3], [0.56, 0.7], [0.4, 1.0]])])],
+        ',' => vec![l(&[[0.14, 0.9], [0.06, 1.16]])],
+        ';' => vec![l(&[[0.13, 0.5], [0.15, 0.56]]), l(&[[0.16, 0.9], [0.07, 1.16]])],
         '2' => vec![j(vec![arc(0.32, 0.27, 0.28, 0.27, 180.0, 390.0), l(&[[0.05, 1.0], [0.65, 1.0]])])],
         '3' => vec![j(vec![arc(0.3, 0.25, 0.28, 0.25, 200.0, 450.0), arc(0.3, 0.74, 0.32, 0.26, -90.0, 160.0)])],
         '(' => vec![arc(0.6, 0.55, 0.4, 0.65, 240.0, 120.0)],
