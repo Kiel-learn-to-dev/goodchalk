@@ -168,6 +168,12 @@ mod tests {
     fn feet(b: &Board, ids: &[u32]) -> Vec<f32> { ids.iter().map(|&i| khung(b, i)).filter(|r| ht(r) > 25.0).map(|r| r.y1).collect() }
     fn alive(b: &Board) -> Vec<u32> { (0..b.strokes.len() as u32).filter(|&i| b.strokes[i as usize].alive).collect() }
     fn spread(v: &[f32]) -> f32 { v.iter().fold(f32::MIN, |a, b| a.max(*b)) - v.iter().fold(f32::MAX, |a, b| a.min(*b)) }
+    /// Tự thẳng dòng không thêm bước hoàn tác: một lần Ctrl+Z vừa bỏ nét mới vừa trả các nét cũ về chỗ.
+    #[test]
+    fn auto_align_shares_the_undo_step() {
+        let mut b = Board::default(); let v = viet(&mut b, "2A3B4", 200.0, 400.0, 0.1, 3.0, 5); let mut before = alive(&b); before.pop(); let last = *v.last().unwrap(); let m = can(&b, &v, false, Some(last)); assert!(!m.is_empty());
+        let after = b.doi(&m).0; b.gop(); assert_eq!(after.len(), m.len()); let done = alive(&b); b.undo(); assert_eq!(alive(&b), before); b.redo(); assert_eq!(alive(&b), done);
+    }
     #[test] fn crooked_lines_become_straight_on_the_ruling() {
         for seed in 1..40 { let mut b = Board::default(); let s = 0.07 * ((seed as f32).sin()); let t = ["2x+3=ABC2x+3=y2", "x2+AB=MNH+3x=2", "MNA BC=2AB xx3"]; let mut n = 0; for (i, t) in t.iter().enumerate() { n += viet(&mut b, t, 160.0, 300.0 + 110.0 * i as f32 + 9.0 * (seed as f32 * 1.7 + i as f32).cos(), s, 7.0, seed * 5 + i as u32).len(); }
             let ids = alive(&b); let l = dong(&b, &ids); assert_eq!(l.len(), 3, "seed {seed}, dốc {s}"); assert_eq!(l.iter().flat_map(|l| &l.w).map(|c| c.ids.len()).sum::<usize>(), n); let m = can(&b, &ids, true, None); b.doi(&m); assert_eq!(b.alive, n);
