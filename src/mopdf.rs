@@ -14,11 +14,11 @@ impl Doc {
     pub fn open(data: Arc<Vec<u8>>) -> Result<Doc, String> { Self::open_from(Whole(data)) }
     fn open_from<T: AsRef<[u8]> + Send + Sync + 'static>(data: T) -> Result<Doc, String> {
         let data = Arc::new(data); let r = guard(|| {
-            let pdf = Pdf::new(data).map_err(|e| if format!("{e:?}").contains("Decryption") { "PDF này có mật khẩu".to_string() } else { "File không phải PDF hoặc đã hỏng".to_string() })?;
+            let pdf = Pdf::new(data).map_err(|e| if format!("{e:?}").contains("Decryption") { "PDF có mật khẩu".to_string() } else { "File PDF bị lỗi".to_string() })?;
             let sizes: Vec<[f32; 2]> = pdf.pages().iter().take(MAX_PAGES).map(|p| { let (w, h) = p.render_dimensions(); if w.is_finite() && h.is_finite() && w > 1.0 && h > 1.0 { [w, h] } else { [595.0, 842.0] } }).collect();
             if sizes.is_empty() { return Err("PDF không có trang nào".into()); } Ok(Doc { pdf, sizes })
         });
-        r.unwrap_or_else(|_| Err("PDF này có chỗ app chưa đọc được".into()))
+        r.unwrap_or_else(|_| Err("PDF có phần không đọc được".into()))
     }
     /// Dựng trang thứ `n` rộng `w` điểm. Trả về (rộng, cao, BGRA).
     pub fn page(&self, n: usize, w: u32, board: bool) -> Option<(u32, u32, Vec<u8>)> {
@@ -56,7 +56,7 @@ pub fn read_entry(d: &[u8]) -> Option<(u32, u32)> { if d.len() == 12 && &d[..4] 
 /// File PDF gốc nằm nguyên trong bài, có thêm 4 byte đầu để phân biệt với ảnh.
 pub fn doc_entry(pdf: &[u8]) -> Vec<u8> { let mut v = b"PDFD".to_vec(); v.extend(pdf); v }
 /// Mở file PDF nằm trong mục `d`.
-pub fn open_entry(d: &Arc<Vec<u8>>) -> Result<Doc, String> { if !d.starts_with(b"PDFD") { return Err("Bài thiếu file PDF gốc".into()); } Doc::open_from(Inner(d.clone())) }
+pub fn open_entry(d: &Arc<Vec<u8>>) -> Result<Doc, String> { if !d.starts_with(b"PDFD") { return Err("Thiếu file PDF gốc".into()); } Doc::open_from(Inner(d.clone())) }
 struct Whole(Arc<Vec<u8>>);
 impl AsRef<[u8]> for Whole { fn as_ref(&self) -> &[u8] { &self.0 } }
 struct Inner(Arc<Vec<u8>>);

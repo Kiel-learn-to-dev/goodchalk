@@ -34,7 +34,7 @@ pub fn tim(s: &str) -> Option<&'static str> {
 }
 impl Pt {
     pub fn doc(s: &str) -> Result<Pt, String> {
-        let sai = || format!("Chưa có chất \"{s}\". Gõ tên khác, hoặc chuỗi SMILES như CC(=O)O"); let c: Vec<char> = s.trim().chars().collect(); let mut p = Pt::default(); let mut st: Vec<usize> = vec![]; let mut last: Option<usize> = None; let mut bond = 0u8; let mut mo: std::collections::HashMap<u32, (usize, u8)> = Default::default(); let mut i = 0;
+        let sai = || format!("Không có chất \"{s}\". Nhập tên khác hoặc mã SMILES, ví dụ CC(=O)O"); let c: Vec<char> = s.trim().chars().collect(); let mut p = Pt::default(); let mut st: Vec<usize> = vec![]; let mut last: Option<usize> = None; let mut bond = 0u8; let mut mo: std::collections::HashMap<u32, (usize, u8)> = Default::default(); let mut i = 0;
         while i < c.len() {
             let q = c[i]; i += 1; let mut nt: Option<Nt> = None;
             match q {
@@ -120,9 +120,9 @@ fn xep(p: &Pt) -> Result<Vec<P>, String> {
         } else {
             let (s, _) = dau_mach(p); x.at[s] = Some([0.0; 2]); let con: Vec<usize> = p.a[s].nb.iter().map(|b| b.0).collect(); let mut ok = true; let heavy = con.iter().position(|b| p.a[*b].ten != "H"); if let Some(k) = heavy { let ba = p.a[s].nb[k].1 == 3; ok &= x.nhanh(s, con[k], if ba { 0.0 } else { -PI / 6.0 }, true); } let rest: Vec<usize> = con.iter().copied().filter(|b| x.at[*b].is_none()).collect(); let m = rest.len(); for (j, b) in rest.iter().enumerate() { let a = if heavy.is_some() { PI - PI / 6.0 + (j as f32 - (m as f32 - 1.0) / 2.0) * if m == 3 { PI / 2.0 } else { 2.0 * PI / 3.0 } } else { TAU * j as f32 / m as f32 }; ok &= x.nhanh(s, *b, a, j % 2 == 0); } ok
         };
-        if x.at.iter().any(|a| a.is_none()) { if ok { return Err("Chất gồm nhiều phần rời, hãy vẽ từng phần".into()); } continue; } let v: Vec<P> = x.at.iter().map(|a| a.unwrap()).collect(); let c = va(p, &v) + if ok { 0.0 } else { 100.0 }; if best.as_ref().is_none_or(|b| c < b.0 - 1e-3) { best = Some((c, v)); } if c < 1e-3 { break; }
+        if x.at.iter().any(|a| a.is_none()) { if ok { return Err("Vẽ riêng từng phân tử".into()); } continue; } let v: Vec<P> = x.at.iter().map(|a| a.unwrap()).collect(); let c = va(p, &v) + if ok { 0.0 } else { 100.0 }; if best.as_ref().is_none_or(|b| c < b.0 - 1e-3) { best = Some((c, v)); } if c < 1e-3 { break; }
     }
-    match best { Some((c, v)) if c < 50.0 => Ok(v), _ => Err("Vòng bắc cầu kiểu này app chưa xếp được".into()) }
+    match best { Some((c, v)) if c < 50.0 => Ok(v), _ => Err("Chưa vẽ được loại vòng này".into()) }
 }
 
 /// Nhãn một nhóm: các mảnh ký tự, mảnh nào là nguyên tử mang liên kết.
