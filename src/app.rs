@@ -227,6 +227,7 @@ unsafe fn icon(p: &Paint, a: Act, x: f32, y: f32, k: f32, c: [f32; 4]) {
         Act::Tool(Tool::Gear) | Act::Compass => { l(&[[10., 2.], [10., 5.]]); l(&[[10., 5.], [4., 17.]]); l(&[[10., 5.], [16., 17.]]); l(&[[6.6, 12.], [10., 13.2], [13.4, 12.]]); }
         Act::Ruler => { l(&[[1., 6.5], [19., 6.5], [19., 13.5], [1., 13.5], [1., 6.5]]); for t in [5., 8.3, 11.6, 15.] { l(&[[t, 6.5], [t, 9.5]]); } }
         Act::Protractor => { let v: Vec<[f32; 2]> = (0..=14).map(|i| { let t = std::f32::consts::PI * i as f32 / 14.0; [10. + 8.5 * t.cos(), 14. - 8.5 * t.sin()] }).collect(); l(&v); l(&[[1.5, 14.], [18.5, 14.]]); l(&[[10., 14.], [13.5, 8.]]); }
+        Act::Rows(n) => { l(&[[3., 4.], [17., 4.]]); l(&[[3., 16.], [17., 16.]]); if n != 0 { l(&[[6.5, 10.], [13.5, 10.]]); } if n > 0 { l(&[[10., 6.5], [10., 13.5]]); } if n == 0 { l(&[[7., 7.], [10., 9.4], [13., 7.]]); l(&[[7., 13.], [10., 10.6], [13., 13.]]); } }
         Act::Tool(Tool::Space) => { l(&[[3., 3.], [17., 3.]]); l(&[[3., 17.], [17., 17.]]); l(&[[10., 6.], [10., 14.]]); l(&[[7.5, 8.], [10., 5.8], [12.5, 8.]]); l(&[[7.5, 12.], [10., 14.2], [12.5, 12.]]); }
         Act::Sound => { l(&[[3., 8.], [6., 8.], [10., 4.], [10., 16.], [6., 12.], [3., 12.], [3., 8.]]); for (r, a) in [(3.5, 0.75f32), (6.5, 0.85)] { let v: Vec<P> = (0..=8).map(|i| { let t = -a + 2.0 * a * i as f32 / 8.0; [11.0 + r * t.cos(), 10.0 + r * t.sin()] }).collect(); l(&v); } }
         Act::Tool(Tool::Laser) => { p.dot(x + 5. * k, y + 15. * k, 3.0 * k, [0.88, 0.12, 0.12, 1.0]); l(&[[9., 11.], [17., 3.]]); }
@@ -490,6 +491,7 @@ impl App {
     }
     unsafe fn close_lesson(&mut self) { self.flush(); if let Some(mut v) = self.saver.take() { if !v.finish() { fatal(&format!("Chưa ghi xong bài {}. Kiểm tra ổ đĩa rồi mở lại bài để xem còn đủ không.", stem(&v.path))); } } }
     unsafe fn open(&mut self, f: &Path) -> Result<()> {
+        if f.extension().is_some_and(|e| e.eq_ignore_ascii_case("tex")) { return self.open_tex(f); }
         if self.saver.as_ref().is_some_and(|v| v.path == f) { return Ok(()); } self.close_lesson(); let keep = std::mem::take(&mut self.l); self.l = Lesson::default(); self.p = 0; self.b = Board::default(); drop(keep);
         let r = Lesson::open(f).and_then(|(l, ok, dead)| if dead > 0.4 { let d = l.full(); write_all(f, &d)?; let (l, ok, _) = Lesson::parse(&d).ok_or(std::io::ErrorKind::InvalidData)?; Ok((l, ok)) } else { Ok((l, ok)) }).and_then(|(l, ok)| Ok((l, Saver::new(f.to_path_buf(), ok as u64)?)));
         match r { Ok((mut l, v)) => { l.saved = l.images.len(); remember(f); self.set_lesson(l, Some(v)) } Err(e) => { self.set_lesson(Lesson::default(), None)?; self.message(format!("Không mở được {}\n{e}\n\nChạm để đóng.", f.display())) } }
@@ -565,7 +567,7 @@ impl App {
         let src = match std::fs::read(f) { Ok(d) => de::decode(&d), Err(e) => return self.message(format!("Không đọc được {}\n{e}\n\nChạm để đóng.", f.display())) };
         let (d, r, imgs) = self.lay_tex(&src, f.parent(), 0); if r.pages.iter().all(|b| b.strokes.is_empty()) { for i in 0..self.l.images.len() { let _ = self.g.load_image(i as u32, &self.l.images[i]); } return self.message("File .tex này không có nội dung nào để chép lên bảng.\n\nChạm để đóng.".into()); }
         let note = de::summary(&d, &r); let mut l = Lesson { images: imgs, ..Default::default() }; l.pages = r.pages.into_iter().enumerate().map(|(i, b)| (i as u32, b)).collect(); l.next_uid = l.pages.len() as u32; l.order_dirty = true;
-        self.set_lesson(l, None)?; self.want = Some(stem(f)); self.flush(); self.stale = self.l.pages.iter().skip(1).map(|p| p.0).collect(); self.thumb_dirty = true; self.last_edit = qpc(); self.set_tool(Tool::Space)?; self.note = note; self.hud_dirty = true; self.dirty = true; Ok(())
+        self.set_lesson(l, None)?; self.want = Some(stem(f)); self.flush(); self.stale = self.l.pages.iter().skip(1).map(|p| p.0).collect(); self.thumb_dirty = true; self.last_edit = qpc(); self.set_tool(Tool::Space)?; self.v.oy = -self.top(); self.clamp_view(); self.note = note; self.hud_dirty = true; self.dirty = true; Ok(())
     }
     /// Dán mã LaTeX hoặc chữ thường: chép tiếp xuống dưới phần đang có trên trang.
     unsafe fn paste_text(&mut self, t: &str) -> Result<()> {
