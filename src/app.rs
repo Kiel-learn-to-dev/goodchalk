@@ -565,7 +565,7 @@ impl App {
         let Some(f) = self.file_dialog(true, "Bài giảng (*.bang)\0*.bang\0\0", &stem(&old)) else { return Ok(()) }; if f == old { return Ok(()); }
         let mut v = self.saver.take().unwrap(); if !v.finish() { return self.message("Ổ đĩa đang lỗi, chưa lưu được.\n\nChạm để đóng.".into()); } drop(v);
         // chép xong mới chuyển sang file mới; lỗi thì viết tiếp vào file cũ
-        let r = std::fs::copy(&old, &f).and_then(|n| Saver::new(f.clone(), n)); let e = r.as_ref().err().map(|e| e.to_string());
+        let r = std::fs::copy(&old, &f).and_then(|_| { let (n, m) = (std::fs::metadata(&old)?.len(), std::fs::metadata(&f)?.len()); if n != m { return Err(std::io::Error::other("chép chưa đủ")); } Saver::new(f.clone(), n) }); let e = r.as_ref().err().map(|e| e.to_string());
         self.saver = match r { Ok(v) => { remember(&f); Some(v) } Err(_) => std::fs::metadata(&old).and_then(|m| Saver::new(old.clone(), m.len())).ok() }; self.title(); self.hud_dirty = true;
         if let Some(e) = e { return self.message(format!("Không lưu được vào {}\n{e}\n\nBài vẫn nằm ở file cũ. Chạm để đóng.", f.display())); } Ok(())
     }
