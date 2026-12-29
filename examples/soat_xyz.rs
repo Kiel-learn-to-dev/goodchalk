@@ -20,4 +20,9 @@ fn main() {
         for (mut v, c) in net(&g) { for s in &mut v { for i in 0..2 { s.a[i] += o[i]; s.b[i] += o[i]; } } tat.push((v, c)); } o[0] += 640.0; if o[0] > 2000.0 { o = [0.0, 640.0]; }
     }
     anh(&format!("{d}/khoi.ppm"), &tat, 2560, 1280);
+    for (t, b) in oxyz_lenh::BAI.chunks(6).enumerate() { let mut v = vec![]; for (k, (n, s)) in b.iter().enumerate() {
+        let mut g = Geo::default(); let (ax, l) = oxyz_lenh::chay(&mut g, None, [0.0; 2], s, PEN).unwrap_or_else(|e| panic!("{n}: {e}")); oxyz_lenh::vua(&mut g, ax, [440.0, 640.0], true); let r = oxyz::khung(&g, ax); let o = [(k % 3) as f32 * 1000.0 + 20.0, (k / 3) as f32 * 700.0 + 30.0];
+        let mut dat = |mut q: Vec<Seg>, c: [u8; 3], d: [f32; 2]| { for s in &mut q { for i in 0..2 { s.a[i] += d[i]; s.b[i] += d[i]; } } v.push((q, c)); };
+        for (q, c) in net(&g) { dat(q, c, [o[0] - r[0], o[1] - r[1]]); } for q in oxyz_lenh::viet(&l, 34.0, PEN).0 { dat(q, [245, 247, 240], [o[0] + 460.0, o[1]]); }
+    } anh(&format!("{d}/bai{t}.ppm"), &v, 3000, 1400); }
 }
