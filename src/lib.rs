@@ -2,7 +2,7 @@
 //! Đơn vị: "đơn vị bảng", cùng thang với trang Scrble (rộng 2500).
 
 pub mod bpt; pub mod dung;
-pub mod geo;
+pub mod geo; pub mod khong_gian;
 pub mod mopdf; pub mod sound;
 pub mod store;
 use std::rc::Rc;
