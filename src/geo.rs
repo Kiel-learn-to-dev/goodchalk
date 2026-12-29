@@ -16,10 +16,12 @@ pub enum K {
     /// Đồ thị. Axes: gốc, hai góc khung, i[3] là bước chia trục y; f là cỡ ô và bước chia trục x. Grid: điểm có tọa độ. Off: lệch một khoảng cố định.
     /// Half: đường biên qua hai điểm. Hatch: gạch bỏ một phía của đường biên. Coord: tên kèm tọa độ.
     Axes, Grid, Off, Half, Hatch, Coord,
+    /// Quỹ tích của điểm 1 khi điểm 0 chạy hết đoạn hoặc đường tròn của nó.
+    Locus,
 }
-pub const KS: [K; 28] = [K::Free, K::Mid, K::Inter, K::Foot, K::Tan, K::Rot, K::Apex, K::Side, K::Sum, K::Par, K::OnSeg, K::OnCirc, K::Circum, K::Incenter, K::Centroid, K::Ortho, K::BisFoot, K::Seg, K::Circle, K::Right, K::Angle, K::Tick, K::Axes, K::Grid, K::Off, K::Half, K::Hatch, K::Coord];
+pub const KS: [K; 29] = [K::Free, K::Mid, K::Inter, K::Foot, K::Tan, K::Rot, K::Apex, K::Side, K::Sum, K::Par, K::OnSeg, K::OnCirc, K::Circum, K::Incenter, K::Centroid, K::Ortho, K::BisFoot, K::Seg, K::Circle, K::Right, K::Angle, K::Tick, K::Axes, K::Grid, K::Off, K::Half, K::Hatch, K::Coord, K::Locus];
 impl K {
-    fn arity(self) -> usize { match self { K::Free => 0, K::Grid | K::Off | K::Hatch => 1, K::Coord => 2, K::Rot | K::Apex | K::Side | K::Mid | K::OnSeg | K::OnCirc | K::Seg | K::Circle | K::Tick => 2, K::Inter => 4, _ => 3 } }
+    fn arity(self) -> usize { match self { K::Free => 0, K::Grid | K::Off | K::Hatch => 1, K::Coord | K::Locus => 2, K::Rot | K::Apex | K::Side | K::Mid | K::OnSeg | K::OnCirc | K::Seg | K::Circle | K::Tick => 2, K::Inter => 4, _ => 3 } }
     pub fn is_point(self) -> bool { (self as u8) < K::Seg as u8 || matches!(self, K::Grid | K::Off) }
 }
 
@@ -51,10 +53,12 @@ fn circum(a: P, b: P, c: P) -> P { let (m, n) = (add(a, sub(b, a), 0.5), add(a, 
 
 impl Geo {
     /// Toạ độ mọi điểm; điểm không dựng được là NaN.
-    pub fn eval(&self) -> Vec<P> {
-        let mut o: Vec<P> = Vec::with_capacity(self.n.len());
-        for n in &self.n {
-            let p = |k: usize| o.get(n.i[k] as usize).copied().unwrap_or(BAD); let f = n.f;
+    pub fn eval(&self) -> Vec<P> { self.eval_to(self.n.len(), None) }
+    /// Tính `count` nút đầu; `at` thay tham số của một điểm đang chạy.
+    fn eval_to(&self, count: usize, at: Option<(u32, f32)>) -> Vec<P> {
+        let mut o: Vec<P> = Vec::with_capacity(count);
+        for (me, n) in self.n[..count].iter().enumerate() {
+            let p = |k: usize| o.get(n.i[k] as usize).copied().unwrap_or(BAD); let mut f = n.f; if let Some((k, t)) = at { if k as usize == me { f[0] = t; } }
             let v = match n.k {
                 K::Free => f,
                 K::Mid => add(p(0), sub(p(1), p(0)), 0.5),
@@ -94,7 +98,7 @@ impl Geo {
         for n in &self.n { if n.k == K::Seg && (m[n.i[0] as usize] || m[n.i[1] as usize]) { m[n.i[0] as usize] = true; m[n.i[1] as usize] = true; } }
         // đường nào đổi thì các vùng gạch sau nó trên cùng hệ trục phải tính lại
         for i in 0..self.n.len() { if m[i] && matches!(self.n[i].k, K::Half | K::Hatch) { let a = self.axes_of(i as u32); for j in i + 1..self.n.len() { if self.n[j].k == K::Hatch && self.axes_of(j as u32) == a { m[j] = true; } } } }
-        for i in 0..self.n.len() { if self.n[i].k == K::Coord && m[self.n[i].i[1] as usize] { m[i] = true; } }
+        for i in 0..self.n.len() { if self.n[i].k == K::Coord && m[self.n[i].i[1] as usize] { m[i] = true; let a = self.n[i].i[0]; for j in 0..self.n.len() { if self.n[j].k == K::Hatch && self.axes_of(j as u32) == a { m[j] = true; } } } }
         m
     }
     /// Các điểm tự do mà nút này phụ thuộc vào.
@@ -200,6 +204,27 @@ impl Geo {
         vec![id]
     }
 
+    // ---- quỹ tích ----
+    /// Điểm chạy được trên đoạn hoặc đường tròn mà `id` phụ thuộc vào, gần `id` nhất.
+    pub fn driver(&self, id: u32) -> Option<u32> {
+        let mut m = vec![false; id as usize + 1]; m[id as usize] = true;
+        for i in (0..=id as usize).rev() { if m[i] { if i != id as usize && matches!(self.n[i].k, K::OnSeg | K::OnCirc) { return Some(i as u32); } for &d in Self::deps(&self.n[i]) { m[d as usize] = true; } } } None
+    }
+    /// Các nhánh của đường quỹ tích. Chỗ điểm không dựng được hay nhảy xa thì ngắt nhánh.
+    fn locus(&self, drv: u32, id: u32) -> Vec<Vec<P>> {
+        let circ = self.n[drv as usize].k == K::OnCirc; let n = 240; let at = |t: f32| self.eval_to(id as usize + 1, Some((drv, if circ { t * std::f32::consts::TAU } else { t })))[id as usize];
+        let p: Vec<P> = (0..=n).map(|i| at(i as f32 / n as f32)).collect(); let mut step: Vec<f32> = p.windows(2).map(|w| dist(w[0], w[1])).filter(|d| d.is_finite()).collect(); if step.is_empty() { return vec![]; } step.sort_by(|a, b| a.total_cmp(b)); let far = (step[step.len() / 2] * 12.0).max(60.0);
+        let mut o: Vec<Vec<P>> = vec![vec![]]; let ok = |q: P| q[0].is_finite() && q[1].is_finite() && q[0].abs() < 8000.0 && q[1].abs() < 60000.0;
+        for (i, q) in p.iter().enumerate() {
+            if !ok(*q) { if !o.last().unwrap().is_empty() { o.push(vec![]); } continue; }
+            if let Some(l) = o.last().unwrap().last().copied() { let d = dist(l, *q); if d < 0.4 { continue; } if d > far { o.push(vec![]); }
+                // chỗ đi nhanh thì chia nhỏ thêm cho cong mượt
+                else if d > 14.0 { let k = (d / 7.0).ceil().min(12.0) as i32; let t0 = (i as f32 - 1.0) / n as f32; for j in 1..k { let r = at(t0 + j as f32 / k as f32 / n as f32); if ok(r) { o.last_mut().unwrap().push(r); } } } }
+            o.last_mut().unwrap().push(*q);
+        }
+        o.retain(|v| v.len() > 2); o
+    }
+
     // ---- đồ thị ----
     pub fn axes_of(&self, id: u32) -> u32 { let n = &self.n[id as usize]; match n.k { K::Axes => id, K::Half | K::Grid | K::Coord => n.i[0], K::Hatch => self.n[n.i[0] as usize].i[0], _ => NONE } }
     pub fn steps(&self, ax: u32) -> P { let n = &self.n[ax as usize]; [n.f[1], f32::from_bits(n.i[3])] }
@@ -219,6 +244,12 @@ impl Geo {
         for j in 0..id { let m = &self.n[j as usize]; if m.k == K::Hatch && m.vis && self.axes_of(j) == ax && m.f[1] == 0.0 { v = self.cut_by(j, true, v, pos); } } v = self.cut_by(id, false, v, pos);
         if n.f[1] > 0.0 { let q = perp(norm(sub(b, a))); let c = add(a, q, -n.f[0].signum() * 44.0); v = clip_poly(&v, c, sub(b, a), -n.f[0].signum()); } v
     }
+    /// Chỗ đặt nhãn tọa độ: góc trên trái, chữ, bề rộng, chiều cao. Ưu tiên góc nằm trong miền còn sạch.
+    fn coord_box(&self, id: u32, pos: &[P]) -> (P, String, f32, f32) {
+        let n = &self.n[id as usize]; let a = n.i[0]; let q = pos[n.i[1] as usize]; let v = self.value(a, q, pos); let name = self.n[n.i[1] as usize].name; let s = format!("{}({}; {})", if name != 0 { (name as char).to_string() } else { String::new() }, fmt(v[0]), fmt(v[1])); let h = 24.0; let l = width(&s) * h;
+        let at = [[14.0, -h - 12.0], [-l - 14.0, -h - 12.0], [14.0, 14.0], [-l - 14.0, 14.0]]; let clean = |c: P| self.n.iter().enumerate().filter(|(_, m)| m.k == K::Hatch && m.vis && self.axes_of(m.i[0]) == a).all(|(i, _)| [[0.0, 0.0], [l, 0.0], [0.0, h], [l, h]].iter().all(|e| !self.wrong(i as u32, add(add(q, c, 1.0), *e, 1.0), pos)));
+        let c = at.iter().copied().find(|c| clean(*c)).unwrap_or(at[0]); (add(q, c, 1.0), s, l, h)
+    }
     /// Phần còn sạch của hệ trục: miền nghiệm.
     pub fn region(&self, ax: u32, pos: &[P]) -> Vec<P> { let mut v = rect_poly(self.frame(ax, pos)); for j in 0..self.n.len() { let m = &self.n[j]; if m.k == K::Hatch && m.vis && self.axes_of(j as u32) == ax { v = self.cut_by(j as u32, true, v, pos); } } v }
     /// Xóa đường biên thì nét gạch của nó đi theo, xóa hệ trục thì mọi thứ trên đó đi theo.
@@ -230,6 +261,7 @@ impl Geo {
     }
     /// Nét gạch nào đổi thì các nét gạch sau nó trên cùng hệ trục cũng phải dựng lại.
     pub fn spread(&self, old: &Geo, d: &mut [bool]) {
+        for i in 0..self.n.len() { if self.n[i].k == K::Coord && (d[i] || old.n.get(i).map_or(self.n[i].vis, |o| o.vis != self.n[i].vis)) { for j in 0..self.n.len() { if self.n[j].k == K::Hatch && self.n[i].i[0] == self.axes_of(j as u32) { d[j] = true; } } } }
         for i in 0..self.n.len() { if self.n[i].k != K::Hatch || !(d[i] || old.n.get(i).is_some_and(|o| o.vis != self.n[i].vis)) { continue; } let a = self.axes_of(i as u32); for j in i + 1..self.n.len() { if self.n[j].k == K::Hatch && self.axes_of(j as u32) == a { d[j] = true; } } }
     }
     pub fn scale(&mut self, d: &[bool], k: f32) { for (n, d) in self.n.iter_mut().zip(d) { if *d { match n.k { K::Axes => n.f[0] *= k, K::Off => { n.f[0] *= k; n.f[1] *= k; } _ => {} } } } }
@@ -284,23 +316,24 @@ impl Geo {
                 for (a, b) in [([f[0], o[1]], [f[2], o[1]]), ([o[0], f[3]], [o[0], f[1]])] { Self::path(w, &[a, b], 0, out); let v = norm(sub(a, b)); for s in [0.4f32, -0.4] { let (y, x) = s.sin_cos(); Self::path(w, &[b, add(b, [v[0] * x - v[1] * y, v[0] * y + v[1] * x], ar)], 0, out); } }
                 let h = 19.0; let num = Pen { base: w.base * 0.8, ..w }; let show = |v: f32| fmt(v); Self::write(w, "x", [f[2] - 14.0, o[1] + 10.0], 26.0, out); Self::write(w, "y", [o[0] - 30.0, f[1] - 8.0], 26.0, out);
                 for ax in 0..2 {
-                    let (lo, hi) = if ax == 0 { ((f[0] - o[0]) / u, (f[2] - o[0]) / u) } else { ((o[1] - f[3]) / u, (o[1] - f[1]) / u) }; let (lo, hi) = ((lo + 0.3).ceil() as i32, (hi - 0.45).floor() as i32);
+                    let (lo, hi) = if ax == 0 { ((f[0] - o[0]) / u, (f[2] - o[0]) / u) } else { ((o[1] - f[3]) / u, (o[1] - f[1]) / u) }; let (lo, hi) = ((lo + 0.3).ceil() as i32, (hi - 0.72).floor() as i32);
                     let wide = (lo..=hi).map(|k| width(&show(k as f32 * st[ax]))).fold(0.0, f32::max) * h + 10.0; let every = if ax == 0 { (wide / u).ceil().max(1.0) as i32 } else { (26.0 / u).ceil().max(1.0) as i32 };
                     for k in lo..=hi { if k == 0 { continue; } let t = k as f32 * u; let q = if ax == 0 { [o[0] + t, o[1]] } else { [o[0], o[1] - t] }; let d = if ax == 0 { [0.0, 6.0] } else { [6.0, 0.0] }; Self::path(num, &[add(q, d, 1.0), add(q, d, -1.0)], 0, out);
                         if k % every == 0 { let s = show(k as f32 * st[ax]); let l = width(&s) * h; Self::write(num, &s, if ax == 0 { [q[0] - l / 2.0 - if k < 0 { 4.0 } else { 0.0 }, q[1] + 12.0] } else { [q[0] - l - 13.0, q[1] - h / 2.0] }, h, out); } }
                 }
             }
+            K::Locus => for v in self.locus(n.i[0], n.i[1]) { Self::path(n.pen, &v, Self::style(n.line), out); },
             K::Half => { if let Some((a, b)) = clip_line(p(1), p(2), &rect_poly(self.frame(n.i[0], pos))) { Self::path(n.pen, &[a, b], Self::style(n.line), out); } }
             K::Hatch => {
                 let poly = self.struck(id, pos); if poly.len() < 3 { return; } let l = &self.n[n.i[0] as usize]; let (a, b) = (pos[l.i[1] as usize], pos[l.i[2] as usize]); let u = norm(sub(b, a)); let (sn, cs) = (0.95f32 * n.f[0].signum()).sin_cos(); let d = [u[0] * cs - u[1] * sn, u[0] * sn + u[1] * cs]; let m = perp(d);
-                let w = Pen { base: (n.pen.base * 0.42).clamp(0.9, 2.4), feel: Feel { direction: false, ..n.pen.feel }, ..n.pen }; let gap = 21.0; let at = dot(a, m); let (lo, hi) = poly.iter().map(|q| dot(*q, m) - at).fold((1e9f32, -1e9f32), |s, v| (s.0.min(v), s.1.max(v)));
-                for k in (lo / gap).ceil() as i32..=(hi / gap).floor() as i32 { let q = add(a, m, k as f32 * gap); let Some((x, y)) = clip_line(q, add(q, d, 1.0), &poly) else { continue }; let e = dist(x, y); if e < 9.0 { continue; } let (x, y) = (add(x, d, 3.0), add(y, d, -3.0)); let c = (e / 70.0).ceil().max(1.0) as i32; let v: Vec<Pt> = (0..=c).map(|i| { let q = add(x, sub(y, x), i as f32 / c as f32); Pt { x: q[0], y: q[1], p: 0.5 } }).collect(); out.extend(stroke_from(&v, w.base, w.feel)); }
+                let w = Pen { base: (n.pen.base * 0.42).clamp(0.9, 2.4), feel: Feel { direction: false, ..n.pen.feel }, ..n.pen }; let gap = 21.0; let ax = self.axes_of(id); let boxes: Vec<Vec<P>> = (0..self.n.len() as u32).filter(|&i| self.n[i as usize].k == K::Coord && self.n[i as usize].vis && self.n[i as usize].i[0] == ax && pos[self.n[i as usize].i[1] as usize][0].is_finite()).map(|i| { let (c, _, l, h) = self.coord_box(i, pos); rect_poly([c[0] - 6.0, c[1] - 5.0, c[0] + l + 6.0, c[1] + h + 6.0]) }).collect(); let at = dot(a, m); let (lo, hi) = poly.iter().map(|q| dot(*q, m) - at).fold((1e9f32, -1e9f32), |s, v| (s.0.min(v), s.1.max(v)));
+                for k in (lo / gap).ceil() as i32..=(hi / gap).floor() as i32 { let q = add(a, m, k as f32 * gap); let Some((x, y)) = clip_line(q, add(q, d, 1.0), &poly) else { continue }; let mut parts = vec![(add(x, d, 3.0), add(y, d, -3.0))];
+                    // chừa chỗ cho nhãn tọa độ để đọc được chữ
+                    for r in &boxes { parts = parts.into_iter().flat_map(|(x, y)| match clip_line(x, y, r) { Some((a, b)) => { let l = dist(x, y); let (s, t) = (dot(sub(a, x), d).clamp(0.0, l), dot(sub(b, x), d).clamp(0.0, l)); if t - s < 0.5 { vec![(x, y)] } else { vec![(x, add(x, d, s)), (add(x, d, t), y)] } } None => vec![(x, y)] }).collect(); }
+                    for (x, y) in parts { let e = dot(sub(y, x), d); if e < 6.0 { continue; } let c = (e / 70.0).ceil().max(1.0) as i32; let v: Vec<Pt> = (0..=c).map(|i| { let q = add(x, sub(y, x), i as f32 / c as f32); Pt { x: q[0], y: q[1], p: 0.5 } }).collect(); out.extend(stroke_from(&v, w.base, w.feel)); } }
             }
             K::Coord => {
-                let a = n.i[0]; let q = p(1); let v = self.value(a, q, pos); let name = self.n[n.i[1] as usize].name; let s = format!("{}({}; {})", if name != 0 { (name as char).to_string() } else { String::new() }, fmt(v[0]), fmt(v[1])); let h = 24.0; let l = width(&s) * h;
-                // ưu tiên góc nào nằm trong miền còn sạch
-                let at = [[14.0, -h - 12.0], [-l - 14.0, -h - 12.0], [14.0, 14.0], [-l - 14.0, 14.0]]; let clean = |c: P| self.n.iter().enumerate().filter(|(_, m)| m.k == K::Hatch && m.vis && self.axes_of(m.i[0]) == a).all(|(i, _)| [[0.0, 0.0], [l, 0.0], [0.0, h], [l, h]].iter().all(|e| !self.wrong(i as u32, add(add(q, c, 1.0), *e, 1.0), pos)));
-                let c = at.iter().copied().find(|c| clean(*c)).unwrap_or(at[0]); Self::write(Pen { base: (n.pen.base * 0.7).clamp(1.1, 3.0), ..n.pen }, &s, add(q, c, 1.0), h, out);
+                let (c, s, _, h) = self.coord_box(id, pos); Self::write(Pen { base: (n.pen.base * 0.7).clamp(1.1, 3.0), ..n.pen }, &s, c, h, out);
             }
             _ => {
                 let r = n.pen.base * 1.55 + 1.2; out.push(Seg { a: me, b: me, r: [r, r], d: [1.0, 1.0] });
@@ -335,7 +368,7 @@ fn clip_line(a: P, b: P, v: &[P]) -> Option<(P, P)> {
 }
 /// Dựng hệ trục gốc `o`, hai góc khung tính từ gốc.
 pub fn axes_at(g: &mut Geo, o: Snap, a: P, b: P, unit: f32, step: P, pen: Pen) -> u32 {
-    let o = g.point(o, pen, false); g.name(o, b'O'); let (p, q) = (g.push(K::Off, [o, 0, 0, 0], a, pen), g.push(K::Off, [o, 0, 0, 0], b, pen)); g.n[p as usize].vis = false; g.n[q as usize].vis = false; g.push(K::Axes, [o, p, q, step[1].to_bits()], [unit, step[0]], pen)
+    let o = g.point(o, pen, false); g.n[o as usize].name = b'O'; let (p, q) = (g.push(K::Off, [o, 0, 0, 0], a, pen), g.push(K::Off, [o, 0, 0, 0], b, pen)); g.n[p as usize].vis = false; g.n[q as usize].vis = false; g.push(K::Axes, [o, p, q, step[1].to_bits()], [unit, step[0]], pen)
 }
 /// Gạch bỏ một phía của đường. Gọi lại đúng phía đó thì bỏ gạch, phía kia thì đổi bên.
 pub fn strike(g: &mut Geo, half: u32, side: f32, mode: u8, pen: Pen) {
@@ -352,7 +385,7 @@ pub fn corners(g: &mut Geo, ax: u32, pen: Pen) -> Vec<u32> {
 
 /// Công cụ hình. Nhóm đầu kéo từ điểm này sang điểm kia, nhóm sau chạm lần lượt.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum T { Seg, Circle, Tri, Iso, Equi, RightTri, Square, Rect, Rhomb, Para, Trap, Hexa, Circle3, Tangent, Perp, Parallel, Mid, Alt, Med, Bis, InC, OutC, MarkR, MarkA, MarkE, Move, Axes, Half }
+pub enum T { Seg, Circle, Tri, Iso, Equi, RightTri, Square, Rect, Rhomb, Para, Trap, Hexa, Circle3, Tangent, Perp, Parallel, Mid, Alt, Med, Bis, InC, OutC, MarkR, MarkA, MarkE, Move, Axes, Half, Dot, Trace, Locus, Run }
 impl T { pub fn drags(self) -> bool { (self as u8) < T::Circle3 as u8 || matches!(self, T::Axes | T::Half) } }
 
 /// Dựng một hình kéo từ `a` tới `b`.
@@ -386,6 +419,7 @@ pub fn tap(g: &mut Geo, t: T, p: P, rad: f32, line: u8, pen: Pen, got: &mut Vec<
     let need_pt = |g: &mut Geo, got: &mut Vec<u32>| { let i = g.point(s, pen, true); got.push(i); };
     let mark = |g: &mut Geo, a: u32, v: u32, b: u32| { let pos = g.eval(); if dist(pos[a as usize], pos[v as usize]) > 1.0 && dist(pos[b as usize], pos[v as usize]) > 1.0 { g.push(K::Right, [a, v, b, 0], z, pen); } };
     match t {
+        T::Dot => { let i = g.point(s, pen, true); let _ = i; true }
         T::Circle3 => { need_pt(g, got); got.dedup(); if got.len() == 3 { let o = g.push(K::Circum, [got[0], got[1], got[2], 0], z, pen); g.name(o, b'O'); let c = g.push(K::Circle, [o, got[0], 0, 0], z, pen); g.n[c as usize].line = line; got.clear(); } true }
         T::Tangent => {
             if got.is_empty() {
@@ -473,6 +507,19 @@ mod tests {
         let d: Vec<f32> = [(0, 1), (1, 2), (2, 0)].iter().map(|&(x, y)| dist(p[3], foot(p[3], p[x], p[y]))).collect(); near(d[0], d[1]); near(d[1], d[2]);
         near(dist(p[4], p[0]), dist(p[4], p[1])); near(dist(p[4], p[1]), dist(p[4], p[2]));
         let h = pts(&g, "H")[0]; near(dot(norm(sub(h, p[2])), norm(sub(p[1], p[0]))), 0.0);
+    }
+    #[test] fn locus_of_a_midpoint_is_the_half_size_circle() {
+        // M chạy trên (O), A cố định: trung điểm I của AM chạy trên đường tròn bán kính một nửa, tâm là trung điểm AO
+        let mut g = Geo::default(); make(&mut g, T::Circle, fr(500.0, 500.0), fr(700.0, 500.0), 0, PEN); let (o, r) = (0, 1); let m = g.push(K::OnCirc, [o, r, 0, 0], [1.0, 0.0], PEN); let a = g.point(fr(1200.0, 500.0), PEN, true); let i = g.push(K::Mid, [a, m, 0, 0], [0.0; 2], PEN);
+        assert_eq!(g.driver(i), Some(m)); assert_eq!(g.driver(m), None); let l = g.push(K::Locus, [m, i, 0, 0], [0.0; 2], PEN); let mut s = vec![]; g.build(l, &g.eval(), &mut s); assert!(s.len() > 80);
+        for q in &s { assert!((dist(q.a, [850.0, 500.0]) - 100.0).abs() < 0.6, "{:?}", q.a); }
+        // kéo A thì quỹ tích đi theo
+        let d = g.drag(a, [500.0, 1200.0], [0.0; 2]); assert!(g.affected(&d)[l as usize]); let mut s = vec![]; g.build(l, &g.eval(), &mut s); assert!((dist(s[9].a, [500.0, 850.0]) - 100.0).abs() < 0.6);
+    }
+    #[test] fn locus_breaks_where_the_point_flies_away() {
+        // giao điểm chạy ra vô cực: phải tách nhánh, không kéo một vạch ngang bảng
+        let mut g = Geo::default(); let (a, b) = (g.point(fr(100.0, 100.0), PEN, true), g.point(fr(500.0, 100.0), PEN, true)); let m = g.push(K::OnSeg, [a, b, 0, 0], [0.3, 0.0], PEN); let (c, d, e) = (g.point(fr(300.0, 400.0), PEN, true), g.point(fr(305.0, 0.0), PEN, true), g.point(fr(301.0, 800.0), PEN, true));
+        let x = g.push(K::Inter, [m, c, d, e], [0.0; 2], PEN); let l = g.push(K::Locus, [m, x, 0, 0], [0.0; 2], PEN); let mut s = vec![]; g.build(l, &g.eval(), &mut s); assert!(s.iter().all(|q| q.a[0].is_finite() && dist(q.a, q.b) < 200.0));
     }
     #[test] fn snapping_and_marks() {
         let mut g = shape(T::Tri); let e = g.eval(); let m = [(e[0][0] + e[1][0]) / 2.0, (e[0][1] + e[1][1]) / 2.0];

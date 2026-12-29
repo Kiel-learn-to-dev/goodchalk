@@ -119,7 +119,8 @@ enum Edge { Line(P, P) }
 enum Drag {
     None, Ink(Builder, Vec<Seg>, u8, Option<Edge>), Erase { off: Vec<u32>, on: Vec<u32>, whole: bool }, Slider(Act), Pan(f32, f32),
     Lasso(Vec<P>), SelMove { from: P, now: P, scale: bool }, Turn { c: P, a0: f32, a: f32 }, Che(f32), Mark(P, P), Space(f32, f32), Laser,
-    Shape { a: Snap, pa: P, now: P }, Geo { g0: Geo, g: Geo, id: u32, whole: bool, from: P, dirty: Vec<bool>, moved: bool },
+    Shape { a: Snap, pa: P, now: P }, Geo { g0: Geo, g: Geo, id: u32, whole: bool, from: P, dirty: Vec<bool>, moved: bool, /// vết các điểm đang theo dõi, và điểm tự chạy
+        trail: Vec<(u32, Vec<P>)>, run: Option<i64> },
     RulerMove(P, P), RulerTurn(f32), ProMove(P, P), ProTurn, NeedleMove(P, P), LegMove(f32), Arc { b: Builder, s: Vec<Seg>, last: f32, a: f32 }, Side(f32, f32),
 }
 struct Phase { name: &'static str, gaps: Vec<f32>, work: Vec<f32> }
@@ -145,7 +146,7 @@ pub struct App {
     pub entry: Option<Entry>, pub typed: std::collections::HashMap<Ask, String>, load: Loader, /// ảnh hỏng, khỏi thử lại
     bad: Vec<u32>, thumb_ok: Vec<u32>, asked: Vec<(u32, u32)>, lesson: u32, /// PDF hiện như bảng xanh phấn trắng, hay như giấy
     board_pdf: bool, pdf: Option<(PathBuf, usize)>, /// chỉ gạch một dải sát đường biên
-    edge: bool,
+    edge: bool, trace: Vec<u32>, run_id: u32, run_hold: bool,
     /// điểm dựng hình mà kim, chân phấn hay thước đang bắt vào
     hits: Vec<P>, snd: Option<crate::audio::Sound>, heard: (P, i64),
     hwnd: HWND, pub g: Gpu, b: Board, v: View, freq: f64, hz: f32, pub s: f32,
@@ -197,10 +198,10 @@ pub const SEL: [f32; 4] = [0.85, 0.91, 0.98, 1.0];
 pub const ACC: [f32; 4] = [0.04, 0.38, 0.77, 1.0];
 
 /// Tên và nhóm các công cụ hình, theo thứ tự trên hàng nút.
-const SHAPES: [(T, &str); 26] = [(T::Move, "Kéo hình"), (T::Seg, "Đoạn"), (T::Circle, "Tròn"), (T::Circle3, "Qua 3 điểm"), (T::Tri, "Tam giác"), (T::Iso, "Cân"), (T::Equi, "Đều"), (T::RightTri, "Vuông"),
+const SHAPES: [(T, &str); 30] = [(T::Move, "Kéo hình"), (T::Seg, "Đoạn"), (T::Circle, "Tròn"), (T::Circle3, "Qua 3 điểm"), (T::Tri, "Tam giác"), (T::Iso, "Cân"), (T::Equi, "Đều"), (T::RightTri, "Vuông"),
     (T::Square, "H.vuông"), (T::Rect, "Chữ nhật"), (T::Rhomb, "Thoi"), (T::Para, "Bình hành"), (T::Trap, "Thang"), (T::Hexa, "Lục giác"),
     (T::Tangent, "Tiếp tuyến"), (T::Perp, "Vuông góc"), (T::Parallel, "Song song"), (T::Mid, "Trung điểm"), (T::Alt, "Đ.cao"), (T::Med, "Tr.tuyến"), (T::Bis, "Ph.giác"), (T::InC, "Nội tiếp"), (T::OutC, "Ngoại tiếp"),
-    (T::MarkR, "Góc vuông"), (T::MarkA, "Góc"), (T::MarkE, "Bằng nhau")];
+    (T::MarkR, "Góc vuông"), (T::MarkA, "Góc"), (T::MarkE, "Bằng nhau"), (T::Dot, "Điểm"), (T::Trace, "Để vết"), (T::Locus, "Quỹ tích"), (T::Run, "Chạy")];
 fn hint(t: T, got: usize) -> &'static str {
     match (t, got) {
         (T::Move, _) => "Kéo một đỉnh để đổi hình, kéo cạnh để dời cả hình", (T::Seg, _) => "Kéo từ điểm này sang điểm kia", (T::Circle, _) => "Kéo từ tâm ra", (T::Circle3, _) => "Chạm 3 điểm",
@@ -208,6 +209,7 @@ fn hint(t: T, got: usize) -> &'static str {
         (T::Tangent, 0) => "Chạm điểm ngoài đường tròn, hoặc chạm ngay trên đường tròn", (T::Tangent, _) => "Chạm vào đường tròn", (T::Perp | T::Parallel, 0) => "Chạm một điểm", (T::Perp | T::Parallel, _) => "Chạm vào đường thẳng",
         (T::Mid, 0) => "Chạm một đoạn, hoặc chạm hai điểm", (T::Mid, _) => "Chạm điểm thứ hai", (T::Alt | T::Med | T::Bis, _) => "Chạm trong tam giác, gần đỉnh cần kẻ", (T::InC | T::OutC, _) => "Chạm vào trong tam giác",
         (T::MarkR, _) => "Chạm vào trong góc", (T::MarkA, _) => "Chạm vào trong góc, chạm lại để đổi 1, 2, 3 cung", (T::MarkE, _) => "Chạm vào cạnh, chạm lại để đổi 1, 2, 3 vạch",
+        (T::Dot, _) => "Chạm để đặt điểm. Chạm trên đoạn hay đường tròn thì điểm chạy được trên đó", (T::Trace, _) => "Chạm điểm cần theo dõi, rồi kéo hình để thấy vết của nó. Chạm lại để thôi", (T::Locus, _) => "Chạm điểm cần tìm quỹ tích", (T::Run, _) => "Chạm một điểm nằm trên đoạn hay đường tròn để nó tự chạy. Chạm bảng để dừng",
         (T::Axes, _) => "Kéo một khung để đặt hệ trục, hoặc chạm một cái", (T::Half, _) => "Kéo qua hai điểm để kẻ đường. Chạm một phía của đường để gạch bỏ phía đó, chạm lần nữa để bỏ gạch",
     }
 }
@@ -243,6 +245,10 @@ unsafe fn icon(p: &Paint, a: Act, x: f32, y: f32, k: f32, c: [f32; 4]) {
         Act::SelColor => { l(&[[10., 2.5], [15.5, 11.], [14.5, 15.], [10., 17.], [5.5, 15.], [4.5, 11.], [10., 2.5]]); }
         Act::Line(0) => l(&[[2., 10.], [18., 10.]]), Act::Line(1) => for t in [2., 8., 14.] { l(&[[t, 10.], [t + 3.5, 10.]]); }, Act::Line(_) => { l(&[[2., 10.], [18., 10.]]); l(&[[13.5, 6.], [18., 10.], [13.5, 14.]]); }
         Act::Shape(t) => match t {
+            T::Dot => { p.dot(x + 10. * k, y + 10. * k, 3.6 * k, c); }
+            T::Trace => { for (i, q) in [[3., 15.], [5.5, 11.], [9., 8.], [13., 6.5]].iter().enumerate() { p.dot(x + q[0] * k, y + q[1] * k, (0.9 + 0.3 * i as f32) * k, c); } o(17., 6., 2.6); }
+            T::Locus => { let v: Vec<P> = (0..=20).map(|i| { let t = i as f32 / 20.0 * std::f32::consts::TAU; [10. + 8. * t.cos(), 10. + 5.5 * t.sin()] }).collect(); l(&v); d(15.6, 6.); }
+            T::Run => l(&[[6., 4.], [15., 10.], [6., 16.], [6., 4.]]),
             T::Axes => { l(&[[2., 13.], [18., 13.]]); l(&[[15., 10.], [18., 13.], [15., 16.]]); l(&[[7., 18.], [7., 2.]]); l(&[[4., 5.], [7., 2.], [10., 5.]]); }
             T::Half => { l(&[[2., 5.], [16., 18.]]); for t in [0.0, 4.0, 8.0] { l(&[[5. + t, 7.8 + t * 0.93], [11. + t, 4. + t * 0.93]]); } }
             T::Move => { l(&[[5., 3.], [5., 16.], [8.4, 12.8], [10.8, 17.6], [13., 16.5], [10.6, 11.8], [15., 11.4], [5., 3.]]); }
@@ -312,7 +318,7 @@ impl App {
         self.v.page_h = page_height(self.b.bottom); let d = if down { -self.span(h0) } else { self.span(self.v.page_h) }; self.v.oy += d; let dy = d / self.v.zoom;
         // dụng cụ đứng yên trên màn hình
         if let Some(r) = &mut self.gear.ruler { r.0[1] += dy; } if let Some(r) = &mut self.gear.pro { r.0[1] += dy; } if let Some(r) = &mut self.gear.comp { r.0[1] += dy; } for q in &mut self.laser { q.0[1] += dy; } if let Some(y) = &mut self.d.che { *y += dy; }
-        self.got.clear(); if !self.sel.is_empty() { self.sel.clear(); self.open_strip()?; }
+        self.got.clear(); self.trace.clear(); if !self.sel.is_empty() { self.sel.clear(); self.open_strip()?; }
         self.g.select(self.l.pages[n].0)?; self.show_thumb(n); self.bar_dirty = true; self.hud_dirty = true; Ok(())
     }
     fn show_thumb(&mut self, p: usize) { let r = self.thumb_rect(p); let (t, b) = (self.bar.h + 8.0, self.g.h as f32 - self.hud.h - 60.0 * self.s); if r[1] < t { self.side_y = (self.side_y - (t - r[1])).max(0.0); } else if r[3] > b { self.side_y += r[3] - b; } }
@@ -386,7 +392,7 @@ impl App {
         match self.tool {
             Tool::Eraser => { add(Act::EraseSize(0), "Cả nét", 56.0); add(Act::EraseSize(1), "Đoạn nhỏ", 62.0); add(Act::EraseSize(2), "Đoạn vừa", 62.0); add(Act::EraseSize(3), "Đoạn to", 62.0); }
             Tool::Select => { add(Act::Lasso(true), "Khoanh", 56.0); add(Act::Lasso(false), "Khung", 56.0); if !self.sel.is_empty() { add(Act::SelCopy, "Chép", -56.0); add(Act::SelColor, "Màu bút", 60.0); add(Act::SelDel, "Xóa", 56.0); add(Act::Neat(0), "Căn dòng", -64.0); add(Act::Neat(1), "Thẳng dấu =", 76.0); add(Act::Neat(2), "Thẳng lề", 62.0); add(Act::Neat(3), "Nắn hình", 62.0); } }
-            Tool::Shape => { for (i, (t, l)) in SHAPES.iter().enumerate() { add(Act::Shape(*t), l, match i { 14 => -72.0, 15..=17 => 72.0, 1 | 4 | 8 | 18 | 23 => -60.0, _ => 60.0 }); } add(Act::Line(0), "Theo bút", -56.0); add(Act::Line(1), "Nét đứt", 56.0); add(Act::Line(2), "Mũi tên", 56.0); }
+            Tool::Shape => { for (i, (t, l)) in SHAPES.iter().enumerate() { add(Act::Shape(*t), l, match i { 14 => -72.0, 15..=17 => 72.0, 1 | 4 | 8 | 18 | 23 | 26 => -60.0, _ => 60.0 }); } add(Act::Line(0), "Theo bút", -56.0); add(Act::Line(1), "Nét đứt", 56.0); add(Act::Line(2), "Mũi tên", 56.0); }
             Tool::Plot => { add(Act::Shape(T::Axes), "Hệ trục", 60.0); add(Act::Shape(T::Half), "Kẻ, gạch miền", 88.0); add(Act::System, "Nhập hệ", 60.0); add(Act::Corners, "Đỉnh miền", -66.0); add(Act::Edge, "Gạch sát mép", 80.0); add(Act::Shape(T::Move), "Kéo hình", -60.0); add(Act::Ham, "Hàm số", -60.0); add(Act::Bien, "Bảng biến thiên", 96.0); }
             Tool::Gear => { add(Act::Ruler, "Thước thẳng", 74.0); add(Act::Protractor, "Đo độ", 60.0); add(Act::Compass, "Compa", 60.0); }
             Tool::Teach => { add(Act::Mark, "Khoanh đáp án", 90.0); add(Act::Curtain, "Tấm che", 60.0); for m in [1, 3, 5, 10, 15] { add(Act::Timer(m), &format!("{m} phút"), if m == 1 { -56.0 } else { 56.0 }); } add(Act::Hold, "Giữ yên nắn hình", -104.0); add(Act::Line2, "Tự thẳng dòng", 92.0); }
@@ -481,7 +487,7 @@ impl App {
         std::mem::swap(&mut self.b, &mut self.l.pages[p].1); if self.saver.is_some() { self.title(); }
     }
     unsafe fn show_page(&mut self) -> Result<()> {
-        self.sel.clear(); self.got.clear(); self.drag = Drag::None; self.v.page_h = page_height(self.b.bottom); self.glide_y = 0.0; let uid = self.l.pages[self.p].0; self.v.oy = -self.top(); self.g.select(uid)?; self.clamp_view(); self.bar_dirty = true; self.hud_dirty = true; Ok(())
+        self.sel.clear(); self.got.clear(); self.trace.clear(); self.drag = Drag::None; self.v.page_h = page_height(self.b.bottom); self.glide_y = 0.0; let uid = self.l.pages[self.p].0; self.v.oy = -self.top(); self.g.select(uid)?; self.clamp_view(); self.bar_dirty = true; self.hud_dirty = true; Ok(())
     }
     unsafe fn goto(&mut self, p: usize) -> Result<()> {
         if p == self.p || p >= self.l.pages.len() { return Ok(()); } self.flush(); self.make_thumb()?;
@@ -658,7 +664,7 @@ impl App {
             Act::Tool(t) => { if self.tool == t { self.set_tool(Tool::Pen)?; } else { self.lock = false; if t == Tool::Gear && self.gear.ruler.is_none() && self.gear.pro.is_none() && self.gear.comp.is_none() { self.gear.ruler = Some((self.middle(), 0.0)); } self.set_tool(t)?; } }
             Act::EraseSize(z) => { self.erase = z; self.cursor(); }
             Act::Lasso(l) => self.lasso = l,
-            Act::Shape(t) => { self.lock = self.shape == t && !self.lock; self.shape = t; self.got.clear(); self.cursor(); }
+            Act::Shape(t) => { self.lock = if self.shape == t { !self.lock } else { self.lock || matches!(t, T::Dot | T::Trace | T::Locus | T::Run) }; self.shape = t; self.got.clear(); self.cursor(); }
             Act::Line(l) => self.line = l,
             Act::Ruler => self.gear.ruler = if self.gear.ruler.is_some() { None } else { Some((self.middle(), 0.0)) },
             Act::Protractor => self.gear.pro = if self.gear.pro.is_some() { None } else { Some((plus(self.middle(), [-420.0, -110.0]), 0.0)) },
@@ -708,6 +714,34 @@ impl App {
         if !short { let n = g.n.len(); make(&mut g, T::Half, a, b, self.geo_line(), pen); if g.n.len() > n { self.geo_commit(g); } return; }
         if let Some(h) = g.half_at(pos, now, self.px(9.0)) { let n = &mut g.n[h as usize]; n.line = (n.line == 0) as u8; return self.geo_commit(g); }
         match g.half_at(pos, now, 1e9) { Some(h) => { let s = g.side_of(h, now, pos); strike(&mut g, h, s, self.edge as u8, pen); self.geo_commit(g); } None => self.note = "Chưa có đường nào trên hệ trục này. Kéo qua hai điểm để kẻ".into() } let _ = ax;
+    }
+    /// Bắt đầu ghi vết của các điểm đang theo dõi.
+    fn trails(&self, g: &Geo) -> Vec<(u32, Vec<P>)> { let pos = g.eval(); self.trace.iter().filter(|&&i| g.n.get(i as usize).is_some_and(|n| n.vis)).map(|&i| (i, vec![pos[i as usize]])).filter(|t| t.1[0][0].is_finite()).collect() }
+    fn leave(g: &Geo, trail: &mut [(u32, Vec<P>)]) { if trail.is_empty() { return; } let pos = g.eval(); for (i, v) in trail { let q = pos[*i as usize]; if q[0].is_finite() && v.last().is_none_or(|l| dist(*l, q) > 1.5) { v.push(q); } } }
+    unsafe fn locus_tap(&mut self, pos: &[P], w: P) -> Result<()> {
+        let g = self.b.geo.clone(); let Snap::At(id) = g.snap(pos, w, self.px(26.0)) else { self.note = "Chạm đúng vào một điểm của hình".into(); return Ok(()) };
+        match self.shape {
+            T::Trace => { if let Some(k) = self.trace.iter().position(|t| *t == id) { self.trace.remove(k); } else { self.trace.push(id); self.shape = T::Move; self.lock = true; self.note = "Đang theo dõi điểm này. Kéo một điểm hay một đoạn để thấy vết".into(); } }
+            T::Locus => match g.driver(id) {
+                Some(d) => { let mut t = (*g).clone(); let l = t.push(K::Locus, [d, id, 0, 0], [0.0; 2], self.pen()); t.n[l as usize].line = self.geo_line(); self.geo_commit(t); }
+                None => { if !self.trace.contains(&id) { self.trace.push(id); } self.shape = T::Move; self.lock = true; self.note = "Điểm này chưa gắn với điểm nào chạy trên đoạn hay đường tròn. Kéo hình để thấy vết của nó".into(); }
+            },
+            _ => {
+                let d = if matches!(g.n[id as usize].k, K::OnSeg | K::OnCirc) { Some(id) } else { g.driver(id) };
+                let Some(d) = d else { self.note = "Chỉ điểm nằm trên đoạn hay đường tròn mới tự chạy được. Đặt điểm bằng nút Điểm".into(); return Ok(()) };
+                let dirty = g.affected(&[d]); let g0 = (*g).clone(); for (k, n) in g0.n.iter().enumerate() { if dirty[k] && n.item != NONE { let r = self.b.hide(n.item); self.g.invalidate(&r, self.v.zoom); } }
+                self.run_id = d; self.run_hold = true; self.drag = Drag::Geo { trail: self.trails(&g0), run: Some(qpc()), g: g0.clone(), g0, id: d, whole: false, from: w, dirty, moved: true };
+            }
+        }
+        self.bar_dirty = true; self.cursor(); Ok(())
+    }
+    /// Điểm tự chạy: đi tới lui trên đoạn, đi vòng trên đường tròn, đều tay chừng 7 giây một lượt.
+    fn run_step(&mut self) {
+        let now = qpc(); let f = self.freq; if let Drag::Geo { g, id, run: Some(t), trail, .. } = &mut self.drag {
+            let dt = (((now - *t) as f64 / f) as f32).min(0.05); *t = now; let circ = g.n[*id as usize].k == K::OnCirc; let n = &mut g.n[*id as usize].f;
+            if circ { n[0] += dt * std::f32::consts::TAU / 7.0; } else { if n[1] == 0.0 { n[1] = 1.0; } n[0] += dt * n[1] / 4.0; if n[0] >= 1.0 { n[0] = 1.0; n[1] = -1.0; } if n[0] <= 0.0 { n[0] = 0.0; n[1] = 1.0; } }
+            Self::leave(g, trail); if let Some(v) = trail.iter_mut().find(|v| v.1.len() > 6000) { v.1.drain(..3000); }
+        }
     }
     fn middle(&self) -> P { self.world(self.left() + (self.g.w as f32 - self.left()) * 0.5, self.g.h as f32 * 0.55) }
 
@@ -794,7 +828,8 @@ impl App {
                 let pos = self.b.geo.eval(); let rad = self.px(18.0);
                 if self.shape == T::Move {
                     let g = &self.b.geo; let hit = match g.snap(&pos, w, self.px(24.0)) { Snap::At(k) => Some((k, false)), _ => g.seg_at(&pos, w, self.px(18.0)).or_else(|| g.circle_at(&pos, w, self.px(18.0))).map(|k| (k, true)) };
-                    if let Some((id, whole)) = hit { let d = if whole { g.affected(&g.roots(id)) } else { let mut t = (**g).clone(); let r = t.drag(id, w, [0.0; 2]); t.affected(&r) }; let g0 = (**g).clone(); for (k, n) in g0.n.iter().enumerate() { if d[k] && n.item != NONE { let r = self.b.hide(n.item); self.g.invalidate(&r, self.v.zoom); } } self.drag = Drag::Geo { g: g0.clone(), g0, id, whole, from: w, dirty: d, moved: false }; }
+                    if let Some((id, whole)) = hit { let d = if whole { g.affected(&g.roots(id)) } else { let mut t = (**g).clone(); let r = t.drag(id, w, [0.0; 2]); t.affected(&r) }; let g0 = (**g).clone(); for (k, n) in g0.n.iter().enumerate() { if d[k] && n.item != NONE { let r = self.b.hide(n.item); self.g.invalidate(&r, self.v.zoom); } } self.drag = Drag::Geo { trail: self.trails(&g0), run: None, g: g0.clone(), g0, id, whole, from: w, dirty: d, moved: false }; }
+                } else if matches!(self.shape, T::Trace | T::Locus | T::Run) { self.locus_tap(&pos, w)?;
                 } else if self.shape.drags() { let a = self.aim(&pos, w, rad); let pa = self.b.geo.snap_pos(&pos, a); self.drag = Drag::Shape { a, pa, now: w }; }
                 else {
                     let mut g = (*self.b.geo).clone(); let pen = self.pen(); let mut got = std::mem::take(&mut self.got); let had = got.len(); let ok = tap(&mut g, self.shape, w, rad, self.geo_line(), pen, &mut got); self.got = got;
@@ -832,9 +867,11 @@ impl App {
             Drag::Mark(_, b) => *b = w, Drag::Turn { c, a0, a } => { let pi = std::f32::consts::PI; let t = (w[1] - c[1]).atan2(w[0] - c[0]) - *a0; *a = detent((t + 3.0 * pi).rem_euclid(2.0 * pi) - pi); self.hud_dirty = true; }
             Drag::Lasso(v) => if self.lasso { if dist(*v.last().unwrap(), w) > 3.0 { v.push(w); } } else { let a = v[0]; *v = vec![a, [w[0], a[1]], w, [a[0], w[1]]]; },
             Drag::SelMove { now, .. } => *now = w, Drag::Shape { now, .. } => { *now = w; self.newest = i.t; }
-            Drag::Geo { g0, g, id, whole, from, moved, .. } => {
+            Drag::Geo { run: Some(_), .. } => {}
+            Drag::Geo { g0, g, id, whole, from, moved, trail, .. } => {
                 let d = minus(w, *from); if d[0].hypot(d[1]) > 3.0 { *moved = true; } *g = g0.clone();
                 if *whole { for r in g.roots(*id) { let f = &mut g.n[r as usize].f; f[0] += d[0]; f[1] += d[1]; } } else { g.drag(*id, w, d); }
+                Self::leave(g, trail);
             }
             Drag::RulerMove(a, c) => if let Some(r) = &mut self.gear.ruler { let t = plus(*c, minus(w, *a)); let off = RULER[1] / 2.0 + base + 1.0; self.hits.clear(); match dung::align(&self.b, t, r.1, off, RULER[0] / 2.0, near * 0.8) { Some((c, a, h)) => { r.0 = c; r.1 = a; self.hits = h; } None => r.0 = t } self.hud_dirty = true; }, Drag::ProMove(a, c) => if let Some(r) = &mut self.gear.pro { r.0 = plus(*c, minus(w, *a)); },
             Drag::RulerTurn(side) => if let Some(r) = &mut self.gear.ruler { let mut a = (w[1] - r.0[1]).atan2(w[0] - r.0[0]); let pi = std::f32::consts::PI; while a - r.1 > pi / 2.0 { a -= pi; } while a - r.1 < -pi / 2.0 { a += pi; } 
@@ -879,7 +916,10 @@ impl App {
                     let hit = if self.shape == T::Seg { self.b.geo.seg_at(&pos, now, self.px(16.0)) } else { None };
                     if let Some(k) = hit { let mut g = (*self.b.geo).clone(); let w = self.geo_line(); let n = &mut g.n[k as usize]; n.line = if n.line != w { w } else if w == 0 { 1 } else { 0 }; self.geo_commit(g); } else { self.note = format!("{}: chưa kéo đủ dài", hint(self.shape, 0)); } } else { let mut g = (*self.b.geo).clone(); make(&mut g, self.shape, a, b, self.geo_line(), self.pen()); self.geo_commit(g); if !self.lock { self.set_tool(Tool::Pen)?; } }
             }
-            Drag::Geo { g0, g, dirty, moved, .. } => { let ids: Vec<u32> = g0.n.iter().zip(&dirty).filter(|(n, d)| **d && n.item != NONE && n.vis).map(|(n, _)| n.item).collect(); self.unlift(&ids); if moved { let r = self.b.set_geo(g, &dirty, Op::default()); self.redraw(&r); } }
+            Drag::Geo { g0, g, dirty, moved, trail, run, .. } => {
+                if run.is_some() && self.run_hold { self.run_hold = false; self.drag = Drag::Geo { g0, g, dirty, moved, trail, run, id: self.run_id, whole: false, from: [0.0; 2] }; return Ok(()); }
+                let mut op = Op::default(); let pen = self.pen(); for (_, v) in &trail { let len: f32 = v.windows(2).map(|w| dist(w[0], w[1])).sum(); if len < 6.0 { continue; } let pts: Vec<Pt> = v.iter().map(|q| Pt { x: q[0], y: q[1], p: 0.5 }).collect(); let s = stroke_from(&pts, (pen.base * 0.7).max(1.0), Feel { direction: false, ..pen.feel }); let i = self.b.put(pen.color, pen.feel.kind, &s, None); op.on.push(i); let r = self.b.strokes[i as usize].bbox; self.redraw(&[r]); }
+                let ids: Vec<u32> = g0.n.iter().zip(&dirty).filter(|(n, d)| **d && n.item != NONE && n.vis).map(|(n, _)| n.item).collect(); self.unlift(&ids); if moved { let r = self.b.set_geo(g, &dirty, op); self.redraw(&r); } }
             Drag::Arc { b, mut s, .. } => if !s.is_empty() { s.push(b.tail()); let q = self.pen(); let id = self.b.add(q.color, q.feel.kind, &s); self.g.commit(&self.b, id, &self.v)?; self.grow(); },
             Drag::Side(..) => if let Some(h) = self.hover.take() { let a = self.side_add.r; if h[1] >= a[1] && h[1] <= a[3] && h[0] >= a[0] { return self.act(Act::AddPage); } if let Some(p) = (0..self.l.pages.len()).find(|&p| { let r = self.thumb_rect(p); h[1] >= r[1] && h[1] <= r[3] }) { return self.act(Act::Page(p)); } },
             _ => {}
@@ -888,6 +928,7 @@ impl App {
     }
     unsafe fn event(&mut self, e: Ev) -> Result<()> {
         match e {
+            Ev::Down(_) if matches!(self.drag, Drag::Geo { run: Some(_), .. }) => { self.run_hold = false; self.up()?; }
             Ev::Down(i) => { if !matches!(self.drag, Drag::None) { self.up()?; } self.down(i)? }
             Ev::Hover(x, y) => if matches!(self.drag, Drag::None) { if let Some(s) = &self.snd { s.wake(); } if self.tool == Tool::Gear && self.bench.is_none() { self.hover_leg(x, y); } },
             Ev::Move(i) => if matches!(self.drag, Drag::None) { } else if self.bench.is_none() { self.moved(i)? },
@@ -1092,6 +1133,7 @@ impl App {
         let t0 = qpc();
         if self.bench.is_some() { self.bench_tick()?; } let bench = self.bench.is_some();
         if self.pop_dirty { self.draw_pop()?; } self.draw_entry()?; self.need_images();
+        self.run_step(); let running = matches!(self.drag, Drag::Geo { run: Some(_), .. });
         let writing = !matches!(self.drag, Drag::None); if self.glide_y != 0.0 { self.glide(); } let gliding = self.glide_y != 0.0; let writing = writing || gliding; let mut again = false;
         if !writing && self.thumb_dirty && !bench && self.ui && self.side_on && self.ms(self.last_edit, t0) > 700.0 { self.make_thumb()?; }
         if !writing && !bench { while let Some(u) = self.stale.pop() { if let Some(i) = self.l.pages.iter().position(|q| q.0 == u) { let b = if i == self.p { &self.b } else { &self.l.pages[i].1 }; let o = self.thumbs.remove(&u); let t = self.g.thumb(b, (112.0 * self.s).floor(), self.thumb_h(), o)?; self.thumbs.insert(u, t); again = true; break; } } }
@@ -1101,7 +1143,7 @@ impl App {
         let mut ring = None;
         match &self.drag {
             Drag::Shape { a, now, .. } => { let old = &self.b.geo; let pos = old.eval(); let b = self.aim(&pos, *now, self.px(18.0)); let mut g = (**old).clone(); let n = g.n.len(); make(&mut g, self.shape, *a, b, self.geo_line(), self.pen()); Self::nodes(&g, |i| i >= n, v, &mut overs); if !matches!(b, Snap::New(K::Free, ..)) { ring = Some(old.snap_pos(&pos, b)); } }
-            Drag::Geo { g, dirty, .. } => Self::nodes(g, |i| dirty[i], v, &mut overs),
+            Drag::Geo { g, dirty, trail, .. } => { let pen = self.pen(); for (_, t) in trail { if t.len() > 1 { let pts: Vec<Pt> = t.iter().map(|q| Pt { x: q[0], y: q[1], p: 0.5 }).collect(); overs.push((stroke_from(&pts, (pen.base * 0.7).max(1.0), Feel { direction: false, ..pen.feel }), pen.color, pen.feel.kind, v)); } } Self::nodes(g, |i| dirty[i], v, &mut overs) }
             Drag::SelMove { from, now, scale } => { let w = shift(self.sel_xf(*from, *now, *scale)); let (g, im) = self.groups(self.sel.iter().copied()); overs.extend(g.into_iter().map(|q| (q.0, q.1, q.2, w))); imgs.extend(im.into_iter().map(|q| (q.0, q.1, w))); }
             Drag::Turn { c, a, .. } => self.xoay_anh(*c, *a, &mut overs, &mut imgs),
             Drag::Ink(_, _, c, _) => if let Some(n) = &self.d.nan { overs.push((n.net.clone(), *c, self.pen().feel.kind, v)); },
@@ -1126,7 +1168,7 @@ impl App {
         if let Some((p, _)) = &self.msg { ps.push(p.at(((self.g.w as f32 - p.w) / 2.0).floor(), ((self.g.h as f32 - p.h) / 2.0).floor())); }
         // lớp dụng cụ nằm dưới thanh công cụ, nên có dụng cụ thì vẽ bảng trước rồi mới dán thanh
         let now = qpc(); self.laser.retain(|q| ((now - q.1) as f64 / self.freq) < 0.9 || matches!(self.drag, Drag::Laser) && ((now - q.1) as f64 / self.freq) < 1.2); if self.laser.iter().all(|q| q.0[0].is_nan()) && !matches!(self.drag, Drag::Laser) { self.laser.clear(); }
-        let gear = self.gear.ruler.is_some() || self.gear.pro.is_some() || self.gear.comp.is_some(); let deco = !bench && (gear || !self.laser.is_empty() || !self.sel.is_empty() || !self.got.is_empty() || ring.is_some() || self.d.che.is_some() || matches!(self.drag, Drag::Mark(..) | Drag::Lasso(_) | Drag::Space(..)));
+        let gear = self.gear.ruler.is_some() || self.gear.pro.is_some() || self.gear.comp.is_some(); let deco = !bench && (gear || !self.laser.is_empty() || !self.sel.is_empty() || !self.got.is_empty() || !self.trace.is_empty() || ring.is_some() || self.d.che.is_some() || matches!(self.drag, Drag::Mark(..) | Drag::Lasso(_) | Drag::Space(..)));
         let mut sides: Vec<(u32, &Board, View)> = vec![];
         if !bench { let h = self.g.h as f32;
             let (mut oy, mut ph) = (v.oy, v.page_h); for q in &self.l.pages[self.p + 1..] { oy -= self.span(ph); if -oy >= h { break; } ph = page_height(q.1.bottom); sides.push((q.0, &q.1, View { oy, page_h: ph, ..v })); if sides.len() > 1 { break; } }
@@ -1144,6 +1186,7 @@ impl App {
                     Drag::Space(a, b) => { let w = self.g.w as f32; let (a, b) = (self.screen([0.0, *a])[1], self.screen([0.0, *b])[1]); p.round([0.0, a.min(b), w, a.max(b)], 0.0, [0.45, 0.75, 1.0, 0.22]); for y in [a, b] { p.poly(&[[0.0, y], [w, y]], 1.5 * s, blue); } }
                     _ => {}
                 }
+                if !self.trace.is_empty() { let g = if let Drag::Geo { g, .. } = &self.drag { g } else { &*self.b.geo }; let pos = g.eval(); for &i in &self.trace { if let Some(q) = pos.get(i as usize).filter(|q| q[0].is_finite() && g.n[i as usize].vis) { let q = self.screen(*q); p.ring(q[0], q[1], 9.0 * s, 1.6 * s, [1.0, 0.75, 0.3, 1.0]); } } }
                 let pos = self.b.geo.eval(); for q in self.got.iter().filter_map(|&i| pos.get(i as usize)).chain(ring.iter()).chain(self.hits.iter().filter(|_| !matches!(self.drag, Drag::None))) { let q = self.screen(*q); p.ring(q[0], q[1], 13.0 * s, 2.0 * s, blue); }
                 // vệt laser mờ dần rồi tự mất
                 for w in self.laser.windows(2) { if w[0].0[0].is_nan() || w[1].0[0].is_nan() { continue; } let k = (1.0 - ((now - w[1].1) as f64 / self.freq / 0.9) as f32).clamp(0.0, 1.0); let (a, b) = (self.screen(w[0].0), self.screen(w[1].0)); p.poly(&[a, b], (2.0 + 5.0 * k) * s, [1.0, 0.15, 0.12, 0.85 * k]); }
@@ -1152,7 +1195,7 @@ impl App {
             self.g.paste(&ps, &smp, &v);
         }
         let t1 = qpc(); self.g.present()?; let t2 = qpc();
-        let work = self.ms(t0, t1); self.dirty = self.more || bench || !self.laser.is_empty();
+        let work = self.ms(t0, t1); self.dirty = self.more || running || bench || !self.laser.is_empty();
         let gap = if self.last_present != 0 { Some(self.ms(self.last_present, t2)) } else { None }; self.last_present = t2;
         if let Some(b) = &mut self.bench {
             if let Some(p) = b.res.get_mut(b.step) { if b.last != 0 { if let Some(g) = gap { p.gaps.push(g); p.work.push(work); } } b.last = t2; }
@@ -1212,7 +1255,7 @@ pub unsafe fn run() -> Result<()> {
     let g = Gpu::new(hwnd, r.right.max(64), r.bottom.max(64))?; let (bar, hud) = (g.panel(8.0, 8.0)?, g.panel(8.0, 8.0)?); let mut fr = 0; let _ = QueryPerformanceFrequency(&mut fr);
     let mut a = App {
         d: Default::default(),
-        entry: None, typed: Default::default(), load: Loader::new(hwnd), bad: vec![], thumb_ok: vec![], asked: vec![], lesson: 0, board_pdf: !std::fs::read_to_string(pdf_conf()).is_ok_and(|t| t.trim() == "giay"), pdf: None, edge: false,
+        entry: None, typed: Default::default(), load: Loader::new(hwnd), bad: vec![], thumb_ok: vec![], asked: vec![], lesson: 0, board_pdf: !std::fs::read_to_string(pdf_conf()).is_ok_and(|t| t.trim() == "giay"), pdf: None, edge: false, trace: vec![], run_id: 0, run_hold: false,
         hwnd, g, b: Board::default(), v: View { ox: 0.0, oy: 0.0, zoom: 1.0, page_h: PAGE_H0 }, freq: fr as f64, hz: refresh(hwnd), s: GetDpiForWindow(hwnd).max(96) as f32 / 96.0,
         l: Lesson::default(), p: 0, saver: None, stale: vec![], glide_y: 0.0, glide_f: 0.0, glide_t: 0, thumbs: Default::default(), thumb_dirty: false, last_edit: 0,
         tool: Tool::Pen, lock: false, shape: T::Seg, line: 0, got: vec![], erase: 0, lasso: true, sel: vec![], clip: vec![], clip_seq: 0, gear: Gear { ruler: None, pro: None, comp: None }, laser: vec![], hover: None,

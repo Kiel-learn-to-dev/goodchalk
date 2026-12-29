@@ -10,6 +10,10 @@ Nghe thử tiếng phấn: `cargo run --release --example nghe_thu -- thu-muc` g
 - `src/geo.rs`: hình sống, mỗi điểm nhớ quan hệ với điểm khác; nét dựng bằng đúng cây bút đang chọn
 - `src/store.rs`: file bài `.bang`, nhật ký ghi nối có mã kiểm từng bản ghi; đứt giữa chừng chỉ mất bản ghi cuối
 - `src/dung.rs`: nhận nét mực là đoạn hay cung, tính giao điểm để kim compa và thước bắt vào
+- `src/nan.rs`: nhận nét tay là đoạn, mũi tên, đa giác, tròn, elip, cung, parabol rồi khoác lại nét phấn cũ lên hình gọn
+- `src/dong.rs`: tách dòng chữ viết tay, căn chân chữ, dóng dấu bằng, thẳng lề, xoay phần chọn
+- `src/dothi.rs`: đọc công thức hàm số, khảo sát, vẽ đồ thị và bảng biến thiên
+- `src/day.rs`: phần của app cho ba khối trên, cùng tấm che, khoanh đáp án, đồng hồ đếm ngược
 - `src/sound.rs`: ghép tiếng phấn từ bản thu thật trong `assets/` (CC0, xem `assets/NGUON.txt`) theo tốc độ, lực, loại đầu; `src/audio.rs`: đưa ra loa bằng WASAPI
 - `src/gpu.rs`, `src/shader.hlsl`: ô mực giữ sẵn, vân phấn, ảnh
 - `src/app.rs`: cửa sổ, bút, thanh công cụ, tự đo
