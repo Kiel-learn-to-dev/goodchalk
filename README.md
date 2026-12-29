@@ -9,6 +9,7 @@ Nghe thử tiếng phấn: `cargo run --release --example nghe_thu -- thu-muc` g
 - `src/lib.rs`: nét, bảng, hoàn tác, chọn, tẩy đoạn, chèn khoảng trống, con trỏ viên phấn (không phụ thuộc Windows)
 - `src/geo.rs`: hình sống, mỗi điểm nhớ quan hệ với điểm khác; nét dựng bằng đúng cây bút đang chọn
 - `src/khong_gian.rs`: hình khối, góc nhìn, phần khuất, thiết diện
+- `src/oxyz.rs`: xét thấy, khuất chung cho khối, mặt phẳng, đường thẳng; hệ tọa độ Oxyz và các vật trên đó
 - `src/bpt.rs`: đọc hệ bất phương trình bậc nhất hai ẩn; phần gạch miền nằm trong `src/geo.rs`
 - `src/mopdf.rs`, `src/tai.rs`: mở PDF, chuyển giấy trắng thành bảng xanh, tải trang ở luồng riêng; `src/go_chu.rs`: ô gõ chữ
 - `src/store.rs`: file bài `.bang`, nhật ký ghi nối có mã kiểm từng bản ghi; đứt giữa chừng chỉ mất bản ghi cuối, hỏng một chỗ chỉ mất chỗ đó. Soát file: `cargo run --example kiem -- bai.bang`
