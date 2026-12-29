@@ -423,6 +423,10 @@ impl Gpu {
         if center { f.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?; f.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?; }
         Ok(f)
     }
+    /// Chữ trong công thức, có chân, chữ biến thì nghiêng.
+    pub unsafe fn font_toan(&self, size: f32, it: bool) -> Result<IDWriteTextFormat> { self.dw.CreateTextFormat(w!("Cambria"), None, DWRITE_FONT_WEIGHT_NORMAL, if it { DWRITE_FONT_STYLE_ITALIC } else { DWRITE_FONT_STYLE_NORMAL }, DWRITE_FONT_STRETCH_NORMAL, size, w!("vi-vn")) }
+    /// Từ mép trên của dòng tới chân chữ.
+    pub unsafe fn chan(&self, f: &IDWriteTextFormat) -> Result<f32> { let l = self.dw.CreateTextLayout(&[120], f, 1e5, 100.0)?; let (mut m, mut n) = ([DWRITE_LINE_METRICS::default()], 0); l.GetLineMetrics(Some(&mut m), &mut n)?; Ok(m[0].baseline) }
     /// Bề rộng một dòng chữ, kể cả dấu cách ở cuối.
     pub unsafe fn measure(&self, t: &str, f: &IDWriteTextFormat) -> Result<f32> { let v: Vec<u16> = t.encode_utf16().collect(); let l = self.dw.CreateTextLayout(&v, f, 1e5, 100.0)?; let mut m = DWRITE_TEXT_METRICS::default(); l.GetMetrics(&mut m)?; Ok(m.widthIncludingTrailingWhitespace) }
     pub unsafe fn draw(&self, p: &Panel, f: impl FnOnce(&Paint)) -> Result<()> {

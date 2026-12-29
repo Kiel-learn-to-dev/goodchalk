@@ -207,7 +207,7 @@ impl App {
             Act::Hold => { self.d.giu = !self.d.giu; self.d.save(); self.note = if self.d.giu { "Tự nắn hình: bật. Vẽ xong giữ bút nửa giây" } else { "Tự nắn hình: tắt" }.into(); }
             Act::Line2 => { self.d.tu = !self.d.tu; self.d.save(); self.note = if self.d.tu { "Tự căn dòng: bật" } else { "Tự căn dòng: tắt" }.into(); }
             Act::Curtain => self.bat_che(), Act::Timer(m) => self.hen(m as u32 * 60)?,
-            Act::Ham => return self.ask(Ask::Ham, "Hàm số (mỗi dòng một hàm số)", "Ví dụ: y = x^3 - 3x + 1 hoặc y = sin x [0; 2π]. Ctrl+Enter: vẽ", ""),
+            Act::Ham => return self.ask(Ask::Ham, "Hàm số (mỗi dòng một hàm số)", "Ví dụ: y = x^3 - 3x + 1 hoặc y = sin x [0; 2π]. Phím / ra phân số. Ctrl+Enter: vẽ", ""),
             Act::Bien => return self.ask(Ask::Bien, "Bảng biến thiên", "Ví dụ: y = (2x + 1)/(x - 1) hoặc y = x^2 [0; 3]", ""),
             _ => {}
         }

@@ -834,7 +834,7 @@ impl App {
             Act::Hide => { self.ui = !self.ui; self.pop = None; self.open_strip()?; }
             Act::Bench => self.bench_start()?,
             Act::Type(c) => return self.type_char(c), Act::EntryEnd(ok) => return self.entry_end(ok),
-            Act::System => return self.ask(Ask::System, "Hệ bất phương trình (mỗi dòng một bất phương trình)", "Ví dụ: 2x + 3y <= 6. Ctrl+Enter: vẽ", ""),
+            Act::System => return self.ask(Ask::System, "Hệ bất phương trình (mỗi dòng một bất phương trình)", "Ví dụ: 2x + 3y <= 6. Phím / ra phân số. Ctrl+Enter: vẽ", ""),
             Act::Corners => match self.axes_seen() { Some(a) => { let mut g = (*self.b.geo).clone(); let c = corners(&mut g, a, self.pen()); if c.is_empty() { self.note = "Miền nghiệm không có đỉnh trong khung".into(); } else { self.geo_commit(g); } } None => self.note = "Chưa có hệ trục".into() },
             Act::Edge => { self.edge = !self.edge; if let Some(a) = self.axes_seen() { let mut g = (*self.b.geo).clone(); let m = self.edge as u8 as f32; let v: Vec<usize> = (0..g.n.len()).filter(|&i| g.n[i].k == K::Hatch && g.n[i].vis && g.axes_of(i as u32) == a && g.n[i].f[1] != m).collect(); if !v.is_empty() { for i in v { g.n[i].f[1] = m; } self.geo_commit(g); } } }
             Act::Neat(_) | Act::Hold | Act::Line2 | Act::Curtain | Act::Mark | Act::Timer(_) | Act::Ham | Act::Bien | Act::Truc(_) => self.act_day(a)?,
@@ -927,7 +927,7 @@ impl App {
         self.pen_seen = if !i.pen { 1.max(self.pen_seen) } else if !i.pressure { 2 } else { 3 };
         if self.msg.is_some() { self.msg = None; self.dirty = true; return Ok(()); }
         if let Some(e) = &self.entry {
-            let (px, py) = self.entry_pos(); let (x, y) = (i.x - px, i.y - py); if x >= 0.0 && y >= 0.0 && x <= e.p.w && y <= e.p.h { return match e.keys.iter().find(|b| x >= b.r[0] && x < b.r[2] && y >= b.r[1] && y < b.r[3]).map(|b| b.a) { Some(a) => self.act(a), None => Ok(()) }; }
+            let (px, py) = self.entry_pos(); let (x, y) = (i.x - px, i.y - py); if x >= 0.0 && y >= 0.0 && x <= e.p.w && y <= e.p.h { return match e.keys.iter().find(|b| x >= b.r[0] && x < b.r[2] && y >= b.r[1] && y < b.r[3]).map(|b| b.a) { Some(a) => self.act(a), None => { self.entry_tap(x, y); Ok(()) } }; }
             // chạm ra ngoài thì cất ô đi, chữ đang gõ vẫn được giữ cho lần sau
             return self.entry_end(false);
         }
@@ -1091,7 +1091,7 @@ impl App {
                 self.clamp_view();
             }
             Ev::Loaded => { self.loaded(); self.exported()?; }
-            Ev::Char(c) => if self.entry.is_some() { if c == '\u{16}' { for c in self.clip_text().chars().take(300) { let c = if c == '\n' { '↵' } else { c }; if c != '\r' { self.type_char(c)?; } } } else { self.type_char(c)?; } },
+            Ev::Char(c) => if self.entry.is_some() { if c == '\u{16}' && self.entry.as_ref().is_some_and(|e| e.toan.is_some()) { let t = self.clip_text(); self.entry_paste(&t); } else if c == '\u{16}' { for c in self.clip_text().chars().take(300) { let c = if c == '\n' { '↵' } else { c }; if c != '\r' { self.type_char(c)?; } } } else { self.type_char(c)?; } },
             Ev::Key(k, _) if self.entry.is_some() => self.entry_key(k),
             Ev::Key(k, ctrl) => {
                 if self.bench.is_some() { if k == VK_ESCAPE.0 { self.bench_end(true)?; } return Ok(()); }
