@@ -5,15 +5,15 @@ use windows::core::Result;
 
 /// Đang hỏi việc gì. Thêm công cụ cần gõ chữ thì thêm một biến ở đây, một dòng ở `keys`, và một nhánh trong `App::answer`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum Ask { PdfPages, System, Ham, Bien, /// phương trình hóa học
+pub enum Ask { PdfPages, System, Ham, Bien, Khung, /// phương trình hóa học
     HoaPt, /// tên chất hữu cơ
     HuuCo }
 impl Ask {
     /// Các hàng phím bấm. `⌫` xóa, `↵` xuống dòng.
     fn keys(self) -> &'static [&'static str] { match self { Ask::PdfPages => &["12345⌫", "67890-,"], Ask::System => &["789xy≤≥⌫", "456+-<>↵", "1230,/;="], Ask::Ham => &["x789+-√ⓢ⌫", "y456*/^ⓒ↵", "=123()|ⓣ", "0,πe[];ⓛ"], Ask::Bien => &["x789+-√ⓢ⌫", "y456*/^ⓒ", "=123()|ⓣ", "0,πe[];ⓛ"],
-        Ask::HoaPt => &["CHONSPKFI⌫", "ABMZaeglnu", "0123456789", "+→⇌|()[]^v", "°,x "], Ask::HuuCo => &["qwertyuiop⌫", "asdfghjkl-", "zxcvbnm, ", "CONBFS=#()", "0123456789"] } }
+        Ask::Khung => &["789x:⌫", "456y;↵", "1230-,/π"], Ask::HoaPt => &["CHONSPKFI⌫", "ABMZaeglnu", "0123456789", "+→⇌|()[]^v", "°,x "], Ask::HuuCo => &["qwertyuiop⌫", "asdfghjkl-", "zxcvbnm, ", "CONBFS=#()", "0123456789"] } }
     /// Nhiều dòng thì Enter là xuống dòng, xong bấm nút hoặc Ctrl+Enter.
-    fn lines(self) -> usize { match self { Ask::System => 6, Ask::Ham => 3, _ => 1 } }
+    fn lines(self) -> usize { match self { Ask::System => 6, Ask::Ham => 3, Ask::Khung => 2, _ => 1 } }
 }
 /// Phím bấm một lần ra cả tên hàm.
 fn ten_ham(c: char) -> Option<&'static str> { match c { 'ⓢ' => Some("sin "), 'ⓒ' => Some("cos "), 'ⓣ' => Some("tan "), 'ⓛ' => Some("ln "), _ => None } }

@@ -146,12 +146,12 @@ pub fn khung(v: &[(Ham, KhaoSat)]) -> ([f64; 4], [f64; 2]) {
     let fit = |v: &[f64], least: f64, n: f64| { let (a, b) = v.iter().fold((0.0f64, 0.0f64), |s, x| (s.0.min(*x), s.1.max(*x))); let st = if b - a <= n { 1.0 } else { dep(b - a, n) }; let (mut a, mut b) = ((a / st - 1.6).floor(), (b / st + 1.6).ceil()); while b - a < least { a -= 1.0; if b - a < least { b += 1.0; } } (a, b, st) };
     let (x0, x1, sx) = fit(&xs, 8.0, 14.0); let (y0, y1, sy) = fit(&ys, 8.0, 12.0); ([x0, x1, y0, y1], [sx, sy])
 }
-/// Đồ thị trong hệ trục `ax`: đường cong, tiệm cận nét đứt, cực trị kèm đường gióng. Mỗi phần tử là một nét riêng.
-pub fn ve(g: &Geo, ax: u32, pos: &[P], h: &Ham, k: &KhaoSat, pen: Pen, dash: u8) -> Vec<Vec<Seg>> {
-    let f = g.frame(ax, pos); let mut o = vec![]; let (t, b) = (f[1] + 6.0, f[3] - 4.0); let at = |x: f64, y: f64| g.at_value(ax, [x as f32, y as f32], pos); let lo = g.value(ax, [f[0] + 4.0, 0.0], pos)[0] as f64; let hi = g.value(ax, [f[2] - 8.0, 0.0], pos)[0] as f64; let (lo, hi) = (lo.max(if h.doan.is_some() { k.lo } else { lo }), hi.min(if h.doan.is_some() { k.hi } else { hi })); if !(lo < hi) { return o; }
+/// Đồ thị trong hệ trục `ax`: đường cong, tiệm cận nét đứt, cực trị kèm đường gióng. `phan` như f[0] của `K::Func`.
+pub fn ve(g: &Geo, ax: u32, pos: &[P], h: &Ham, k: &KhaoSat, pen: Pen, dash: u8, phan: u8) -> Vec<Vec<Seg>> {
+    let f = g.frame(ax, pos); let mut o = vec![]; let (t, b) = (f[1] + 6.0, f[3] + 2.0); let at = |x: f64, y: f64| g.at_value(ax, [x as f32, y as f32], pos); let lo = g.value(ax, [f[0], 0.0], pos)[0] as f64; let hi = g.value(ax, [f[2] - 8.0, 0.0], pos)[0] as f64; let (lo, hi) = (lo.max(if h.doan.is_some() { k.lo } else { lo }), hi.min(if h.doan.is_some() { k.hi } else { hi })); if !(lo < hi) { return o; }
     // chia theo từng khoảng liên tục, hai đầu sát biên
     let mut cuts = vec![lo]; cuts.extend(k.moc.iter().filter(|m| matches!(m.1, Moc::Ho | Moc::Mut) && m.0 > lo && m.0 < hi).map(|m| m.0)); cuts.push(hi); let per = ((hi - lo) / ((f[2] - f[0]) as f64 / 3.0)).max(1e-9);
-    for w in cuts.windows(2) {
+    if phan == 0 { for w in cuts.windows(2) {
         let n = ((w[1] - w[0]) / per * 1.6).ceil().max(24.0) as usize; // dày hơn ở hai đầu, nơi đường cong hay dốc đứng
         let e = (w[1] - w[0]) * 1e-7; let mut run: Vec<P> = vec![]; let mut last: Option<(f64, P)> = None; let ok = |p: &P| p[1] >= t && p[1] <= b;
         let mut close = |run: &mut Vec<P>| { if run.len() > 1 { o.push(ke(pen, run, dash)); } run.clear(); };
@@ -160,13 +160,30 @@ pub fn ve(g: &Geo, ax: u32, pos: &[P], h: &Ham, k: &KhaoSat, pen: Pen, dash: u8)
                 let (mut a, mut c) = (lx, x); let inside = ok(&l); for _ in 0..40 { let m = (a + c) / 2.0; if ok(&at(m, h.tai(m).clamp(-1e7, 1e7))) == inside { a = m; } else { c = m; } } let q = at(a, h.tai(a).clamp(-1e7, 1e7)); let q = [q[0], q[1].clamp(t, b)]; run.push(q); if inside { close(&mut run); } } }
             if ok(&p) { run.push(p); } last = Some((x, p)); }
         close(&mut run);
-    }
-    let thin = Pen { base: (pen.base * 0.55).clamp(1.0, 2.6), ..pen }; let inside = |p: P| p[0] > f[0] + 2.0 && p[0] < f[2] - 2.0 && p[1] > t && p[1] < b;
-    if k.wave { return o; } for &x in &k.dung { let p = at(x, 0.0); if x != 0.0 && p[0] > f[0] && p[0] < f[2] { o.push(ke(thin, &[[p[0], t], [p[0], b]], 1)); } }
+    } }
+    let thin = Pen { base: (pen.base * 0.55).clamp(1.0, 2.6), ..pen }; let inside = |p: P| p[0] > f[0] - 2.0 && p[0] < f[2] - 2.0 && p[1] > t && p[1] < b;
+    if phan == 1 && !k.wave { for &x in &k.dung { let p = at(x, 0.0); if x != 0.0 && p[0] > f[0] && p[0] < f[2] { o.push(ke(thin, &[[p[0], t], [p[0], b]], 1)); } }
     for &(a, c) in &k.xien { if a == 0.0 && c == 0.0 { continue; } let (p, q) = (at(lo, a * lo + c), at(hi, a * hi + c)); let d = [q[0] - p[0], q[1] - p[1]]; let (mut u, mut v) = (0.0f32, 1.0f32); if d[1].abs() > 1e-3 { let (m, n) = ((t - p[1]) / d[1], (b - p[1]) / d[1]); u = u.max(m.min(n)); v = v.min(m.max(n)); } else if p[1] < t || p[1] > b { continue; } if u < v { o.push(ke(thin, &[[p[0] + d[0] * u, p[1] + d[1] * u], [p[0] + d[0] * v, p[1] + d[1] * v]], 1)); } }
-    for (x, m) in &k.moc { if *m == Moc::Ho { continue; } let y = h.tai(*x); let p = at(*x, y); if !inside(p) { continue; } let z = at(0.0, 0.0); let r = pen.base * 1.4 + 1.2; o.push(vec![Seg { a: p, b: p, r: [r, r], d: [1.0; 2] }]);
-        if (p[1] - z[1]).abs() > 12.0 && (p[0] - z[0]).abs() > 12.0 { o.push(ke(thin, &[p, [p[0], z[1]]], 1)); o.push(ke(thin, &[p, [z[0], p[1]]], 1)); } }
+    }
+    if phan == 2 && !k.wave { for (x, m) in &k.moc { if *m == Moc::Ho { continue; } let y = h.tai(*x); let p = at(*x, y); if !inside(p) { continue; } let z = at(0.0, 0.0); let r = pen.base * 1.4 + 1.2; o.push(vec![Seg { a: p, b: p, r: [r, r], d: [1.0; 2] }]);
+        if (p[1] - z[1]).abs() > 12.0 && (p[0] - z[0]).abs() > 12.0 { o.push(ke(thin, &[p, [p[0], z[1]]], 1)); o.push(ke(thin, &[p, [z[0], p[1]]], 1)); } } }
     o.retain(|s| !s.is_empty()); o
+}
+
+/// Hàm và kết quả khảo sát, nhớ lại để kéo hệ trục không phải khảo sát lại mỗi khung hình.
+pub fn nho(t: &str) -> Option<std::rc::Rc<(Ham, KhaoSat)>> {
+    thread_local! { static M: std::cell::RefCell<std::collections::HashMap<String, Option<std::rc::Rc<(Ham, KhaoSat)>>>> = Default::default(); }
+    M.with(|m| { let mut m = m.borrow_mut(); if m.len() > 200 { m.clear(); } m.entry(t.to_string()).or_insert_with(|| doc(t).ok().map(|h| { let k = h.khao_sat(); std::rc::Rc::new((h, k)) })).clone() })
+}
+/// Dựng nét cho một nút `K::Func`.
+pub fn dung(g: &Geo, id: u32, pos: &[P], dash: u8, out: &mut Vec<Seg>) { let n = &g.n[id as usize]; let Some(q) = g.tx.get(n.i[1] as usize).and_then(|t| nho(t)) else { return }; if g.n[n.i[0] as usize].k != crate::geo::K::Axes { return; } for v in ve(g, n.i[0], pos, &q.0, &q.1, n.pen, dash, n.f[0] as u8) { out.extend(v); } }
+/// Đọc khung nhìn người dùng gõ: hai dòng "x: đầu; cuối; mỗi vạch". Bỏ phần mỗi vạch thì tự chọn. Trả về khoảng x, khoảng y và bước chia.
+pub fn doc_khung(t: &str) -> Result<([f64; 4], [f64; 2]), String> {
+    let l: Vec<&str> = t.lines().map(str::trim).filter(|l| !l.is_empty()).collect(); if l.len() != 2 { return Err("Cần hai dòng: khoảng của x và khoảng của y".into()); } let (mut r, mut st) = ([0.0; 4], [1.0; 2]);
+    for i in 0..2 { let ten = ["x", "y"][i]; let s = l[i].split_once(':').map_or(l[i], |q| q.1); let v: Option<Vec<f64>> = s.replace(',', ".").replace('−', "-").split(';').map(|q| { let q: String = q.chars().filter(|c| !c.is_whitespace()).collect(); expr(&q).map(|e| run(&e, 0.0).0).filter(|v| v.is_finite() && v.abs() < 1e6) }).collect();
+        let Some(v) = v.filter(|v| v.len() == 2 || v.len() == 3) else { return Err(format!("Dòng {ten} viết như {ten}: -3; 5 hoặc {ten}: -3; 5; 1")) }; let (a, b) = (v[0].min(0.0), v[1].max(0.0)); if v[0] >= v[1] { return Err(format!("Khoảng của {ten}: số đầu phải nhỏ hơn số cuối")); }
+        let s = v.get(2).copied().unwrap_or(if b - a <= 16.0 && b - a >= 3.0 { 1.0 } else { dep(b - a, 12.0) }); if s <= 0.0 || (b - a) / s > 60.0 { return Err(format!("Mỗi vạch của {ten} phải là số dương, và không quá 60 vạch")); } r[2 * i] = a; r[2 * i + 1] = b; st[i] = s; }
+    Ok((r, st))
 }
 
 // ---- bảng biến thiên ----
@@ -223,9 +240,18 @@ mod tests {
     #[test] fn curve_lies_on_the_function() {
         for s in ["x^3-3x+2", "(2x+1)/(x-1)", "√(4-x^2)", "sin x", "tan x", "ln x", "1/x^2", "e^x", "x^2 [-1;2]", "100x^2", "|x-2|"] {
             let h = f(s); let k = h.khao_sat(); let (r, st) = khung(&[(h.clone(), k.clone())]); let mut g = Geo::default(); let u = 55.0f32; let ax = crate::geo::axes_at(&mut g, crate::geo::Snap::New(crate::geo::K::Free, [0; 4], [900.0, 900.0]), [r[0] as f32 * u, -r[3] as f32 * u], [r[1] as f32 * u, -r[2] as f32 * u], u, [st[0] as f32, st[1] as f32], PEN); let pos = g.eval(); let fr = g.frame(ax, &pos);
-            let v = ve(&g, ax, &pos, &h, &KhaoSat { moc: k.moc.iter().copied().filter(|m| matches!(m.1, Moc::Ho | Moc::Mut)).collect(), xien: vec![], dung: vec![], ..k.clone() }, PEN, 0); assert!(!v.is_empty(), "{s}"); let mut n = 0;
-            for q in v.iter().filter(|q| q.len() > 1).flatten() { assert!(q.a[0] >= fr[0] - 1.0 && q.a[0] <= fr[2] + 1.0 && q.a[1] >= fr[1] - 1.0 && q.a[1] <= fr[3] + 1.0, "{s} tràn khung {:?} {fr:?}", q.a); assert!(dist(q.a, q.b) < 40.0, "{s}: nối ngang qua chỗ gián đoạn"); let e = (-30..=30).map(|j| { let x = g.value(ax, [q.a[0] + j as f32 * 0.2, 0.0], &pos)[0] as f64; let y = h.tai(x); if y.is_nan() { 1e9 } else { dist(q.a, g.at_value(ax, [x as f32, y as f32], &pos)) } }).fold(1e9f32, f32::min); assert!(e < 8.0, "{s}: lệch {e} tại {:?}", q.a); n += 1; } assert!(n > 20, "{s}"); assert!(ve(&g, ax, &pos, &h, &k, PEN, 1).len() < 160);
+            let v = ve(&g, ax, &pos, &h, &k, PEN, 0, 0); assert!(!v.is_empty(), "{s}"); let mut n = 0;
+            for q in v.iter().filter(|q| q.len() > 1).flatten() { assert!(q.a[0] >= fr[0] - 1.0 && q.a[0] <= fr[2] + 1.0 && q.a[1] >= fr[1] - 1.0 && q.a[1] <= fr[3] + 2.5, "{s} tràn khung {:?} {fr:?}", q.a); assert!(dist(q.a, q.b) < 40.0, "{s}: nối ngang qua chỗ gián đoạn"); let e = (-30..=30).map(|j| { let x = g.value(ax, [q.a[0] + j as f32 * 0.2, 0.0], &pos)[0] as f64; let y = h.tai(x); if y.is_nan() { 1e9 } else { dist(q.a, g.at_value(ax, [x as f32, y as f32], &pos)) } }).fold(1e9f32, f32::min); assert!(e < 8.0, "{s}: lệch {e} tại {:?}", q.a); n += 1; } assert!(n > 20, "{s}"); assert!(ve(&g, ax, &pos, &h, &k, PEN, 1, 0).len() < 160);
         }
+    }
+    /// Dời gốc O, đổi khung, đổi vạch: đồ thị vẫn đi qua đúng các điểm của hàm số và không tràn khung. Xóa hệ trục thì đồ thị mất theo.
+    #[test] fn graph_follows_its_axes() {
+        use crate::geo::{axes_at, Snap, K}; let mut g = Geo::default(); let ax = axes_at(&mut g, Snap::New(K::Free, [0; 4], [900.0, 900.0]), [-440.0, -440.0], [440.0, 440.0], 55.0, [1.0, 1.0], PEN); let id = g.func(ax, "x^2-2x", 0, PEN).unwrap(); assert_eq!(id.len(), 2); assert!(g.func(ax, "x+", 0, PEN).is_none());
+        for (o, f, u, st) in [([700.0, 1100.0], [460.0, 460.0, 1340.0, 1340.0], 55.0, [1.0, 1.0]), ([900.0, 900.0], [400.0, 500.0, 1500.0, 1000.0], 80.0, [1.0, 5.0]), ([600.0, 800.0], [580.0, 300.0, 1400.0, 1300.0], 30.0, [0.5, 2.0])] {
+            let d = g.set_axes(ax, o, f, u, st); assert!(id.iter().all(|i| d[*i as usize])); let pos = g.eval(); assert_eq!(g.frame(ax, &pos), f); let mut v = vec![]; g.build(id[0], &pos, &mut v); assert!(v.len() > 20);
+            for s in &v { let p = s.a; assert!(p[0] >= f[0] - 1.0 && p[0] <= f[2] + 1.0 && p[1] >= f[1] - 1.0 && p[1] <= f[3] + 2.5); let q = g.value(ax, p, &pos); let y = q[0] * q[0] - 2.0 * q[0]; let slope = (2.0 * q[0] - 2.0).abs() * st[0] / st[1]; assert!((y - q[1]).abs() / st[1] * u < 4.0 + 1.5 * slope, "{q:?} {y}"); } }
+        g.n[ax as usize].vis = false; g.orphan(); assert!(id.iter().all(|i| !g.n[*i as usize].vis));
+        assert_eq!(doc_khung("x: -3; 5\ny: -10; 40"), Ok(([-3.0, 5.0, -10.0, 40.0], [1.0, 5.0]))); assert_eq!(doc_khung("x: 1; 4; 0,5\ny: -1; 1; 1/2").unwrap(), ([0.0, 4.0, -1.0, 1.0], [0.5, 0.5])); for b in ["", "x: 1;2", "x: 5; 1\ny: 0; 1", "x: 0; 1000; 1\ny: 0;5", "x: a;b\ny: 0;1", "x: 0;4;0\ny: 0;4"] { assert!(doc_khung(b).is_err(), "{b}"); }
     }
     #[test] fn tables_for_school_functions() { for s in ["x^3-3x+2", "x^4-2x^2+1", "(2x+1)/(x-1)", "(x^2+x+2)/(x+1)", "√(x^2-1)", "ln x", "x^3", "|x-2|", "2x+1", "5", "sin x [0;2π]", "x*e^x"] { let h = f(s); let (v, size) = bang(&h, &h.khao_sat(), [200.0, 200.0], PEN).unwrap_or_else(|e| panic!("{s} {e}")); assert!(v.len() > 10 && size[0] > 200.0 && size[0] < 1900.0, "{s} {size:?}"); } assert!(bang(&f("sin x"), &f("sin x").khao_sat(), [0.0; 2], PEN).is_err()); }
 }
