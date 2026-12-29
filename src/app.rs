@@ -659,7 +659,7 @@ impl App {
             Act::Tool(t) => { if self.tool == t { self.set_tool(Tool::Pen)?; } else { self.lock = false; if t == Tool::Gear && self.gear.ruler.is_none() && self.gear.pro.is_none() && self.gear.comp.is_none() { self.gear.ruler = Some((self.middle(), 0.0)); } self.set_tool(t)?; } }
             Act::EraseSize(z) => { self.erase = z; self.cursor(); }
             Act::Lasso(l) => self.lasso = l,
-            Act::Shape(t) => { self.lock = self.shape == t && !self.lock; self.shape = t; self.got.clear(); self.cursor(); }
+            Act::Shape(t) => { self.lock = if self.shape == t { !self.lock } else { self.lock || matches!(t, T::Dot | T::Trace | T::Locus | T::Run) }; self.shape = t; self.got.clear(); self.cursor(); }
             Act::Line(l) => self.line = l,
             Act::Ruler => self.gear.ruler = if self.gear.ruler.is_some() { None } else { Some((self.middle(), 0.0)) },
             Act::Protractor => self.gear.pro = if self.gear.pro.is_some() { None } else { Some((plus(self.middle(), [-420.0, -110.0]), 0.0)) },
