@@ -214,6 +214,22 @@ pub fn ink(l: &[[f32; 2]], base: f32, feel: Feel, out: &mut Vec<Seg>) {
     for i in 0..n - 1 { out.push(Seg { a: l[i], b: l[i + 1], r: [r(i), r(i + 1)], d: [0.92, 0.92] }); }
 }
 
+/// Đặt đề đã dàn xuống dưới những gì đang có trên trang. Một bước hoàn tác.
+pub fn append(b: &mut Board, r: &Report) -> Vec<Rect> {
+    let used = b.strokes.iter().filter(|s| s.alive).map(|s| s.bbox.y1).fold(0.0, f32::max); let mut y = if used > 0.0 { row_end(used) + ROW } else { 0.0 }; let (mut op, mut out) = (Op::default(), vec![]);
+    for p in &r.pages { let d = y - if y > 0.0 { TOP } else { 0.0 }; for s in &p.strokes { let v: Vec<Seg> = p.segs[s.first as usize..(s.first + s.count) as usize].iter().map(|g| Seg { a: [g.a[0], g.a[1] + d], b: [g.b[0], g.b[1] + d], ..*g }).collect(); let q = s.bbox; let i = b.put(s.color, s.kind, &v, if s.img == geo::NONE { None } else { Some((s.img, Rect { y0: q.y0 + d, y1: q.y1 + d, ..q })) }); op.on.push(i); out.push(b.strokes[i as usize].bbox); } y = b.bottom.max(y); }
+    b.push_op(op); out
+}
+/// Đọc file chữ: UTF-8, hoặc UTF-16 có dấu đầu file.
+pub fn decode(d: &[u8]) -> String {
+    let wide = |f: fn([u8; 2]) -> u16| String::from_utf16_lossy(&d[2..].chunks_exact(2).map(|c| f([c[0], c[1]])).collect::<Vec<_>>()); if d.starts_with(&[0xFF, 0xFE]) { wide(u16::from_le_bytes) } else if d.starts_with(&[0xFE, 0xFF]) { wide(u16::from_be_bytes) } else { String::from_utf8_lossy(d).into_owned() }
+}
+/// Đoạn chữ dán vào có phải mã LaTeX hay chữ có nghĩa để chép lên bảng.
+pub fn summary(d: &Doc, r: &Report) -> String {
+    let mut t = format!("Đã chép {} câu, {} trang", r.questions, r.pages.len()); if d.solutions > 0 { t += &format!(", giấu {} lời giải", d.solutions); } if d.tikz > 0 { t += &format!(", {} hình TikZ để khung trống", d.tikz); }
+    if !d.unknown.is_empty() { let v: Vec<&str> = d.unknown.iter().take(4).map(|s| s.as_str()).collect(); t += &format!(". Lệnh chưa hiểu: {}{}", v.join(" "), if d.unknown.len() > 4 { "..." } else { "" }); } t
+}
+
 pub struct Report { pub pages: Vec<Board>, pub questions: usize, /// ký tự không có trong bộ chữ viết tay
     pub lost: usize }
 /// Dàn cả đề thành các trang. `img` nạp một ảnh, trả về số thứ tự và kích thước.
@@ -222,7 +238,7 @@ pub fn write(doc: &Doc, st: &Style, img: ImgFn) -> Report {
     struct Part { rows: Vec<(f32, Row)>, q: bool }
     let mut parts: Vec<Part> = vec![Part { rows: vec![], q: false }]; let mut head: Vec<In> = vec![]; let mut n = 0;
     // chữ thường cách đều nhau; chỉ hàng có phân số, căn, bảng mới giãn thêm
-    let lead = |pd: f32, a: f32| if pd > z * 0.52 || a > z * 1.32 { pitch.max(pd + a + z * 0.16) } else { pitch };
+    let lead = |pd: f32, a: f32| if pd > z * 0.62 || a > z * 1.32 { pitch.max(pd + a + z * 0.16) } else { pitch };
     let glue = |mut h: Vec<In>, v: &[In]| { if !h.is_empty() && !v.is_empty() { h.push(In::Sp); } h.extend_from_slice(v); h };
     for b in &doc.b { match b {
         Bl::Title(v) => { if !head.is_empty() { let e = c.els(&std::mem::take(&mut head), z); let p = parts.last_mut().unwrap(); p.rows.extend(rows_of(e, maxw, 0.0).into_iter().map(|r| (LEFT, r))); } if parts.last().unwrap().q { parts.push(Part { rows: vec![], q: false }); } let mut v = v.clone(); for w in &mut v { if let In::Word(_, s) = w { s.bold = true; } } let e = c.els(&v, z * 1.1); let p = parts.last_mut().unwrap(); for r in rows_of(e, maxw, 0.0) { p.rows.push((LEFT + (maxw - r.w) / 2.0, r)); } }

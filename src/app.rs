@@ -1,6 +1,6 @@
 //! Cửa sổ, bút, nút bấm và phần tự đo.
 use crate::gpu::*;
-use bangphan::{dung, geo::*, sound::Cmd, store::*, *};
+use bangphan::{de, pdf, tex, dung, geo::*, sound::Cmd, store::*, *};
 use std::path::{Path, PathBuf};
 use std::cell::RefCell;
 use std::fmt::Write as _;
@@ -106,7 +106,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRE
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Act {
     Slot(u8), Pen, Kind(u8), Dash(u8), Color(u8), SizeBar, ThickBar, Dir, Tool(Tool), Undo, Redo, Fill, Bench, Clear, Hide, Side, Menu, Image,
-    EraseSize(u8), Lasso(bool), SelDel, SelCopy, SelColor, Shape(T), Line(u8), Ruler, Protractor, Compass, Page(usize), AddPage, DelPage, New, Open, SaveAs, Folder, Recent(usize), Stats, Full, Sound, Vol(u8), Voice(u8),
+    EraseSize(u8), Lasso(bool), SelDel, SelCopy, SelColor, Shape(T), Line(u8), Ruler, Protractor, Compass, Page(usize), AddPage, DelPage, New, Open, SaveAs, Tex, TexSample, TexSize(u8), TexBlank(u8), Rows(i32), Pdf(bool), Png, Folder, Recent(usize), Stats, Full, Sound, Vol(u8), Voice(u8),
 }
 struct Btn { r: [f32; 4], a: Act, label: String }
 #[derive(PartialEq, Clone, Copy, Debug)]
@@ -124,6 +124,7 @@ struct Phase { name: &'static str, gaps: Vec<f32>, work: Vec<f32> }
 struct Bench { step: usize, start: i64, res: Vec<Phase>, saved: Board, saved_view: View, pen: usize, last: i64 }
 
 /// Thước dài 20 ô, cao 1,6 ô; tính bằng đơn vị bảng nên phóng to cùng bài.
+const LEFT_LINE: f32 = 130.0;
 const RULER: [f32; 2] = [1100.0, 88.0];
 const PRO_R: f32 = 300.0;
 struct Gear { ruler: Option<(P, f32)>, pro: Option<(P, f32)>, comp: Option<(P, f32, f32)> }
@@ -138,6 +139,8 @@ fn grip(c: P, r: f32, a: f32) -> P { let (t, k) = (plus(c, turn([r, 0.0], a)), k
 fn knob(c: P, r: f32, a: f32) -> P { let h = r.mul_add(0.45, 130.0); plus(c, turn([r / 2.0, -h], a)) }
 
 struct App {
+    /// tên đặt cho file bài khi lưu lần đầu; cỡ chữ và số dòng trống khi chép đề
+    want: Option<String>, tex: (u8, u8),
     /// điểm dựng hình mà kim, chân phấn hay thước đang bắt vào
     hits: Vec<P>, snd: Option<crate::audio::Sound>, heard: (P, i64),
     hwnd: HWND, g: Gpu, b: Board, v: View, freq: f64, hz: f32, s: f32,
@@ -157,6 +160,8 @@ const DASHES: [&str; 4] = ["Liền", "Đứt", "Chấm", "Chấm gạch"];
 const fn slot(color: u8, base: f32, kind: u8, contrast: f32) -> Slot { Slot { color, base, dash: 0, feel: Feel { contrast, direction: false, kind } } }
 const SLOTS: [Slot; 10] = [slot(WHITE, 2.2, 0, 0.6), slot(WHITE, 3.4, 0, 0.6), slot(WHITE, 6.0, 0, 0.6), slot(YELLOW, 2.2, 0, 0.6), slot(YELLOW, 3.4, 0, 0.6),
     slot(CYAN, 2.2, 0, 0.6), slot(CYAN, 3.4, 0, 0.6), slot(7, 3.4, 0, 0.6), slot(WHITE, 5.0, CHISEL, 0.4), slot(YELLOW, 14.0, MARKER, 0.0)];
+/// Số dòng trống chừa sẵn sau mỗi câu khi chép đề.
+const BLANKS: [u32; 4] = [2, 5, 10, 20];
 const SIZE_MIN: f32 = 0.8;
 const SIZE_MAX: f32 = 20.0;
 fn conf() -> std::path::PathBuf { std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir).join("BangPhan-but.txt") }
@@ -172,6 +177,7 @@ fn load_slots() -> [Slot; 10] {
 }
 fn sound_conf() -> std::path::PathBuf { conf().with_file_name("BangPhan-tieng.txt") }
 fn load_sound() -> Option<crate::audio::Sound> { let v: Vec<u8> = std::fs::read_to_string(sound_conf()).unwrap_or_default().split_whitespace().filter_map(|x| x.parse().ok()).collect(); let (o, a, b) = if let [o, a, b] = v[..] { (o != 0, a.min(2), b.min(2)) } else { (true, 1, 0) }; crate::audio::Sound::new(o, a, b).ok() }
+fn load_tex() -> (u8, u8) { let v: Vec<u8> = std::fs::read_to_string(conf().with_file_name("BangPhan-de.txt")).unwrap_or_default().split_whitespace().filter_map(|x| x.parse().ok()).collect(); if let [a, b] = v[..] { (a.min(2), b.min(3)) } else { (1, 1) } }
 fn save_slots(v: &[Slot; 10]) {
     let t: String = v.iter().map(|q| format!("{} {} {} {} {} {}\n", q.color, q.base, q.feel.kind, q.feel.contrast, q.feel.direction as u8, q.dash)).collect(); let _ = std::fs::write(conf(), t);
 }
@@ -371,6 +377,7 @@ impl App {
             Tool::Eraser => { add(Act::EraseSize(0), "Cả nét", 56.0); add(Act::EraseSize(1), "Đoạn nhỏ", 62.0); add(Act::EraseSize(2), "Đoạn vừa", 62.0); add(Act::EraseSize(3), "Đoạn to", 62.0); }
             Tool::Select => { add(Act::Lasso(true), "Khoanh", 56.0); add(Act::Lasso(false), "Khung", 56.0); if !self.sel.is_empty() { add(Act::SelCopy, "Chép", -56.0); add(Act::SelColor, "Màu bút", 60.0); add(Act::SelDel, "Xóa", 56.0); } }
             Tool::Shape => { for (i, (t, l)) in SHAPES.iter().enumerate() { add(Act::Shape(*t), l, match i { 14 => -72.0, 15..=17 => 72.0, 1 | 4 | 8 | 18 | 23 => -60.0, _ => 60.0 }); } add(Act::Line(0), "Theo bút", -56.0); add(Act::Line(1), "Nét đứt", 56.0); add(Act::Line(2), "Mũi tên", 56.0); }
+            Tool::Space => { add(Act::Rows(1), "Mỗi câu +1", 74.0); add(Act::Rows(5), "Mỗi câu +5", 74.0); add(Act::Rows(-1), "Mỗi câu -1", 74.0); add(Act::Rows(0), "Bỏ dòng thừa", 84.0); }
             Tool::Gear => { add(Act::Ruler, "Thước thẳng", 74.0); add(Act::Protractor, "Đo độ", 60.0); add(Act::Compass, "Compa", 60.0); }
             _ => {}
         }
@@ -427,7 +434,7 @@ impl App {
             let err = self.saver.as_ref().and_then(|v| v.err.lock().ok().and_then(|e| e.clone())); let mut t = String::new();
             let _ = write!(t, "{}     Trang {}/{}     ", self.saver.as_ref().map_or("Bài mới, tự lưu khi viết nét đầu".into(), |v| stem(&v.path)), self.p + 1, self.l.pages.len());
             if let Some(e) = &err { let _ = write!(t, "CHƯA LƯU ĐƯỢC, đang thử lại: {e}     "); }
-            let hint = if !self.note.is_empty() { self.note.clone() } else { match self.tool { Tool::Shape => hint(self.shape, self.got.len()).to_string(), Tool::Select if self.sel.is_empty() => "Khoanh quanh phần cần chọn, hoặc chạm vào một nét hay ảnh".into(), Tool::Select => "Kéo để dời, kéo góc phải dưới để đổi cỡ".into(), Tool::Space => "Kéo xuống để mở thêm chỗ, kéo lên để thu lại".into(),
+            let hint = if !self.note.is_empty() { self.note.clone() } else { match self.tool { Tool::Shape => hint(self.shape, self.got.len()).to_string(), Tool::Select if self.sel.is_empty() => "Khoanh quanh phần cần chọn, hoặc chạm vào một nét hay ảnh".into(), Tool::Select => "Kéo để dời, kéo góc phải dưới để đổi cỡ".into(), Tool::Space if !de::parts(&self.b).is_empty() => "Bấm + hoặc - ở cuối câu để thêm bớt dòng, dấu gọn để bỏ dòng thừa. Kéo trên bảng để mở chỗ ở bất kỳ đâu".into(), Tool::Space => "Kéo xuống để mở thêm chỗ, kéo lên để thu lại".into(),
                 Tool::Gear if self.gear.comp.is_some() => "Ấn bút trên vòng mờ để vạch cung, nhấc bút là dừng. Kéo mũi kim để dời, kéo núm giữa chân phấn để mở khẩu độ, xoay núm trên để quay cả vòng".into(), Tool::Gear => "Viết sát mép thước là nét thẳng. Kéo thân thước để dời, kéo chấm tròn để xoay".into(), _ => String::new() } };
             t.push_str(&hint); if !hint.is_empty() { t.push_str("     "); }
             t.push_str(match self.pen_seen { 1 => "Bút đang nhận như chuột, không có lực nhấn", 2 => "Bút không có lực nhấn", _ => "" });
@@ -450,7 +457,7 @@ impl App {
     unsafe fn flush(&mut self) {
         if self.bench.is_some() { return; } let p = self.p; std::mem::swap(&mut self.b, &mut self.l.pages[p].1);
         if self.saver.is_none() && self.l.pages.iter().any(|q| !q.1.strokes.is_empty()) {
-            let t = windows::Win32::System::SystemInformation::GetLocalTime(); let d = lesson_dir(); let base = format!("Bài {:04}-{:02}-{:02} {:02}h{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute);
+            let t = windows::Win32::System::SystemInformation::GetLocalTime(); let d = lesson_dir(); let base = self.want.take().unwrap_or_else(|| format!("Bài {:04}-{:02}-{:02} {:02}h{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute));
             let f = (0..).map(|i| d.join(if i == 0 { format!("{base}.bang") } else { format!("{base} ({i}).bang") })).find(|f| !f.exists()).unwrap(); let h = self.l.header();
             match write_all(&f, &h).and_then(|_| Saver::new(f.clone(), h.len() as u64)) { Ok(v) => { self.saver = Some(v); self.l.saved = self.l.images.len(); remember(&f); self.note.clear(); } Err(e) => self.note = format!("CHƯA LƯU ĐƯỢC vào {}: {e}", d.display()) }
             self.hud_dirty = true;
@@ -477,7 +484,7 @@ impl App {
         let p = self.p; self.b = Board::default(); let (uid, _) = self.l.pages.remove(p); self.thumbs.remove(&uid); self.g.forget(uid); self.p = p.min(self.l.pages.len() - 1); let p = self.p; std::mem::swap(&mut self.b, &mut self.l.pages[p].1); self.l.order_dirty = true; self.flush(); self.show_page()
     }
     unsafe fn set_lesson(&mut self, l: Lesson, saver: Option<Saver>) -> Result<()> {
-        self.close_lesson(); self.l = l; self.saver = saver; self.p = 0; self.b = std::mem::take(&mut self.l.pages[0].1); self.stale.clear(); self.g.forget_all(); self.thumbs.clear(); self.side_y = 0.0; self.g.drop_images(); self.note.clear();
+        self.close_lesson(); self.want = None; self.l = l; self.saver = saver; self.p = 0; self.b = std::mem::take(&mut self.l.pages[0].1); self.stale.clear(); self.g.forget_all(); self.thumbs.clear(); self.side_y = 0.0; self.g.drop_images(); self.note.clear();
         for i in 0..self.l.images.len() { if self.g.load_image(i as u32, &self.l.images[i]).is_err() { self.note = "Có ảnh trong bài không đọc được".into(); } }
         self.title(); self.show_page()
     }
@@ -489,7 +496,7 @@ impl App {
     }
     unsafe fn file_dialog(&self, save: bool, filter: &str, start: &str) -> Option<PathBuf> {
         let mut b = [0u16; 1024]; for (d, s) in b.iter_mut().zip(start.encode_utf16()) { *d = s; } let fl: Vec<u16> = filter.encode_utf16().collect(); let dir = HSTRING::from(self.saver.as_ref().and_then(|v| v.path.parent().map(|p| p.to_path_buf())).unwrap_or_else(|| lesson_dir()).as_os_str());
-        let mut o = OPENFILENAMEW { lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32, hwndOwner: self.hwnd, lpstrFilter: PCWSTR(fl.as_ptr()), lpstrFile: windows::core::PWSTR(b.as_mut_ptr()), nMaxFile: 1024, lpstrInitialDir: PCWSTR(dir.as_ptr()), lpstrDefExt: if save { w!("bang") } else { PCWSTR::null() }, Flags: OFN_EXPLORER | OFN_NOCHANGEDIR | if save { OFN_OVERWRITEPROMPT } else { OFN_FILEMUSTEXIST }, ..Default::default() };
+        let mut o = OPENFILENAMEW { lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32, hwndOwner: self.hwnd, lpstrFilter: PCWSTR(fl.as_ptr()), lpstrFile: windows::core::PWSTR(b.as_mut_ptr()), nMaxFile: 1024, lpstrInitialDir: PCWSTR(dir.as_ptr()), lpstrDefExt: if save { if filter.contains("*.pdf") { w!("pdf") } else if filter.contains("*.png") { w!("png") } else { w!("bang") } } else { PCWSTR::null() }, Flags: OFN_EXPLORER | OFN_NOCHANGEDIR | if save { OFN_OVERWRITEPROMPT } else { OFN_FILEMUSTEXIST }, ..Default::default() };
         let ok = if save { GetSaveFileNameW(&mut o) } else { GetOpenFileNameW(&mut o) }; if !ok.as_bool() { return None; } let n = b.iter().position(|c| *c == 0).unwrap_or(0); Some(PathBuf::from(String::from_utf16_lossy(&b[..n])))
     }
     unsafe fn save_as(&mut self) -> Result<()> {
@@ -505,7 +512,8 @@ impl App {
     unsafe fn menu(&mut self) -> Result<()> {
         let m = CreatePopupMenu()?; let rec = recents(); let mut id = 1; let mut acts = vec![];
         let mut add = |t: &str, a: Option<Act>| { match a { Some(a) => { let _ = AppendMenuW(m, MF_STRING, id, &HSTRING::from(t)); acts.push(a); id += 1; } None => { let _ = AppendMenuW(m, MF_SEPARATOR, 0, None); } } };
-        add("Bài mới\tCtrl+N", Some(Act::New)); add("Mở bài...\tCtrl+O", Some(Act::Open)); add("Lưu thành bài khác...\tCtrl+S", Some(Act::SaveAs)); add("Mở thư mục bài giảng", Some(Act::Folder)); add("", None);
+        add("Bài mới\tCtrl+N", Some(Act::New)); add("Mở bài...\tCtrl+O", Some(Act::Open)); add("Lưu thành bài khác...\tCtrl+S", Some(Act::SaveAs)); add("Lưu thành PDF, nền bảng...\tCtrl+P", Some(Act::Pdf(false))); add("Lưu thành PDF, nền trắng để in...", Some(Act::Pdf(true))); add("Lưu trang này thành ảnh...", Some(Act::Png)); add("Mở thư mục bài giảng", Some(Act::Folder)); add("", None);
+        add("Nhập đề LaTeX (.tex)...\tCtrl+L", Some(Act::Tex)); for (i, t) in ["nhỏ", "vừa", "to"].iter().enumerate() { add(&format!("{}Chữ đề cỡ {t}", if self.tex.0 == i as u8 { "✓ " } else { "" }), Some(Act::TexSize(i as u8))); } for (i, t) in BLANKS.iter().enumerate() { add(&format!("{}Chừa {t} dòng sau mỗi câu", if self.tex.1 == i as u8 { "✓ " } else { "" }), Some(Act::TexBlank(i as u8))); } add("Tạo file .tex mẫu", Some(Act::TexSample)); add("", None);
         for (i, f) in rec.iter().enumerate() { add(&stem(f).replace('&', "&&"), Some(Act::Recent(i))); } if !rec.is_empty() { add("", None); }
         add("Thêm trang\tCtrl+M", Some(Act::AddPage)); add("Xóa sạch trang này", Some(Act::Clear)); add("Xóa trang này...", Some(Act::DelPage)); add("", None);
         if let Some(q) = &self.snd { for (i, t) in ["Tiếng phấn nhỏ", "Tiếng phấn vừa", "Tiếng phấn to"].iter().enumerate() { add(&format!("{}{t}", if q.on && q.vol == i as u8 { "✓ " } else { "" }), Some(Act::Vol(i as u8))); } add("", None);
@@ -537,13 +545,62 @@ impl App {
             let u = |i: usize| u32::from_le_bytes(d[i..i + 4].try_into().unwrap()); let bits = u16::from_le_bytes([d[14], d[15]]); let pal = if bits <= 8 { let n = u(32); (if n == 0 { 1 << bits } else { n }) * 4 } else if u(16) == 3 && u(0) == 40 { 12 } else { 0 };
             let mut o = b"BM".to_vec(); o.extend((d.len() as u32 + 14).to_le_bytes()); o.extend([0; 4]); o.extend((14 + u(0) + pal).to_le_bytes()); o.extend(&d); data = Some(o);
         } } }
+        let text = if data.is_none() { grab(13).map(|d| { let v: Vec<u16> = d.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|c| *c != 0).collect(); String::from_utf16_lossy(&v) }) } else { None };
         if data.is_none() { if let Ok(h) = GetClipboardData(15) { let d = HDROP(h.0); for i in 0..DragQueryFileW(d, u32::MAX, None) { let mut b = [0u16; 1024]; let k = DragQueryFileW(d, i, Some(&mut b)); files.push(PathBuf::from(String::from_utf16_lossy(&b[..k as usize]))); } } }
-        let _ = CloseClipboard(); if !files.is_empty() { return self.drop_files(files); }
+        let _ = CloseClipboard(); if !files.is_empty() { return self.drop_files(files); } if let Some(t) = text { return self.paste_text(&t); }
         let ok = match data { Some(d) => { let d = if d.starts_with(b"BM") { self.g.to_png(&d).unwrap_or(d) } else { d }; self.put_image(d)? } None => false };
-        if !ok { self.note = "Bộ nhớ tạm không có ảnh để dán".into(); self.hud_dirty = true; self.dirty = true; } Ok(())
+        if !ok { self.note = "Bộ nhớ tạm không có ảnh hay chữ để dán".into(); self.hud_dirty = true; self.dirty = true; } Ok(())
     }
+    // ---- đề LaTeX, xuất file ----
+    fn save_tex(&self) { let _ = std::fs::write(conf().with_file_name("BangPhan-de.txt"), format!("{} {}", self.tex.0, self.tex.1)); }
+    fn tex_style(&self) -> de::Style { let q = self.pen(); de::Style::of((q.color, q.base, q.feel), [44.0, 54.0, 70.0][self.tex.0.min(2) as usize], BLANKS[self.tex.1.min(3) as usize]) }
+    /// Dàn mã LaTeX; ảnh tìm cạnh file .tex, nạp vào `imgs` với số thứ tự từ `first`.
+    unsafe fn lay_tex(&mut self, src: &str, dir: Option<&Path>, first: u32) -> (tex::Doc, de::Report, Vec<Vec<u8>>) {
+        let d = tex::parse(src); let st = self.tex_style(); let mut imgs: Vec<Vec<u8>> = vec![]; let g = &mut self.g;
+        let r = de::write(&d, &st, &mut |f| { let dir = dir?; let f = f.replace('/', "\\"); let name = Path::new(&f); let mut c = vec![]; for sub in ["", "images", "img", "hinh", "figures", "fig"] { for e in ["", ".png", ".jpg", ".jpeg", ".PNG", ".JPG", ".bmp"] { let mut p = dir.join(sub).join(name).into_os_string(); p.push(e); c.push(PathBuf::from(p)); } }
+            for p in c { if !p.is_file() { continue; } let Ok(d) = std::fs::read(&p) else { continue }; let id = first + imgs.len() as u32; if let Ok((w, h)) = g.load_image(id, &d) { imgs.push(d); return Some((id, w as f32, h as f32)); } } None });
+        (d, r, imgs)
+    }
+    unsafe fn open_tex(&mut self, f: &Path) -> Result<()> {
+        let src = match std::fs::read(f) { Ok(d) => de::decode(&d), Err(e) => return self.message(format!("Không đọc được {}\n{e}\n\nChạm để đóng.", f.display())) };
+        let (d, r, imgs) = self.lay_tex(&src, f.parent(), 0); if r.pages.iter().all(|b| b.strokes.is_empty()) { for i in 0..self.l.images.len() { let _ = self.g.load_image(i as u32, &self.l.images[i]); } return self.message("File .tex này không có nội dung nào để chép lên bảng.\n\nChạm để đóng.".into()); }
+        let note = de::summary(&d, &r); let mut l = Lesson { images: imgs, ..Default::default() }; l.pages = r.pages.into_iter().enumerate().map(|(i, b)| (i as u32, b)).collect(); l.next_uid = l.pages.len() as u32; l.order_dirty = true;
+        self.set_lesson(l, None)?; self.want = Some(stem(f)); self.flush(); self.stale = self.l.pages.iter().skip(1).map(|p| p.0).collect(); self.thumb_dirty = true; self.last_edit = qpc(); self.set_tool(Tool::Space)?; self.note = note; self.hud_dirty = true; self.dirty = true; Ok(())
+    }
+    /// Dán mã LaTeX hoặc chữ thường: chép tiếp xuống dưới phần đang có trên trang.
+    unsafe fn paste_text(&mut self, t: &str) -> Result<()> {
+        if t.trim().is_empty() || t.len() > 400_000 { return Ok(()); } let first = self.l.images.len() as u32; let (d, r, _) = self.lay_tex(t, None, first); let q = de::append(&mut self.b, &r); self.redraw(&q); self.note = de::summary(&d, &r); self.thumb_dirty = true; self.last_edit = qpc(); self.flush();
+        if let Some(y) = q.iter().filter(|r| r.x0 > 0.0).map(|r| r.y0).reduce(f32::min) { self.v.oy = (y - 60.0) * self.v.zoom - self.top(); self.clamp_view(); } self.hud_dirty = true; Ok(())
+    }
+    unsafe fn tex_sample(&mut self) -> Result<()> {
+        let f = lesson_dir().join("de-mau.tex"); if !f.exists() { if let Err(e) = std::fs::write(&f, include_str!("../de-mau.tex")) { return self.message(format!("Không tạo được file mẫu\n{e}\n\nChạm để đóng.")); } }
+        let d = HSTRING::from(format!("/select,\"{}\"", f.display())); ShellExecuteW(Some(self.hwnd), w!("open"), w!("explorer.exe"), &d, None, SW_SHOWNORMAL); self.note = format!("File mẫu: {}", f.display()); Ok(())
+    }
+    /// Nút thêm bớt dòng của một câu: (việc, khung trên màn hình).
+    fn row_btns(&self, p: &de::Part, oy: f32) -> [(i32, [f32; 4]); 4] {
+        let s = self.s; let h = 32.0 * s; let y = p.y1 * self.v.zoom - oy; let right = ((PAGE_W - 135.0) * self.v.zoom - self.v.ox).min(self.g.w as f32 - 12.0 * s); [(-1, 0.0), (1, 1.0), (5, 2.0), (0, 3.0)].map(|(k, i)| { let x = right - (4.0 - i) * 44.0 * s; (k, [x, y - h - 3.0 * s, x + 40.0 * s, y - 3.0 * s]) })
+    }
+    fn row_hit(&self, x: f32, y: f32) -> Option<(i32, de::Part)> { de::parts(&self.b).into_iter().rev().find_map(|p| self.row_btns(&p, self.v.oy).iter().find(|(_, r)| x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]).map(|b| (b.0, p))) }
+    /// Thêm bớt dòng cho một câu, hoặc mọi câu trên trang. `k` = 0 là bỏ hết dòng thừa.
+    unsafe fn rows(&mut self, p: Option<de::Part>, k: i32) -> Result<()> {
+        let f = move |n: i32| if k == 0 { n.min(1) } else { n + k }; let r = match p { Some(p) => { let n = f(p.blank()) - p.blank(); de::add_rows(&mut self.b, p, n) } None => de::set_rows(&mut self.b, f) };
+        self.note = if r.is_empty() && de::parts(&self.b).is_empty() { "Trang này không có câu nào được đánh dấu. Kéo trên bảng để mở chỗ".into() } else if r.is_empty() && k <= 0 { "Không còn dòng thừa để bỏ".into() } else { String::new() };
+        self.redraw(&r); self.v.page_h = page_height(self.b.bottom); self.g.drop_tiles(); self.clamp_view(); self.thumb_dirty = true; self.last_edit = qpc(); self.flush(); self.hud_dirty = true; Ok(())
+    }
+    unsafe fn save_pdf(&mut self, white: bool) -> Result<()> {
+        self.flush(); let name = self.saver.as_ref().map_or("Bài".into(), |v| stem(&v.path)); let Some(mut f) = self.file_dialog(true, "PDF (*.pdf)\0*.pdf\0\0", &name) else { return Ok(()) }; f.set_extension("pdf");
+        let p = self.p; std::mem::swap(&mut self.b, &mut self.l.pages[p].1); let v: Vec<&Board> = self.l.pages.iter().map(|q| &q.1).filter(|b| b.alive > 0).collect(); let n = v.len(); let g = &self.g; let im = &self.l.images;
+        let d = pdf::export(&v, if white { pdf::Paper::White } else { pdf::Paper::Board }, &COLORS, |i| { let d = im.get(i as usize)?; if let Some((w, h, c)) = pdf::jpeg_size(d) { return Some(pdf::Pic::Jpeg(w, h, c, d.to_vec())); } g.pixels(d).ok().map(|(w, h, d)| pdf::Pic::Rgba(w, h, d)) }); std::mem::swap(&mut self.b, &mut self.l.pages[p].1);
+        if n == 0 { return self.message("Bài còn trống, chưa có gì để lưu.\n\nChạm để đóng.".into()); } self.saved_as(std::fs::write(&f, d), &f)
+    }
+    unsafe fn save_png(&mut self) -> Result<()> {
+        let name = format!("{} trang {}", self.saver.as_ref().map_or("Bài".into(), |v| stem(&v.path)), self.p + 1); let Some(mut f) = self.file_dialog(true, "Ảnh PNG (*.png)\0*.png\0\0", &name) else { return Ok(()) }; f.set_extension("png");
+        let r = self.g.page_png(&self.b, page_height(self.b.bottom)); match r { Ok(d) => self.saved_as(std::fs::write(&f, d), &f), Err(e) => self.message(format!("Không dựng được ảnh: {}\n\nChạm để đóng.", e.message())) }
+    }
+    unsafe fn saved_as(&mut self, r: std::io::Result<()>, f: &Path) -> Result<()> { match r { Ok(()) => { self.note = format!("Đã lưu {}", f.display()); self.hud_dirty = true; self.dirty = true; Ok(()) } Err(e) => self.message(format!("Không lưu được vào {}\n{e}\n\nNếu file đang mở ở chương trình khác thì đóng nó rồi lưu lại. Chạm để đóng.", f.display())) } }
+
     unsafe fn drop_files(&mut self, v: Vec<PathBuf>) -> Result<()> {
-        for f in v { if f.extension().is_some_and(|e| e.eq_ignore_ascii_case("bang")) { return self.open(&f); } let ok = match std::fs::read(&f) { Ok(d) => self.put_image(d)?, Err(_) => false }; if !ok { self.note = format!("Không đọc được ảnh {}", f.display()); self.hud_dirty = true; self.dirty = true; } }
+        for f in v { if f.extension().is_some_and(|e| e.eq_ignore_ascii_case("bang")) { return self.open(&f); } if f.extension().is_some_and(|e| e.eq_ignore_ascii_case("tex")) { return self.open_tex(&f); } let ok = match std::fs::read(&f) { Ok(d) => self.put_image(d)?, Err(_) => false }; if !ok { self.note = format!("Không đọc được ảnh {}", f.display()); self.hud_dirty = true; self.dirty = true; } }
         self.flush(); Ok(())
     }
 
@@ -591,6 +648,9 @@ impl App {
             Act::Open => if let Some(f) = self.file_dialog(false, "Bài giảng (*.bang)\0*.bang\0\0", "") { self.open(&f)?; },
             Act::Recent(i) => if let Some(f) = recents().get(i) { self.open(f)?; },
             Act::SaveAs => self.save_as()?,
+            Act::Tex => if let Some(f) = self.file_dialog(false, "Đề LaTeX (*.tex)\0*.tex;*.txt\0\0", "") { self.open_tex(&f)?; },
+            Act::TexSample => self.tex_sample()?, Act::TexSize(k) => { self.tex.0 = k; self.save_tex(); } Act::TexBlank(k) => { self.tex.1 = k; self.save_tex(); }
+            Act::Rows(k) => return self.rows(None, k), Act::Pdf(w) => self.save_pdf(w)?, Act::Png => self.save_png()?,
             Act::Folder => { let d = HSTRING::from(self.saver.as_ref().and_then(|v| v.path.parent().map(|p| p.to_path_buf())).unwrap_or_else(|| lesson_dir()).as_os_str()); ShellExecuteW(Some(self.hwnd), w!("open"), &d, None, None, SW_SHOWNORMAL); }
             Act::Clear => { let v: Vec<u32> = (0..self.b.strokes.len() as u32).filter(|&i| self.b.strokes[i as usize].alive).collect(); let r = self.b.delete(&v); self.redraw(&r); }
             Act::Fill => { self.add_page()?; fill(&mut self.b, 5000, 65.0, SLOTS[1].feel); self.grow(); self.g.reload(&self.b.segs)?; }
@@ -673,7 +733,7 @@ impl App {
         match self.tool {
             Tool::Pen | Tool::Gear => { let mut q = Self::hold(&edge, w); if edge.is_some() { if let Some(k) = dung::near(&self.b, q, self.px(16.0)) { if dist(k, Self::hold(&edge, k)) < 2.0 { q = k; } } } let pen = self.pen(); self.hear(q, &i, Some(pen.feel.kind)); self.drag = Drag::Ink(Builder::new(pen.base, pen.feel, Pt { x: q[0], y: q[1], p: i.p }).dashed(self.slots[self.cur].dash), vec![], pen.color, edge); self.newest = i.t; self.last_present = 0; }
             Tool::Laser => { self.laser.push(([f32::NAN; 2], qpc())); self.laser.push((w, qpc())); self.drag = Drag::Laser; }
-            Tool::Space => self.drag = Drag::Space(w[1], w[1]),
+            Tool::Space => { if let Some((k, q)) = self.row_hit(i.x, i.y) { return self.rows(Some(q), k); } self.drag = Drag::Space(w[1], w[1]); }
             Tool::Select => {
                 if !self.sel.is_empty() { let b = self.b.bounds(&self.sel); let m = self.px(10.0); if dist([b.x1 + m, b.y1 + m], w) < self.px(24.0) { self.lift(); self.drag = Drag::SelMove { from: w, now: w, scale: true }; return Ok(()); } if w[0] > b.x0 - m && w[0] < b.x1 + m && w[1] > b.y0 - m && w[1] < b.y1 + m { self.lift(); self.drag = Drag::SelMove { from: w, now: w, scale: false }; return Ok(()); } }
                 if !self.sel.is_empty() { self.sel.clear(); self.open_strip()?; } self.drag = Drag::Lasso(vec![w]);
@@ -787,7 +847,7 @@ impl App {
                 if self.bench.is_some() { if k == VK_ESCAPE.0 { self.bench_end(true)?; } return Ok(()); }
                 if !matches!(self.drag, Drag::None) { self.up()?; } let sel = !self.sel.is_empty();
                 let a = match (k as u8, ctrl) {
-                    (b'Z', true) => Some(Act::Undo), (b'Y', true) => Some(Act::Redo), (b'N', true) => Some(Act::New), (b'O', true) => Some(Act::Open), (b'S', true) => Some(Act::SaveAs), (b'M', true) => Some(Act::AddPage), (b'C', true) if sel => Some(Act::SelCopy),
+                    (b'Z', true) => Some(Act::Undo), (b'Y', true) => Some(Act::Redo), (b'N', true) => Some(Act::New), (b'O', true) => Some(Act::Open), (b'S', true) => Some(Act::SaveAs), (b'L', true) => Some(Act::Tex), (b'P', true) => Some(Act::Pdf(false)), (b'M', true) => Some(Act::AddPage), (b'C', true) if sel => Some(Act::SelCopy),
                     (b'I', false) => Some(Act::Pen), (b'E', false) => Some(Act::Tool(Tool::Eraser)), (b'V', false) => Some(Act::Tool(Tool::Select)), (b'H', false) => Some(Act::Tool(Tool::Shape)), (b'D', false) => Some(Act::Dash(if self.slots[self.cur].dash == 0 { 1 } else { 0 })), (b'L', false) => Some(Act::Tool(Tool::Laser)), (0x2E, _) if sel => Some(Act::SelDel),
                     (b'1'..=b'9', false) => Some(Act::Slot(k as u8 - b'1')), (b'0', false) => Some(Act::Slot(9)), (0x09, false) => Some(Act::Hide), _ => None };
                 if let Some(a) = a { return self.act(a); }
@@ -1001,16 +1061,19 @@ impl App {
         if let Some((p, _)) = &self.msg { ps.push(p.at(((self.g.w as f32 - p.w) / 2.0).floor(), ((self.g.h as f32 - p.h) / 2.0).floor())); }
         // lớp dụng cụ nằm dưới thanh công cụ, nên có dụng cụ thì vẽ bảng trước rồi mới dán thanh
         let now = qpc(); self.laser.retain(|q| ((now - q.1) as f64 / self.freq) < 0.9 || matches!(self.drag, Drag::Laser) && ((now - q.1) as f64 / self.freq) < 1.2); if self.laser.iter().all(|q| q.0[0].is_nan()) && !matches!(self.drag, Drag::Laser) { self.laser.clear(); }
-        let gear = self.gear.ruler.is_some() || self.gear.pro.is_some() || self.gear.comp.is_some(); let deco = !bench && (gear || !self.laser.is_empty() || !self.sel.is_empty() || !self.got.is_empty() || ring.is_some() || matches!(self.drag, Drag::Lasso(_) | Drag::Space(..)));
+        let gear = self.gear.ruler.is_some() || self.gear.pro.is_some() || self.gear.comp.is_some(); let deco = !bench && (gear || !self.laser.is_empty() || !self.sel.is_empty() || !self.got.is_empty() || ring.is_some() || matches!(self.drag, Drag::Lasso(_) | Drag::Space(..)) || self.tool == Tool::Space);
         let mut sides: Vec<(u32, &Board, View)> = vec![];
         if !bench { let h = self.g.h as f32;
             let (mut oy, mut ph) = (v.oy, v.page_h); for q in &self.l.pages[self.p + 1..] { oy -= self.span(ph); if -oy >= h { break; } ph = page_height(q.1.bottom); sides.push((q.0, &q.1, View { oy, page_h: ph, ..v })); if sides.len() > 1 { break; } }
             if self.p > 0 && v.oy < 0.0 { let q = &self.l.pages[self.p - 1]; let ph = page_height(q.1.bottom); sides.push((q.0, &q.1, View { oy: v.oy + self.span(ph), page_h: ph, ..v })); } }
         self.more = self.g.frame(&self.b, &v, wet, &overs, &imgs, if deco { &[] } else { &ps }, if deco { &[] } else { &smp }, (!writing || gliding) && !bench, &sides)? || again || gliding;
+        let sides2 = &sides;
         if deco {
             let f = self.g.font(12.0 * self.s, true)?; let s = self.s; let blue = [0.45, 0.75, 1.0, 1.0];
             self.g.overlay(|p| {
                 self.draw_gear(p, &f);
+                if self.tool == Tool::Space && !matches!(self.drag, Drag::Space(..)) { for (b, oy) in std::iter::once((&self.b, v.oy)).chain(sides2.iter().map(|q| (q.1, q.2.oy))) { for q in de::parts(b) { let y = (q.y1 * v.zoom - oy).round(); if y < 0.0 || y > self.g.h as f32 + 60.0 * s { continue; } let t = self.row_btns(&q, oy); let x0 = LEFT_LINE * v.zoom - v.ox; p.poly(&[[x0, y], [t[3].1[2], y]], 1.0 * s, [0.45, 0.75, 1.0, 0.55]); p.text(&format!("{} dòng trống", q.blank()), &f, [t[0].1[0] - 110.0 * s, t[0].1[1] + 8.0 * s, t[0].1[0] - 8.0 * s, t[0].1[3]], [0.8, 0.92, 1.0, 1.0]);
+                    for (k, r) in t { p.round(r, 3.0 * s, BAR); let (cx, cy) = ((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0); let d = 6.5 * s; match k { 1 | -1 => { p.poly(&[[cx - d, cy], [cx + d, cy]], 1.8 * s, TXT); if k == 1 { p.poly(&[[cx, cy - d], [cx, cy + d]], 1.8 * s, TXT); } } 5 => p.text("+5", &f, [r[0], r[1] + 8.0 * s, r[2], r[3]], TXT), _ => p.text("Gọn", &f, [r[0], r[1] + 8.0 * s, r[2], r[3]], TXT) } } } } }
                 if !self.sel.is_empty() { let mut b = self.b.bounds(&self.sel); if let Drag::SelMove { from, now, scale } = &self.drag { let x = self.sel_xf(*from, *now, *scale); let (a, c) = (x.at([b.x0, b.y0]), x.at([b.x1, b.y1])); b = Rect { x0: a[0], y0: a[1], x1: c[0], y1: c[1] }; } let (a, c) = (self.screen([b.x0, b.y0]), self.screen([b.x1, b.y1])); let m = 10.0 * s; p.frame([a[0] - m, a[1] - m, c[0] + m, c[1] + m], 1.5 * s, blue); p.dot(c[0] + m, c[1] + m, 8.0 * s, [1.0; 4]); p.ring(c[0] + m, c[1] + m, 8.0 * s, 2.0 * s, ACC); }
                 match &self.drag {
                     Drag::Lasso(v) => { let mut q: Vec<P> = v.iter().map(|q| self.screen(*q)).collect(); q.push(q[0]); p.poly(&q, 1.5 * s, blue); }
@@ -1085,7 +1148,7 @@ pub unsafe fn run() -> Result<()> {
     let g = Gpu::new(hwnd, r.right.max(64), r.bottom.max(64))?; let (bar, hud) = (g.panel(8.0, 8.0)?, g.panel(8.0, 8.0)?); let mut fr = 0; let _ = QueryPerformanceFrequency(&mut fr);
     let mut a = App {
         hwnd, g, b: Board::default(), v: View { ox: 0.0, oy: 0.0, zoom: 1.0, page_h: PAGE_H0 }, freq: fr as f64, hz: refresh(hwnd), s: GetDpiForWindow(hwnd).max(96) as f32 / 96.0,
-        l: Lesson::default(), p: 0, saver: None, stale: vec![], glide_y: 0.0, glide_f: 0.0, glide_t: 0, thumbs: Default::default(), thumb_dirty: false, last_edit: 0,
+        want: None, tex: load_tex(), l: Lesson::default(), p: 0, saver: None, stale: vec![], glide_y: 0.0, glide_f: 0.0, glide_t: 0, thumbs: Default::default(), thumb_dirty: false, last_edit: 0,
         tool: Tool::Pen, lock: false, shape: T::Seg, line: 0, got: vec![], erase: 0, lasso: true, sel: vec![], clip: vec![], clip_seq: 0, gear: Gear { ruler: None, pro: None, comp: None }, laser: vec![], hover: None,
         slots: load_slots(), cur: 1, pop: None, pbtns: vec![], pop_dirty: false, drag: Drag::None,
         btns: vec![], seps: vec![], bar, hud, strip: None, sbtns: vec![], side: None, side_on: true, side_y: 0.0, side_add: Btn { r: [0.0; 4], a: Act::AddPage, label: String::new() },

@@ -279,11 +279,29 @@ impl Gpu {
     }
     /// Nén lại thành PNG, dùng cho ảnh chụp từ bộ nhớ tạm.
     pub unsafe fn to_png(&self, data: &[u8]) -> Result<Vec<u8>> {
-        let src = self.decode(data)?; let (mut w, mut h) = (0, 0); src.GetSize(&mut w, &mut h)?;
+        let src = self.decode(data)?; self.png_of(&src)
+    }
+    unsafe fn png_of(&self, src: &IWICBitmapSource) -> Result<Vec<u8>> {
+        let (mut w, mut h) = (0, 0); src.GetSize(&mut w, &mut h)?;
         let st = windows::Win32::System::Com::StructuredStorage::CreateStreamOnHGlobal(HGLOBAL::default(), true)?; let e = self.wic.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?; e.Initialize(&st, WICBitmapEncoderNoCache)?;
-        let mut f = None; let mut bag = None; e.CreateNewFrame(&mut f, &mut bag)?; let f = f.unwrap(); f.Initialize(None)?; f.SetSize(w, h)?; let mut pf = GUID_WICPixelFormat32bppBGRA; f.SetPixelFormat(&mut pf)?; f.WriteSource(&src, std::ptr::null())?; f.Commit()?; e.Commit()?;
+        let mut f = None; let mut bag = None; e.CreateNewFrame(&mut f, &mut bag)?; let f = f.unwrap(); f.Initialize(None)?; f.SetSize(w, h)?; let mut pf = GUID_WICPixelFormat32bppBGRA; f.SetPixelFormat(&mut pf)?; f.WriteSource(src, std::ptr::null())?; f.Commit()?; e.Commit()?;
         let mut st2 = STATSTG::default(); st.Stat(&mut st2, STATFLAG_NONAME)?; let n = st2.cbSize as usize; st.Seek(0, STREAM_SEEK_SET, None)?;
         let mut o = vec![0u8; n]; let mut got = 0; st.Read(o.as_mut_ptr() as _, n as u32, Some(&mut got)).ok()?; o.truncate(got as usize); Ok(o)
+    }
+    /// Điểm ảnh RGBA thường (không nhân sẵn độ trong), để nhúng vào PDF.
+    pub unsafe fn pixels(&self, data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
+        let src = self.decode(data)?; let (mut w, mut h) = (0, 0); src.GetSize(&mut w, &mut h)?; let mut px = vec![0u8; w as usize * h as usize * 4]; src.CopyPixels(std::ptr::null(), w * 4, &mut px)?;
+        for p in px.chunks_exact_mut(4) { p.swap(0, 2); let a = p[3] as u32; if a > 0 && a < 255 { for c in &mut p[..3] { *c = (*c as u32 * 255 / a).min(255) as u8; } } } Ok((w, h, px))
+    }
+    /// Cả trang thành ảnh PNG rộng 2500 điểm, đúng nét phấn như trên màn hình.
+    pub unsafe fn page_png(&mut self, b: &Board, page_h: f32) -> Result<Vec<u8>> {
+        let (w, h) = (PAGE_W as i32, (page_h as i32).min(30_000)); let v = View { ox: 0.0, oy: 0.0, zoom: 1.0, page_h }; self.drop_tiles(); self.sync_segs(&b.segs)?; self.begin(); let mut o = vec![0u8; w as usize * h as usize * 4]; let mut ids = vec![];
+        let d = D3D11_TEXTURE2D_DESC { Width: TILE as u32, Height: TILE as u32, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_STAGING, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, ..Default::default() }; let mut s = None; self.dev.CreateTexture2D(&d, None, Some(&mut s))?; let s: ID3D11Texture2D = s.unwrap();
+        for y in 0..=(h - 1) / TILE { for x in 0..=(w - 1) / TILE {
+            self.render_tile((x, y), b, &v, &mut ids)?; let Some(t) = self.tiles.remove(&(x, y)) else { continue }; self.ctx.CopyResource(&s, &t.t.tex); self.pool.push(t.t); let mut m = D3D11_MAPPED_SUBRESOURCE::default(); self.ctx.Map(&s, 0, D3D11_MAP_READ, 0, Some(&mut m))?; let n = (w - x * TILE).min(TILE) as usize * 4;
+            for r in 0..(h - y * TILE).min(TILE) { let a = ((y * TILE + r) as usize * w as usize + (x * TILE) as usize) * 4; std::ptr::copy_nonoverlapping((m.pData as *const u8).add(r as usize * m.RowPitch as usize), o.as_mut_ptr().add(a), n); } self.ctx.Unmap(&s, 0);
+        } }
+        for p in o.chunks_exact_mut(4) { p[3] = 255; } let bm = self.wic.CreateBitmapFromMemory(w as u32, h as u32, &GUID_WICPixelFormat32bppBGRA, w as u32 * 4, &o)?; self.png_of(&bm.cast()?)
     }
     /// Ảnh thu nhỏ của một trang, rộng `w` điểm.
     pub unsafe fn thumb(&mut self, b: &Board, w: f32, h: f32, old: Option<Tex>) -> Result<Tex> {

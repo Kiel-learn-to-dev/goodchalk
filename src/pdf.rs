@@ -50,9 +50,9 @@ impl Out {
 }
 /// `colors` là bảng 30 màu của app; `pic` đưa ra ảnh số `id`, None thì bỏ qua ảnh đó.
 pub fn export(pages: &[&Board], paper: Paper, colors: &[[f32; 4]], mut pic: impl FnMut(u32) -> Option<Pic>) -> Vec<u8> {
-    let k = 595.276 / PAGE_W; let mut out = Out { b: b"%PDF-1.5\n%\xE2\xE3\xCF\xD3\n".to_vec(), at: vec![0; 5] }; let mut kids = String::new(); let mut n = 0; let mut imgs: std::collections::HashMap<u32, usize> = Default::default(); let white = paper == Paper::White;
+    let k = 595.276 / PAGE_W; let mut out = Out { b: b"%PDF-1.5\n%\xE2\xE3\xCF\xD3\n".to_vec(), at: vec![0; 6] }; let mut kids = String::new(); let mut n = 0; let mut imgs: std::collections::HashMap<u32, usize> = Default::default(); let white = paper == Paper::White;
     // 3: hạt phấn, một tấm lát kín; 4: độ trong của bút dạ quang
-    let g = grain(256, 0.0); let mut bits = vec![0u8; 32 * 256]; for (i, v) in g.iter().enumerate() { if *v > 34 { bits[i / 8] |= 0x80 >> (i % 8); } } out.zip(3, "/Type/XObject/Subtype/Image/Width 256/Height 256/ImageMask true/BitsPerComponent 1", &bits); out.put(4, "<</Type/ExtGState/CA 0.36/ca 0.36>>", None);
+    let g = grain(256, 0.0); let mut bits = vec![0u8; 32 * 256]; for (i, v) in g.iter().enumerate() { if *v > 34 { bits[i / 8] |= 0x80 >> (i % 8); } } out.zip(3, "/Type/XObject/Subtype/Image/Width 256/Height 256/ImageMask true/BitsPerComponent 1", &bits); out.put(4, "<</Type/ExtGState/CA 0.36/ca 0.36>>", None); out.put(5, "<</Type/ExtGState/ca 0.22>>", None);
     for b in pages { for (y0, y1) in cuts(b) {
         let h = y1 - y0; let mut s = String::new(); let mut used = vec![]; let _ = write!(s, "q {k:.6} 0 0 {:.6} 0 {:.3} cm 1 J 1 j\n", -k, h * k);
         if !white { let _ = write!(s, "0.0118 0.4314 0.2039 rg 0 0 {PAGE_W} {h:.1} re f 0.149 0.451 0.302 RG 2 w\n"); let (mut x, mut y) = (0.0, ((y0 / 55.0).ceil() * 55.0) - y0); while x <= PAGE_W { let _ = write!(s, "{x} 0 m {x} {h:.1} l "); x += 55.0; } while y <= h { let _ = write!(s, "0 {y:.1} m {PAGE_W} {y:.1} l "); y += 55.0; } let _ = write!(s, "S 0.769 0.447 0.553 RG 2.5 w 120 0 m 120 {h:.1} l {0} 0 m {0} {h:.1} l S\n", PAGE_W - 120.0); }
@@ -67,8 +67,8 @@ pub fn export(pages: &[&Board], paper: Paper, colors: &[[f32; 4]], mut pic: impl
         }
         s.push_str("Q\n");
         // chấm hạt cùng màu bảng phủ rất nhẹ lên nét, nền bảng không đổi
-        if !white && chalk { s.push_str("0.0118 0.4314 0.2039 rg\n"); let t = 330.0; let mut y = 0.0; while y < h { let mut x = 0.0; while x < PAGE_W { let _ = write!(s, "q {t} 0 0 {t} {x} {y} cm /G Do Q\n"); x += t; } y += t; } } s.push_str("Q");
-        let id = out.at.len(); out.zip(id, "", s.as_bytes()); let im: String = used.iter().map(|i| format!("/I{i} {i} 0 R")).collect(); out.put(id + 1, &format!("<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.276 {:.3}]/Contents {id} 0 R/Resources<</XObject<</G 3 0 R{im}>>/ExtGState<</M 4 0 R>>>>>>", h * k), None); let _ = write!(kids, "{} 0 R ", id + 1); n += 1;
+        if !white && chalk { s.push_str("0.0118 0.4314 0.2039 rg /N gs\n"); let t = 330.0; let mut y = 0.0; while y < h { let mut x = 0.0; while x < PAGE_W { let _ = write!(s, "q {t} 0 0 {t} {x} {y} cm /G Do Q\n"); x += t; } y += t; } } s.push_str("Q");
+        let id = out.at.len(); out.zip(id, "", s.as_bytes()); let im: String = used.iter().map(|i| format!("/I{i} {i} 0 R")).collect(); out.put(id + 1, &format!("<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.276 {:.3}]/Contents {id} 0 R/Resources<</XObject<</G 3 0 R{im}>>/ExtGState<</M 4 0 R/N 5 0 R>>>>>>", h * k), None); let _ = write!(kids, "{} 0 R ", id + 1); n += 1;
     } }
     out.put(2, &format!("<</Type/Pages/Kids[{kids}]/Count {n}>>"), None); out.put(1, "<</Type/Catalog/Pages 2 0 R>>", None);
     let x = out.b.len(); let mut t = format!("xref\n0 {}\n0000000000 65535 f \n", out.at.len()); for a in &out.at[1..] { let _ = write!(t, "{a:010} 00000 n \n"); } let _ = write!(t, "trailer\n<</Size {}/Root 1 0 R>>\nstartxref\n{x}\n%%EOF\n", out.at.len()); out.b.extend(t.bytes()); out.b
