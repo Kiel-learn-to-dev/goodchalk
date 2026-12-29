@@ -66,8 +66,8 @@ pub fn doc(s: &str) -> Result<Pt, String> {
     let s = s.replace('→', "->").replace('⇌', "<=>").replace("<->", "<=>").replace("-->", "->").replace("=>", "->").replace("<->", "<=>"); let s = s.replace(" = ", " -> ");
     let (a, b, hai) = if let Some((a, b)) = s.split_once("<=>").or_else(|| s.split_once("<-> ")).or_else(|| s.split_once("<->")) { (a, b, true) } else if let Some((a, b)) = s.split_once("->") { (a, b, false) } else { (s.as_str(), "", false) };
     let mut b = b.trim().to_string(); let mut dk = vec![]; while b.starts_with('[') && dk.len() < 2 && s.contains('>') { let Some(k) = b.find(']') else { break }; dk.push(nhiet(&b[1..k])); b = b[k + 1..].trim().to_string(); }
-    let f = |s: &str| tach(s).iter().map(|c| chat(c)).collect::<Result<Vec<_>, _>>(); let (trai, phai) = (f(a)?, f(&b)?); if trai.is_empty() { return Err("Gõ chất tham gia trước mũi tên".into()); }
-    if s.contains('>') && phai.is_empty() { return Err("Chưa có chất sau mũi tên".into()); }
+    let f = |s: &str| tach(s).iter().map(|c| chat(c)).collect::<Result<Vec<_>, _>>(); let (trai, phai) = (f(a)?, f(&b)?); if trai.is_empty() { return Err("Thiếu chất tham gia".into()); }
+    if s.contains('>') && phai.is_empty() { return Err("Thiếu chất sản phẩm".into()); }
     Ok(Pt { trai, phai, hai_chieu: hai, tren: dk.first().cloned().unwrap_or_default(), duoi: dk.get(1).cloned().unwrap_or_default() })
 }
 /// Điều kiện: `t0`, `to` thành t°.
@@ -102,9 +102,9 @@ impl Mol { fn ghi(&self) -> String { if self.1.is_empty() { return so(self.0); }
 
 /// Các hàng số mol: (nhãn, ô theo từng chất).
 pub fn hang(p: &Pt, s: &str) -> Result<Vec<(String, Vec<String>)>, String> {
-    let all: Vec<&Chat> = p.trai.iter().chain(&p.phai).collect(); let n = all.len(); let l = p.trai.len(); let h: Vec<f64> = all.iter().map(|c| he(c)).collect::<Option<_>>().ok_or("Hệ số có chữ nên chưa tính được số mol")?; let t: Vec<&str> = s.split_whitespace().filter(|q| *q != "mol").collect(); if t.is_empty() { return Ok(vec![]); } let sai = |q: &str| format!("Số mol \"{q}\" chưa đọc được, ví dụ: 0,1 hoặc x");
+    let all: Vec<&Chat> = p.trai.iter().chain(&p.phai).collect(); let n = all.len(); let l = p.trai.len(); let h: Vec<f64> = all.iter().map(|c| he(c)).collect::<Option<_>>().ok_or("Không tính được số mol vì hệ số có chữ")?; let t: Vec<&str> = s.split_whitespace().filter(|q| *q != "mol").collect(); if t.is_empty() { return Ok(vec![]); } let sai = |q: &str| format!("Số mol \"{q}\" chưa đọc được, ví dụ: 0,1 hoặc x");
     if matches!(t[0].to_lowercase().as_str(), "bd" | "bđ" | "đ" | "dau") {
-        let v: Vec<f64> = t[1..].iter().map(|q| mol(q).filter(|m| m.1.is_empty()).map(|m| m.0).ok_or_else(|| sai(q))).collect::<Result<_, _>>()?; if v.len() < l { return Err(format!("Hàng ban đầu cần đủ {l} số cho các chất tham gia")); } if v.len() > n { return Err("Nhiều số hơn số chất".into()); }
+        let v: Vec<f64> = t[1..].iter().map(|q| mol(q).filter(|m| m.1.is_empty()).map(|m| m.0).ok_or_else(|| sai(q))).collect::<Result<_, _>>()?; if v.len() < l { return Err(format!("Nhập đủ {l} số mol ban đầu của các chất tham gia")); } if v.len() > n { return Err("Nhiều số hơn số chất".into()); }
         let r = (0..l).map(|i| v[i] / h[i]).fold(f64::MAX, f64::min); let g = |i: usize| v.get(i).copied().unwrap_or(0.0); let d = |x: f64| if x.abs() < 1e-9 { 0.0 } else { x };
         return Ok(vec![("Ban đầu".into(), (0..n).map(|i| so(g(i))).collect()), ("Phản ứng".into(), (0..n).map(|i| so(h[i] * r)).collect()), ("Sau".into(), (0..n).map(|i| so(d(if i < l { g(i) - h[i] * r } else { g(i) + h[i] * r }))).collect())]);
     }
@@ -122,11 +122,11 @@ fn dieu_kien(s: &str) -> Vec<(char, f32, f32)> { chat(s).ok().filter(|c| !c.mo &
 /// Gõ một dòng, ra các vật nét phấn: phương trình là một vật, mỗi hàng mol một vật.
 /// Phần sau dấu `|` là số mol. `M CuSO4` tính khối lượng mol, `e Fe` viết cấu hình electron.
 pub fn viet_dong(s: &str, at: P, pen: Pen) -> Result<Ra, String> {
-    let s = crate::chu::compose(s.trim()); let pen = Pen { base: pen.base.min(6.0), ..pen }; if s.is_empty() { return Err("Chưa gõ gì".into()); }
+    let s = crate::chu::compose(s.trim()); let pen = Pen { base: pen.base.min(6.0), ..pen }; if s.is_empty() { return Err("Chưa nhập".into()); }
     if let Some(r) = s.strip_prefix("e ") { return Ok(Ra { vat: vec![cau_hinh(r, at, pen)?], nhac: String::new() }); }
-    if let Some(r) = s.strip_prefix("M ") { let c = chat(r)?; if c.mo { return Err("Công thức có chữ n, x nên chưa tính được M".into()); } let m: f32 = c.dem.iter().map(|d| khoi(&d.0).unwrap_or(0.0) * d.1 as f32).sum(); let mut b = But::new(pen, true); let mut v = vec![('M', 1.0, 0.0)]; v.extend(c.chu.iter().map(|q| (q.0, q.1 * 0.62, 0.22 + q.2 * 0.62))); v.extend(thuong(&format!(" = {} g/mol", so(m as f64)))); ghi(&mut b, &v, at[0], at[1], CAO); return Ok(Ra { vat: vec![b.out], nhac: String::new() }); }
+    if let Some(r) = s.strip_prefix("M ") { let c = chat(r)?; if c.mo { return Err("Không tính được M vì công thức có chữ n, x".into()); } let m: f32 = c.dem.iter().map(|d| khoi(&d.0).unwrap_or(0.0) * d.1 as f32).sum(); let mut b = But::new(pen, true); let mut v = vec![('M', 1.0, 0.0)]; v.extend(c.chu.iter().map(|q| (q.0, q.1 * 0.62, 0.22 + q.2 * 0.62))); v.extend(thuong(&format!(" = {} g/mol", so(m as f64)))); ghi(&mut b, &v, at[0], at[1], CAO); return Ok(Ra { vat: vec![b.out], nhac: String::new() }); }
     let mut q = s.split('|'); let mut p = doc(q.next().unwrap_or(""))?; let mut nhac = String::new();
-    if p.trai.iter().chain(&p.phai).all(|c| c.he.is_empty()) { if du(&p) == Some(false) { match can_bang(&p) { Some(v) => { for (c, k) in p.trai.iter_mut().chain(p.phai.iter_mut()).zip(&v) { if *k > 1 { c.he = k.to_string(); } } nhac = "Đã tự cân bằng".into(); } None => nhac = "Chưa cân bằng được, kiểm tra lại công thức".into() } } }
+    if p.trai.iter().chain(&p.phai).all(|c| c.he.is_empty()) { if du(&p) == Some(false) { match can_bang(&p) { Some(v) => { for (c, k) in p.trai.iter_mut().chain(p.phai.iter_mut()).zip(&v) { if *k > 1 { c.he = k.to_string(); } } nhac = "Đã cân bằng".into(); } None => nhac = "Chưa cân bằng được, kiểm tra lại công thức".into() } } }
     else if du(&p) == Some(false) { nhac = "Phương trình chưa cân bằng".into(); if let Some(v) = can_bang(&p) { nhac += &format!(", hệ số đúng: {}", v.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(", ")); } }
     let mut rows = vec![]; for r in q { rows.extend(hang(&p, r)?); }
     let h = CAO; let nh = 30.0; let n = p.trai.len(); let all: Vec<&Chat> = p.trai.iter().chain(&p.phai).collect();
@@ -154,7 +154,7 @@ pub fn phan_lop(z: usize) -> Vec<(u8, char, u8)> {
     o.retain(|q| q.2 > 0); o.sort_by_key(|q| (q.0, "spd".find(q.1))); o
 }
 fn cau_hinh(s: &str, at: P, pen: Pen) -> Result<Vec<Seg>, String> {
-    let s = s.trim(); let z = s.parse::<usize>().ok().or_else(|| NT.iter().position(|n| n.0 == s).map(|i| i + 1)).filter(|z| (1..=54).contains(z)).ok_or("Gõ kí hiệu nguyên tố hoặc số hiệu từ 1 đến 54, ví dụ: e Fe")?; let v = phan_lop(z); let mut b = But::new(pen, true);
+    let s = s.trim(); let z = s.parse::<usize>().ok().or_else(|| NT.iter().position(|n| n.0 == s).map(|i| i + 1)).filter(|z| (1..=54).contains(z)).ok_or("Nhập kí hiệu hoặc số hiệu nguyên tử (1 đến 54), ví dụ: e Fe")?; let v = phan_lop(z); let mut b = But::new(pen, true);
     let mut t = thuong(&format!("{} (Z = {z}): ", NT[z - 1].0)); for (n, l, k) in &v { t.push(((b'0' + n) as char, 1.0, 0.0)); t.push((*l, 1.0, 0.0)); for q in k.to_string().chars() { t.push((q, 0.6, -0.5)); } t.push((' ', 0.7, 0.0)); } ghi(&mut b, &t, at[0], at[1], CAO);
     // ô lượng tử: phân lớp sau khí hiếm gần nhất
     let hiem = [2usize, 10, 18, 36].iter().copied().filter(|q| *q < z).max().unwrap_or(0); let loi = phan_lop(hiem); let ngoai: Vec<_> = v.iter().filter(|q| !loi.contains(q)).collect(); let (mut x, y, c) = (at[0] + 20.0, at[1] + HANG * 1.45, 42.0);

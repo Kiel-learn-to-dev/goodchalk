@@ -55,7 +55,7 @@ impl App {
     }
     /// Nét vừa vào bảng: nếu đang nắn thì thay bằng hình, Ctrl+Z một lần là lấy lại nét tay.
     pub(super) fn net_xong(&mut self, id: u32) {
-        if let Some(n) = self.d.nan.take() { let t = n.hinh.ten(); let (_, r) = self.b.thay(vec![(id, n.net)]); self.redraw(&r); self.note = format!("Đã nắn thành {t}. Ctrl+Z để lấy lại nét tay"); self.hud_dirty = true; }
+        if let Some(n) = self.d.nan.take() { let t = n.hinh.ten(); let (_, r) = self.b.thay(vec![(id, n.net)]); self.redraw(&r); self.note = format!("Đã nắn thành {t}. Ctrl+Z: nét cũ"); self.hud_dirty = true; }
         else if self.d.tu { self.d.moi = Some((self.l.pages[self.p].0, id, qpc())); }
     }
     fn tu_can(&mut self, id: u32) {
@@ -66,11 +66,11 @@ impl App {
     /// Các nút gọn gàng trên phần đang chọn.
     pub(super) unsafe fn gon_chon(&mut self, k: u8) -> Result<()> {
         let ids = std::mem::take(&mut self.sel); let b = &self.b;
-        let (m, no) = match k { 0 => (dong::can(b, &ids, true, None), "Chữ đã thẳng hàng rồi"), 1 => (dong::thang_bang(b, &ids), "Chưa thấy hai dòng nào có dấu = cần dóng"), 2 => (dong::thang_le(b, &ids), "Các dòng đã thẳng lề rồi"), _ => (vec![], "Không thấy hình nào cần nắn trong phần chọn") };
+        let (m, no) = match k { 0 => (dong::can(b, &ids, true, None), "Chữ đã thẳng hàng"), 1 => (dong::thang_bang(b, &ids), "Cần ít nhất hai dòng có dấu ="), 2 => (dong::thang_le(b, &ids), "Các dòng đã thẳng lề"), _ => (vec![], "Không có hình cần nắn") };
         let (new, r, off) = if k < 3 { let off: Vec<u32> = m.iter().map(|q| q.0).collect(); let (n, r) = self.b.doi(&m); (n, r, off) } else {
             let v: Vec<u32> = ids.iter().copied().filter(|&i| { let s = &b.strokes[i as usize]; s.alive && s.img == NONE && b.node_of(i).is_none() }).collect(); let h = nan::gon(&v.iter().map(|&i| nan::duong(b.net(i))).collect::<Vec<_>>());
             let q: Vec<(u32, Vec<Seg>)> = v.iter().zip(h).filter_map(|(&i, h)| h.map(|h| (i, nan::khoac(b.net(i), &h.path())))).collect(); let off: Vec<u32> = q.iter().map(|q| q.0).collect(); let (n, r) = self.b.thay(q); (n, r, off) };
-        self.note = if new.is_empty() { no.into() } else { "Xong. Ctrl+Z để trả lại như cũ".into() };
+        self.note = if new.is_empty() { no.into() } else { "Đã chỉnh. Ctrl+Z: như cũ".into() };
         self.sel = ids.into_iter().filter(|i| !off.contains(i)).chain(new).collect(); self.redraw(&r); self.open_strip()
     }
     /// Núm xoay phía trên khung chọn, sát thanh công cụ thì xuống dưới.
@@ -96,7 +96,7 @@ impl App {
     pub(super) unsafe fn ve_che(&self, p: &Paint, f: &windows::Win32::Graphics::DirectWrite::IDWriteTextFormat) {
         let Some(y) = self.d.che else { return }; let s = self.s; let (l, w, h) = (self.left(), self.g.w as f32, self.g.h as f32); let y = self.screen([0.0, y])[1].max(self.top()); if y > h { return; }
         p.round([l, y - 4.0 * s, w, y], 0.0, [0.0, 0.0, 0.0, 0.18]); p.round([l, y, w, h], 0.0, [0.16, 0.18, 0.2, 1.0]); p.round([l, y, w, y + 3.0 * s], 0.0, [0.62, 0.65, 0.68, 1.0]);
-        let c = (l + w) / 2.0; for d in [8.0, 13.0] { p.round([c - 26.0 * s, y + d * s, c + 26.0 * s, y + (d + 2.0) * s], 1.0, [0.62, 0.65, 0.68, 1.0]); } p.text("Kéo tấm che xuống để mở dần", f, [l, y + 20.0 * s, w, y + 40.0 * s], [0.72, 0.75, 0.78, 1.0]);
+        let c = (l + w) / 2.0; for d in [8.0, 13.0] { p.round([c - 26.0 * s, y + d * s, c + 26.0 * s, y + (d + 2.0) * s], 1.0, [0.62, 0.65, 0.68, 1.0]); } p.text("Kéo xuống để mở dần", f, [l, y + 20.0 * s, w, y + 40.0 * s], [0.72, 0.75, 0.78, 1.0]);
     }
     // ---- đồng hồ ----
     pub(super) unsafe fn hen(&mut self, sec: u32) -> Result<()> { let s = self.s; self.d.dem = Some(Dem { end: qpc() + (sec as f64 * self.freq) as i64, all: sec, left: None, p: self.g.panel(176.0 * s, 50.0 * s)?, shown: (-1, false), knock: 0 }); self.bar_dirty = true; Ok(()) }
@@ -126,7 +126,7 @@ impl App {
         let y = self.b.strokes.iter().filter(|s| s.alive && s.kind != NEN).map(|s| s.bbox.y1).fold(0.0, f32::max) + 80.0; self.glide_y = (y - 50.0) * self.v.zoom - self.v.oy - self.top(); [PAGE_W / 2.0, y + z[1] / 2.0]
     }
     fn doc_ham(t: &str) -> std::result::Result<Vec<(dothi::Ham, dothi::KhaoSat)>, String> {
-        let l: Vec<&str> = t.lines().map(str::trim).filter(|l| !l.is_empty()).collect(); if l.is_empty() { return Err("Gõ một hàm số, ví dụ y = x^2 - 2x".into()); }
+        let l: Vec<&str> = t.lines().map(str::trim).filter(|l| !l.is_empty()).collect(); if l.is_empty() { return Err("Nhập hàm số, ví dụ y = x^2 - 2x".into()); }
         l.iter().enumerate().map(|(i, t)| dothi::doc(t).map(|h| { let k = h.khao_sat(); (h, k) }).map_err(|e| if l.len() > 1 { format!("Dòng {}: {e}", i + 1) } else { let mut c = e.chars(); c.next().map_or(String::new(), |a| a.to_uppercase().collect::<String>() + c.as_str()) })).collect()
     }
     pub(super) unsafe fn ham_ve(&mut self, t: &str) -> Result<Option<String>> {
@@ -139,7 +139,7 @@ impl App {
         let mm = s.iter().map(|q| dist(q.a, q.b)).sum::<f32>() * bangphan::sound::MM; let d: Vec<bool> = (0..g.n.len()).map(|i| i >= n0 || ids.contains(&(i as u32))).collect(); let r = self.b.set_geo(g, &d, Op::default());
         // hàm vừa vẽ được điền sẵn cho bảng biến thiên
         if let Some(l) = t.lines().find(|l| !l.trim().is_empty()) { self.typed.insert(Ask::Bien, l.into()); } self.typed.remove(&Ask::Ham); self.d.truc = Some(ax); self.xong_ve(&r, mm);
-        self.note = if hut { "Có đồ thị nằm ngoài khung. Bấm Chỉnh trục rồi Vừa đồ thị để thấy hết" } else { "Bấm Chỉnh trục để dời gốc O, phóng to hay đổi khoảng tọa độ" }.into(); self.hud_dirty = true; Ok(None)
+        self.note = if hut { "Đồ thị nằm ngoài khung. Bấm Chỉnh trục, Vừa khung" } else { "Chỉnh trục: dời gốc O, phóng to, đổi khoảng x, y" }.into(); self.hud_dirty = true; Ok(None)
     }
     // ---- chỉnh hệ trục ----
     /// Hệ trục đang được chỉnh: cái chạm gần nhất, không thì cái đang thấy trên màn.
@@ -150,7 +150,7 @@ impl App {
         [pos[ax as usize], [a[0], c[1]], [c[0], a[1]], [b[0], c[1]], [c[0], b[1]], b] }
     pub(super) unsafe fn truc_cham(&mut self, w: P) -> Result<()> {
         let g = self.b.geo.clone(); let pos = g.eval(); let near = |ax: u32| self.num_truc(&g, ax).iter().enumerate().map(|(i, p)| (dist(*p, w), i as u8 + 1)).filter(|d| d.0 < self.px(24.0)).min_by(|a, b| a.0.total_cmp(&b.0)).map(|d| (ax, d.1));
-        let Some((ax, h)) = self.truc_nay().and_then(near).or_else(|| g.axes_at(&pos, w).map(|a| (a, 0))) else { self.note = "Chạm vào trong khung của hệ trục cần chỉnh".into(); self.hud_dirty = true; return Ok(()) };
+        let Some((ax, h)) = self.truc_nay().and_then(near).or_else(|| g.axes_at(&pos, w).map(|a| (a, 0))) else { self.note = "Bấm vào hệ trục cần chỉnh".into(); self.hud_dirty = true; return Ok(()) };
         self.d.truc = Some(ax); let f = g.frame(ax, &pos); let mut t = (*g).clone(); let dirty = t.set_axes(ax, pos[ax as usize], f, g.n[ax as usize].f[0], g.steps(ax)); for (n, d) in g.n.iter().zip(&dirty) { if *d && n.item != NONE { let r = self.b.hide(n.item); self.g.invalidate(&r, self.v.zoom); } }
         self.drag = Drag::Truc { g0: (*g).clone(), g: t, ax, h, from: w, dirty, moved: false }; Ok(())
     }
@@ -174,18 +174,18 @@ impl App {
         let d = g.set_axes(ax, o, f, u, st); let r = self.b.set_geo(g, &d, Op::default()); self.redraw(&r); self.d.truc = Some(ax);
     }
     unsafe fn truc_nut(&mut self, k: u8) -> Result<()> {
-        if k == 0 { self.d.chinh = !self.d.chinh; self.got.clear(); if self.d.chinh && self.truc_nay().is_none() { self.d.chinh = false; self.note = "Chưa có hệ trục nào ở đây. Bấm Hệ trục hoặc Hàm số trước".into(); } return self.open_strip(); }
-        let Some(ax) = self.truc_nay() else { self.note = "Chưa có hệ trục nào ở đây".into(); return Ok(()) }; let g = self.b.geo.clone(); let pos = g.eval(); let (f, o, u, mut st) = (g.frame(ax, &pos), pos[ax as usize], g.n[ax as usize].f[0], g.steps(ax)); let r = [(f[0] - o[0]) / u, (f[2] - o[0]) / u, (o[1] - f[3]) / u, (o[1] - f[1]) / u];
+        if k == 0 { self.d.chinh = !self.d.chinh; self.got.clear(); if self.d.chinh && self.truc_nay().is_none() { self.d.chinh = false; self.note = "Chưa có hệ trục".into(); } return self.open_strip(); }
+        let Some(ax) = self.truc_nay() else { self.note = "Chưa có hệ trục".into(); return Ok(()) }; let g = self.b.geo.clone(); let pos = g.eval(); let (f, o, u, mut st) = (g.frame(ax, &pos), pos[ax as usize], g.n[ax as usize].f[0], g.steps(ax)); let r = [(f[0] - o[0]) / u, (f[2] - o[0]) / u, (o[1] - f[3]) / u, (o[1] - f[1]) / u];
         match k {
             1 | 2 => { let q = (u * if k == 1 { 1.2 } else { 1.0 / 1.2 }).clamp(14.0, 240.0); self.truc_dat(ax, r, st, q); }
             3..=6 => { let i = (k as usize - 3) / 2; let up = k % 2 == 0; let p = 10f32.powf((st[i] * 1.0001).log10().floor()); let m = (st[i] / p).round() as i32; st[i] = p * if up { match m { 1 => 2.0, 2..=4 => 5.0, _ => 10.0 } } else { match m { 1 => 0.5, 2 => 1.0, 3..=5 => 2.0, _ => 5.0 } }; st[i] = format!("{:.4}", st[i]).parse().unwrap_or(1.0f32).clamp(0.01, 100000.0); self.truc_dat(ax, r, st, u); }
-            7 => { let so = |v: f32| format!("{}", (v * 1e4).round() / 1e4).replace('.', ","); let l = |a: f32, b: f32, s: f32| format!("{}; {}; {}", so(((a + 0.3).ceil() * s).min(0.0)), so(((b - 0.72).floor() * s).max(0.0)), so(s)); let t = format!("x: {}\ny: {}", l(r[0], r[1], st[0]), l(r[2], r[3], st[1])); return self.ask(Ask::Khung, "Khoảng tọa độ: số đầu; số cuối; mỗi vạch", "Ví dụ x: -2; 6; 1 và y: -10; 40; 5. Ctrl+Enter là xong", &t); }
-            _ => { let mut t: Vec<u32> = g.n.iter().filter(|n| n.k == K::Func && n.vis && n.i[0] == ax).map(|n| n.i[1]).collect(); t.dedup(); let v: Vec<_> = t.iter().filter_map(|i| dothi::nho(&g.tx[*i as usize])).map(|q| (*q).clone()).collect(); if v.is_empty() { self.note = "Hệ trục này chưa có đồ thị nào vẽ bằng nút Hàm số".into(); return Ok(()); } let (r, st) = dothi::khung(&v); self.truc_dat(ax, r.map(|x| x as f32), [st[0] as f32, st[1] as f32], u.max(40.0)); }
+            7 => { let so = |v: f32| format!("{}", (v * 1e4).round() / 1e4).replace('.', ","); let l = |a: f32, b: f32, s: f32| format!("{}; {}; {}", so(((a + 0.3).ceil() * s).min(0.0)), so(((b - 0.72).floor() * s).max(0.0)), so(s)); let t = format!("x: {}\ny: {}", l(r[0], r[1], st[0]), l(r[2], r[3], st[1])); return self.ask(Ask::Khung, "Khoảng x, y: từ; đến; độ chia", "Ví dụ x: -2; 6; 1 và y: -10; 40; 5. Ctrl+Enter: vẽ", &t); }
+            _ => { let mut t: Vec<u32> = g.n.iter().filter(|n| n.k == K::Func && n.vis && n.i[0] == ax).map(|n| n.i[1]).collect(); t.dedup(); let v: Vec<_> = t.iter().filter_map(|i| dothi::nho(&g.tx[*i as usize])).map(|q| (*q).clone()).collect(); if v.is_empty() { self.note = "Hệ trục chưa có đồ thị hàm số".into(); return Ok(()); } let (r, st) = dothi::khung(&v); self.truc_dat(ax, r.map(|x| x as f32), [st[0] as f32, st[1] as f32], u.max(40.0)); }
         }
         Ok(())
     }
     pub(super) unsafe fn khung_dat(&mut self, t: &str) -> Result<Option<String>> {
-        let (r, st) = match dothi::doc_khung(t) { Ok(q) => q, Err(e) => return Ok(Some(e)) }; let Some(ax) = self.truc_nay() else { return Ok(Some("Hệ trục không còn trên màn".into())) }; let st = [st[0] as f32, st[1] as f32]; let r = [r[0] as f32 / st[0] - 0.5, r[1] as f32 / st[0] + 0.95, r[2] as f32 / st[1] - 0.5, r[3] as f32 / st[1] + 0.95];
+        let (r, st) = match dothi::doc_khung(t) { Ok(q) => q, Err(e) => return Ok(Some(e)) }; let Some(ax) = self.truc_nay() else { return Ok(Some("Hệ trục nằm ngoài màn hình".into())) }; let st = [st[0] as f32, st[1] as f32]; let r = [r[0] as f32 / st[0] - 0.5, r[1] as f32 / st[0] + 0.95, r[2] as f32 / st[1] - 0.5, r[3] as f32 / st[1] + 0.95];
         let u = self.b.geo.n[ax as usize].f[0]; self.truc_dat(ax, r, st, u); self.typed.remove(&Ask::Khung); self.flush(); self.thumb_dirty = true; self.last_edit = qpc(); self.entry = None; self.bar_dirty = true; Ok(None)
     }
     pub(super) unsafe fn ve_truc(&self, p: &Paint) {
@@ -195,7 +195,7 @@ impl App {
             if i == 0 { p.ring(q[0], q[1], 13.0 * s, 2.4 * s, ACC); p.ring(q[0], q[1], 15.0 * s, 1.4 * s, [1.0; 4]); } else if i == 5 { p.dot(q[0], q[1], 9.0 * s, [1.0; 4]); p.ring(q[0], q[1], 9.0 * s, 2.0 * s, ACC); } else { p.round([q[0] - w - 1.5 * s, q[1] - h - 1.5 * s, q[0] + w + 1.5 * s, q[1] + h + 1.5 * s], 5.0 * s, ACC); p.round([q[0] - w, q[1] - h, q[0] + w, q[1] + h], 4.0 * s, if on { ACC } else { [1.0; 4] }); } }
     }
     pub(super) unsafe fn bang_ve(&mut self, t: &str) -> Result<Option<String>> {
-        let v = match Self::doc_ham(t) { Ok(v) => v, Err(e) => return Ok(Some(e)) }; let (h, k) = &v[0]; let pen = self.pen(); let z = match dothi::bang(h, k, [0.0; 2], pen) { Ok(q) => q.1, Err(e) => return Ok(Some(e.into())) }; if z[0] > PAGE_W - 40.0 { return Ok(Some("Bảng dài quá khổ bảng. Thêm đoạn xét, ví dụ [0; 3]".into())); }
+        let v = match Self::doc_ham(t) { Ok(v) => v, Err(e) => return Ok(Some(e)) }; let (h, k) = &v[0]; let pen = self.pen(); let z = match dothi::bang(h, k, [0.0; 2], pen) { Ok(q) => q.1, Err(e) => return Ok(Some(e.into())) }; if z[0] > PAGE_W - 40.0 { return Ok(Some("Bảng quá dài. Thêm đoạn xét, ví dụ [0; 3]".into())); }
         let c = self.cho_trong(z); let Ok((s, _)) = dothi::bang(h, k, [c[0] - z[0] / 2.0, c[1] - z[1] / 2.0], pen) else { return Ok(None) }; let mm = s.iter().flatten().map(|q| dist(q.a, q.b)).sum::<f32>() * bangphan::sound::MM;
         let on: Vec<u32> = s.iter().map(|s| self.b.put(pen.color, pen.feel.kind, s, None)).collect(); let r = self.b.bounds(&on); self.b.push_op(Op { on, ..Default::default() }); self.xong_ve(&[r], mm); Ok(None)
     }
@@ -204,11 +204,11 @@ impl App {
     pub(super) unsafe fn act_day(&mut self, a: Act) -> Result<()> {
         match a {
             Act::Neat(k) => return self.gon_chon(k), Act::Truc(k) => return self.truc_nut(k),
-            Act::Hold => { self.d.giu = !self.d.giu; self.d.save(); self.note = if self.d.giu { "Vẽ xong giữ yên bút nửa giây, nét tự thành hình gọn. Còn giữ thì kéo để chỉnh" } else { "Đã tắt nắn hình khi giữ yên bút" }.into(); }
-            Act::Line2 => { self.d.tu = !self.d.tu; self.d.save(); self.note = if self.d.tu { "Viết xong ngừng tay một chút, dòng chữ tự thẳng lại" } else { "Đã tắt tự thẳng dòng" }.into(); }
+            Act::Hold => { self.d.giu = !self.d.giu; self.d.save(); self.note = if self.d.giu { "Tự nắn hình: bật. Vẽ xong giữ bút nửa giây" } else { "Tự nắn hình: tắt" }.into(); }
+            Act::Line2 => { self.d.tu = !self.d.tu; self.d.save(); self.note = if self.d.tu { "Tự căn dòng: bật" } else { "Tự căn dòng: tắt" }.into(); }
             Act::Curtain => self.bat_che(), Act::Timer(m) => self.hen(m as u32 * 60)?,
-            Act::Ham => return self.ask(Ask::Ham, "Vẽ đồ thị, mỗi dòng một hàm số", "Gõ / ra phân số, ^ ra số mũ, → để thoát ô nhỏ. Thêm đoạn: sin x [0; 2π]. Ctrl+Enter là xong", ""),
-            Act::Bien => return self.ask(Ask::Bien, "Lập bảng biến thiên", "Gõ / ra phân số, ^ ra số mũ, → để thoát ô nhỏ. Xét trên đoạn: y = x^2 [0; 3]", ""),
+            Act::Ham => return self.ask(Ask::Ham, "Hàm số (mỗi dòng một hàm số)", "Ví dụ: y = x^3 - 3x + 1 hoặc y = sin x [0; 2π]. Ctrl+Enter: vẽ", ""),
+            Act::Bien => return self.ask(Ask::Bien, "Bảng biến thiên", "Ví dụ: y = (2x + 1)/(x - 1) hoặc y = x^2 [0; 3]", ""),
             _ => {}
         }
         Ok(())

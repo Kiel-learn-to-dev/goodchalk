@@ -8,13 +8,13 @@ const NUT: [(T, &str, f32); 26] = [(T::Axes, "Hệ trục", 56.0), (T::ODiem, "�
 
 fn nhac(t: T, got: usize) -> &'static str {
     match (t, got) {
-        (T::Axes, _) => "Kéo một khung để đặt hệ trục, hoặc chạm một cái", (T::ODiem, _) => "Chạm để đặt điểm kèm tọa độ. Chạm trên đường cong thì điểm chạy được trên đường đó", (T::OVec, _) => "Kéo từ gốc tới ngọn của vectơ", (T::ODg, _) => "Kéo qua hai điểm để kẻ đường thẳng",
-        (T::OTong, 0) => "Tổng hai vectơ: chạm vectơ thứ nhất", (T::OHieu, 0) => "Hiệu hai vectơ: chạm vectơ bị trừ", (T::OTong | T::OHieu, _) => "Chạm vectơ thứ hai", (T::OCp, _) => "Chạm một đường thẳng để vẽ vectơ chỉ phương", (T::OPt, _) => "Chạm một đường thẳng để vẽ vectơ pháp tuyến",
-        (T::OSong | T::OVg, 0) => "Chạm điểm mà đường đi qua", (T::OSong | T::OVg, _) => "Chạm đường thẳng đã có", (T::OTruc, 0) => "Đường trung trực: chạm đầu thứ nhất", (T::OTruc, _) => "Chạm đầu thứ hai", (T::OPhan | T::OViTri | T::OGoc, 1) => "Chạm vật thứ hai", (T::OPhan, _) => "Hai đường phân giác: chạm đường thẳng thứ nhất",
-        (T::OGoc, _) => "Góc: chạm hai vectơ, hoặc hai đường thẳng", (T::OKc, 0) => "Khoảng cách: chạm một điểm hoặc một đường", (T::OKc, _) => "Chạm điểm hoặc đường còn lại", (T::OViTri, _) => "Vị trí tương đối: chạm hai đường, có thể là đường thẳng với đường tròn, elip",
-        (T::OTron, _) => "Kéo từ tâm ra tới một điểm của đường tròn", (T::OTron3, 0) => "Chạm điểm thứ nhất trên đường tròn", (T::OTron3, 1) => "Chạm điểm thứ hai", (T::OTron3, _) => "Chạm điểm thứ ba", (T::OElip, _) => "Kéo từ gốc O ra góc của hình chữ nhật cơ sở: ngang là a, dọc là b", (T::OHyp, _) => "Kéo từ gốc O ra góc của hình chữ nhật cơ sở: ngang là a, dọc là b", (T::OPara, _) => "Kéo từ đỉnh tới một điểm của parabol y² = 2px",
-        (T::OTt, 0) => "Chạm trên đường tròn hay conic để vẽ tiếp tuyến tại đó, hoặc chạm một điểm bên ngoài", (T::OTt, _) => "Chạm đường tròn hoặc conic", (T::OTieu, _) => "Chạm elip, hypebol hay parabol để hiện tiêu điểm", (T::OBan, _) => "Chạm một chỗ trên conic: vẽ điểm M cùng MF₁, MF₂. Kéo M để thấy độ dài đổi", (T::OChuan, _) => "Chạm elip, hypebol hay parabol để vẽ đường chuẩn",
-        (T::OPtr, _) => "Chạm một đường hay một nhãn: tổng quát, tham số, hệ số góc; a, b, c, tâm sai; độ, cosin, tích vô hướng", _ => "Kéo điểm, đầu vectơ hay nhãn. Phương trình và số đo đổi theo",
+        (T::Axes, _) => "Kéo để vẽ khung hệ trục", (T::ODiem, _) => "Bấm vào vị trí của điểm, có thể là điểm trên đường thẳng, đường tròn, elip", (T::OVec, _) => "Kéo từ điểm đầu đến điểm cuối", (T::ODg, _) => "Kéo qua hai điểm",
+        (T::OTong, 0) => "Chọn vectơ thứ nhất", (T::OHieu, 0) => "Chọn vectơ bị trừ", (T::OTong, _) => "Chọn vectơ thứ hai", (T::OHieu, _) => "Chọn vectơ trừ", (T::OCp | T::OPt, _) => "Chọn đường thẳng",
+        (T::OSong | T::OVg, 0) => "Chọn điểm mà đường thẳng đi qua", (T::OSong | T::OVg, _) => "Chọn đường thẳng", (T::OTruc, 0) => "Chọn đầu mút thứ nhất", (T::OTruc, _) => "Chọn đầu mút thứ hai", (T::OPhan, 0) => "Chọn đường thẳng thứ nhất", (T::OPhan, _) => "Chọn đường thẳng thứ hai",
+        (T::OGoc, 0) => "Chọn hai vectơ hoặc hai đường thẳng", (T::OGoc, _) => "Chọn vectơ hoặc đường thẳng thứ hai", (T::OKc, 0) => "Chọn điểm hoặc đường thẳng", (T::OKc, _) => "Chọn điểm hoặc đường thẳng thứ hai", (T::OViTri, 0) => "Chọn hai đường thẳng, hoặc đường thẳng và đường tròn", (T::OViTri, _) => "Chọn đường thứ hai",
+        (T::OTron, _) => "Kéo từ tâm đến một điểm trên đường tròn", (T::OTron3, 0) => "Chọn điểm thứ nhất", (T::OTron3, 1) => "Chọn điểm thứ hai", (T::OTron3, _) => "Chọn điểm thứ ba", (T::OElip | T::OHyp, _) => "Kéo từ O đến đỉnh của hình chữ nhật cơ sở", (T::OPara, _) => "Kéo từ đỉnh đến một điểm trên parabol",
+        (T::OTt, 0) => "Chọn tiếp điểm trên đường, hoặc điểm nằm ngoài", (T::OTt, _) => "Chọn đường tròn hoặc đường conic", (T::OTieu | T::OChuan, _) => "Chọn elip, hypebol hoặc parabol", (T::OBan, _) => "Chọn điểm M trên elip, hypebol hoặc parabol",
+        (T::OPtr, _) => "Chọn phương trình hoặc số đo để đổi cách viết", _ => "Kéo điểm, vectơ hoặc phương trình",
     }
 }
 pub(super) unsafe fn icon(p: &Paint, t: T, x: f32, y: f32, k: f32, c: [f32; 4]) {
@@ -38,15 +38,15 @@ pub(super) unsafe fn icon_lon(p: &Paint, go: bool, x: f32, y: f32, k: f32, c: [f
 }
 
 impl App {
-    pub(super) fn oxy_strip(&self, add: &mut dyn FnMut(Act, &str, f32)) { for (t, l, w) in NUT { add(Act::Shape(t), l, w * 1.2); if t == T::Axes { add(Act::Oxy, "Gõ", 46.0); } } }
+    pub(super) fn oxy_strip(&self, add: &mut dyn FnMut(Act, &str, f32)) { for (t, l, w) in NUT { add(Act::Shape(t), l, w * 1.2); if t == T::Axes { add(Act::Oxy, "Nhập", 46.0); } } }
     pub(super) fn oxy_hint(&self) -> String { nhac(self.shape, self.got.len()).into() }
-    pub(super) unsafe fn oxy_ask(&mut self) -> Result<()> { self.ask(Ask::Oxy, "Hình tọa độ Oxy, mỗi dòng một thứ", "A(1; 2) · u(3; -1) · d: 2x - y + 3 = 0 · (E): x^2/25 + y^2/9 = 1 · d: qua A, B · goc(d, e) · kc(A, d). Ctrl+Enter là xong", "") }
+    pub(super) unsafe fn oxy_ask(&mut self) -> Result<()> { self.ask(Ask::Oxy, "Tọa độ và phương trình (mỗi dòng một đối tượng)", "Ví dụ: A(1; 2), u(3; -1), d: 2x - y + 3 = 0, d: qua A, B, góc(d, e), kc(A, d). Ctrl+Enter: vẽ", "") }
     pub(super) fn oxy_down(&mut self, w: P) {
         let g = self.b.geo.clone(); let pos = g.eval(); let rad = self.px(18.0); self.note.clear(); self.hud_dirty = true;
         if self.shape == T::OMove {
-            let Some(id) = oxy::cam(&g, &pos, w, self.px(24.0)) else { self.note = "Chạm vào một điểm, một đường hay một nhãn để kéo".into(); return }; let mut t = (*g).clone(); let r = t.drag(id, w, [0.0; 2]); let d = t.affected(&r); let g0 = (*g).clone();
+            let Some(id) = oxy::cam(&g, &pos, w, self.px(24.0)) else { self.note = "Chọn điểm, vectơ hoặc phương trình cần kéo".into(); return }; let mut t = (*g).clone(); let r = t.drag(id, w, [0.0; 2]); let d = t.affected(&r); let g0 = (*g).clone();
             for (k, n) in g0.n.iter().enumerate() { if d[k] && n.item != NONE { let r = self.b.hide(n.item); self.g.invalidate(&r, self.v.zoom); } } self.drag = Drag::Geo { trail: self.trails(&g0), run: None, g: g0.clone(), g0, id, whole: false, from: w, dirty: d, moved: false };
-        } else if self.shape != T::Axes && g.axes_at(&pos, w).is_none() { self.note = if self.axes_seen().is_some() { "Chạm vào bên trong khung của hệ trục" } else { "Chưa có hệ trục: bấm Hệ trục rồi kéo một khung, hoặc bấm Gõ" }.into(); }
+        } else if self.shape != T::Axes && g.axes_at(&pos, w).is_none() { self.note = if self.axes_seen().is_some() { "Bấm vào trong khung hệ trục" } else { "Chưa có hệ trục. Bấm Hệ trục để vẽ" }.into(); }
         else if self.shape.drags() { let a = self.aim(&pos, w, rad); let pa = g.snap_pos(&pos, a); self.drag = Drag::Shape { a, pa, now: w }; }
         else {
             let mut t = (*g).clone(); let mut got = std::mem::take(&mut self.got); let ra = oxy::cham(&mut t, self.shape, w, rad, self.geo_line(), self.pen(), &mut got);
@@ -55,7 +55,7 @@ impl App {
     }
     pub(super) fn oxy_up(&mut self, a: Snap, b: Snap, pa: P, now: P) {
         if dist(pa, now) < self.px(14.0) { self.note = self.oxy_hint(); self.hud_dirty = true; return; }
-        let mut g = (*self.b.geo).clone(); let n = g.n.len(); make(&mut g, self.shape, a, b, self.geo_line(), self.pen()); if g.n.len() > n || g.n.iter().zip(&self.b.geo.n).any(|(a, b)| a.vis != b.vis) { self.geo_commit(g); } else { self.note = match self.shape { T::OElip | T::OHyp => "Kéo chéo ra để có cả a và b, và ở trong khung", T::OPara => "Kéo chéo ra để parabol có độ mở, và ở trong khung", _ => "Kéo tới một điểm bên trong khung" }.into(); self.hud_dirty = true; }
+        let mut g = (*self.b.geo).clone(); let n = g.n.len(); make(&mut g, self.shape, a, b, self.geo_line(), self.pen()); if g.n.len() > n || g.n.iter().zip(&self.b.geo.n).any(|(a, b)| a.vis != b.vis) { self.geo_commit(g); } else { self.note = match self.shape { T::OElip | T::OHyp => "Kéo chéo, trong khung hệ trục", T::OPara => "Kéo chéo, trong khung hệ trục", _ => "Kéo trong khung hệ trục" }.into(); self.hud_dirty = true; }
     }
     pub(super) unsafe fn oxy_ve(&mut self, t: &str) -> Result<Option<String>> {
         let pen = self.pen(); let mut g = (*self.b.geo).clone(); let ax = match self.axes_seen() { Some(a) => { if let Err(e) = oxy_doc::doc(&mut g, a, t, pen) { return Ok(Some(e)); } a } None => {

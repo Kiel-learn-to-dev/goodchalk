@@ -127,7 +127,7 @@ fn nho(s: &str) -> String { let mut c = s.chars(); c.next().map_or(String::new()
 
 /// Dựng mọi dòng lên hệ trục `ax`. Dòng nào sai thì trả về lời nhắc, và không đổi gì.
 pub fn doc(g: &mut Geo, ax: u32, t: &str, pen: Pen) -> Result<(), String> {
-    let v: Vec<&str> = t.lines().map(str::trim).filter(|l| !l.is_empty()).collect(); if v.is_empty() { return Err("Gõ mỗi dòng một điểm, vectơ hoặc đường".into()); } let cu = g.clone(); let n = v.len();
+    let v: Vec<&str> = t.lines().map(str::trim).filter(|l| !l.is_empty()).collect(); if v.is_empty() { return Err("Mỗi dòng một điểm, vectơ hoặc đường".into()); } let cu = g.clone(); let n = v.len();
     for (i, l) in v.iter().enumerate() { if let Err(e) = (Doc { g, ax, pen }).dong(l) { *g = cu; return Err(if n > 1 { format!("Dòng {}: {e}", i + 1) } else { let mut c = e.chars(); c.next().map_or(String::new(), |a| a.to_uppercase().collect::<String>() + c.as_str()) }); } } Ok(())
 }
 /// Khoảng tọa độ vừa đủ thấy mọi thứ trong `t`: trái, phải, dưới, trên, rồi bước chia.

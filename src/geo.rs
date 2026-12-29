@@ -46,6 +46,11 @@ pub struct Node { pub k: K, pub i: [u32; 4], pub f: [f32; 2], pub pen: Pen, pub 
 pub struct Geo { pub n: Vec<Node>, /// công thức các hàm số
     pub tx: Vec<String> }
 
+thread_local! { static AUTO: std::cell::Cell<bool> = const { std::cell::Cell::new(cfg!(test)) }; }
+/// Có tự gắn A, B, C cho điểm mới hay không. Mặc định là không: người dạy tự đặt tên.
+pub fn auto_name() -> bool { AUTO.with(|a| a.get()) }
+pub fn set_auto_name(on: bool) { AUTO.with(|a| a.set(on)); }
+
 /// Chỗ bút bắt vào: điểm có sẵn, hoặc điểm mới dựng theo hình.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Snap { At(u32), New(K, [u32; 4], [f32; 2]) }
@@ -135,9 +140,11 @@ impl Geo {
         let dot = Pen { feel: Feel { direction: false, ..pen.feel }, ..pen };
         self.n.push(Node { k, i, f, pen: dot, line: 0, name: 0, item: NONE, vis: true }); self.n.len() as u32 - 1
     }
+    /// Đỉnh của một đoạn: nét của đoạn đã cho thấy chỗ đó, không cần thêm chấm.
+    fn tip(&self, id: u32) -> bool { self.n.iter().any(|n| n.k == K::Seg && n.i[..2].contains(&id)) }
     pub fn free_name(&self) -> u8 { (b'A'..=b'Z').find(|c| *c != b'O' && *c != b'I' && !self.n.iter().any(|n| n.vis && n.name == *c)).unwrap_or(0) }
     pub fn name(&mut self, id: u32, want: u8) {
-        if self.n[id as usize].name != 0 { return; }
+        if self.n[id as usize].name != 0 || !auto_name() { return; }
         let c = if want != 0 && !self.n.iter().any(|n| n.vis && n.name == want) { want } else { self.free_name() }; self.n[id as usize].name = c;
     }
     pub fn point(&mut self, s: Snap, pen: Pen, name: bool) -> u32 {
@@ -294,7 +301,9 @@ impl Geo {
     /// Phần còn sạch của hệ trục: miền nghiệm.
     pub fn region(&self, ax: u32, pos: &[P]) -> Vec<P> { let mut v = rect_poly(self.frame(ax, pos)); for j in 0..self.n.len() { let m = &self.n[j]; if m.k == K::Hatch && m.vis && self.axes_of(j as u32) == ax { v = self.cut_by(j as u32, true, v, pos); } } v }
     /// Xóa đường biên thì nét gạch của nó đi theo, xóa hệ trục thì mọi thứ trên đó đi theo.
-    pub fn orphan(&mut self) { for i in 0..self.n.len() { let (k, a) = (self.n[i].k, self.n[i].i); let dead = match k { K::Hatch => !self.n[a[0] as usize].vis, K::Half => !self.n[a[0] as usize].vis, K::Coord => !self.n[a[1] as usize].vis || !self.n[a[0] as usize].vis, K::Grid | K::CutPt | K::Func => !self.n[a[0] as usize].vis, K::Loc | K::Conic | K::Oxy | K::Nhan => crate::oxy::mat(self, &self.n[i]), _ => false }; if dead { self.n[i].vis = false; } } }
+    pub fn orphan(&mut self) { for i in 0..self.n.len() { let (k, a) = (self.n[i].k, self.n[i].i); let dead = match k { K::Hatch => !self.n[a[0] as usize].vis, K::Half => !self.n[a[0] as usize].vis, K::Coord => !self.n[a[1] as usize].vis || !self.n[a[0] as usize].vis, K::Grid | K::CutPt | K::Func => !self.n[a[0] as usize].vis, K::Loc | K::Conic | K::Oxy | K::Nhan => crate::oxy::mat(self, &self.n[i]), _ => false }; if dead { self.n[i].vis = false; } }
+        // đỉnh không tên của những đoạn đã xóa hết thì đi theo đoạn, kẻo bút bắt vào chỗ trống
+        for i in (0..self.n.len()).rev() { if !self.n[i].k.is_point() || !self.n[i].vis || self.n[i].name != 0 || !self.tip(i as u32) { continue; } if !self.n.iter().any(|n| n.vis && Self::deps(n).contains(&(i as u32))) { self.n[i].vis = false; } } }
     /// Các nút cần dựng lại sau khi vài nét gạch biến mất.
     pub fn rehatch(&self, old: &Geo) -> Vec<bool> {
         let mut d = vec![false; self.n.len()]; let gone = |i: usize| old.n[i].vis && !self.n[i].vis;
@@ -381,7 +390,7 @@ impl Geo {
                 let (c, s, _, h) = self.coord_box(id, pos); Self::write(Pen { base: (n.pen.base * 0.7).clamp(1.1, 3.0), ..n.pen }, &s, c, h, out);
             }
             _ => {
-                let r = n.pen.base * 1.55 + 1.2; out.push(Seg { a: me, b: me, r: [r, r], d: [1.0, 1.0] });
+                if !self.tip(id) { let r = n.pen.base * 1.1 + 0.6; out.push(Seg { a: me, b: me, r: [r, r], d: [1.0, 1.0] }); }
                 if n.name != 0 && !self.n.iter().any(|c| matches!(c.k, K::Coord | K::Nhan) && c.vis && c.i[1] == id) {
                     // nhãn nằm phía ít cạnh nhất
                     let mut d = [0.0f32; 2];
@@ -439,7 +448,7 @@ pub fn corners(g: &mut Geo, ax: u32, pen: Pen) -> Vec<u32> {
 
 /// Công cụ hình. Nhóm đầu kéo từ điểm này sang điểm kia, nhóm sau chạm lần lượt.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum T { Seg, Circle, Tri, Iso, Equi, RightTri, Square, Rect, Rhomb, Para, Trap, Hexa, Circle3, Tangent, Perp, Parallel, Mid, Alt, Med, Bis, InC, OutC, MarkR, MarkA, MarkE, Move, Axes, Half, Dot, Trace, Locus, Run, Pyr3, Pyr4, Pyr3P, Pyr4P, Tetra, Prism, Box, Cube, Cone, Cyl, Ball, Spin, Cut, Drop, Flip,
+pub enum T { Seg, Circle, Tri, Iso, Equi, RightTri, Square, Rect, Rhomb, Para, Trap, Hexa, Circle3, Tangent, Perp, Parallel, Mid, Alt, Med, Bis, InC, OutC, MarkR, MarkA, MarkE, Move, Axes, Half, Dot, Trace, Locus, Run, Pyr3, Pyr4, Pyr3P, Pyr4P, Tetra, Prism, Box, Cube, Cone, Cyl, Ball, Spin, Cut, Drop, Flip, Name,
     /// Tọa độ phẳng (oxy.rs): sáu cái đầu kéo, còn lại chạm.
     OVec, ODg, OTron, OElip, OHyp, OPara, ODiem, OCp, OPt, OTong, OHieu, OGoc, OKc, OViTri, OSong, OVg, OTruc, OPhan, OTron3, OTt, OTieu, OChuan, OBan, OPtr, OMove }
 impl T { pub fn drags(self) -> bool { (self as u8) < T::Circle3 as u8 || matches!(self, T::Axes | T::Half | T::OVec | T::ODg | T::OTron | T::OElip | T::OHyp | T::OPara) || self.solid() }
@@ -453,11 +462,11 @@ pub fn make(g: &mut Geo, t: T, a: Snap, b: Snap, line: u8, pen: Pen) {
     if t.solid() { let (p, q) = { let pos = g.eval(); (g.snap_pos(&pos, a), g.snap_pos(&pos, b)) }; solid(g, t, p, q, pen); return; }
     if t == T::Half { let (Snap::New(K::Grid, i, _), Snap::New(K::Grid, j, _)) = (a, b) else { return }; if i[0] != j[0] { return; } let (p, q) = (g.point(a, pen, false), g.point(b, pen, false)); if p != q { let h = g.push(K::Half, [i[0], p, q, 0], z, pen); g.n[h as usize].line = if line == 1 { 1 } else { 0 }; } return; }
     let named = !matches!(t, T::Circle); let a = g.point(a, pen, false); if t == T::Circle { g.name(a, b'O'); } else if named { g.name(a, 0); }
-    let b = g.point(b, pen, named); if a == b { return; }
+    let fresh = matches!(b, Snap::New(..)); let b = g.point(b, pen, named); if a == b { return; }
     let ring = |g: &mut Geo, v: &[u32]| { for i in 0..v.len() { g.name(v[i], 0); } for i in 0..v.len() { g.seg(v[i], v[(i + 1) % v.len()], line, pen); } };
     match t {
         T::Seg => { g.seg(a, b, line, pen); }
-        T::Circle => { let c = g.push(K::Circle, [a, b, 0, 0], z, pen); g.n[c as usize].line = line; if g.n[b as usize].k == K::Free && g.n[b as usize].name == 0 && !g.n.iter().any(|n| n.k == K::Seg && n.i[..2].contains(&b)) { g.n[b as usize].vis = false; } }
+        T::Circle => { let c = g.push(K::Circle, [a, b, 0, 0], z, pen); g.n[c as usize].line = line; if fresh && g.n[b as usize].k == K::Free && !g.n.iter().any(|n| n.k == K::Seg && n.i[..2].contains(&b)) { g.n[b as usize].vis = false; } }
         T::Tri => { let p = g.eval(); let (p, q) = (p[a as usize], p[b as usize]); let c = g.push(K::Free, [0; 4], add(add(p, sub(q, p), 0.32), perp(sub(q, p)), 0.72), pen); ring(g, &[a, b, c]); }
         T::Iso => { let c = g.push(K::Apex, [a, b, 0, 0], [1.05, 0.0], pen); ring(g, &[a, b, c]); }
         T::Equi => { let c = g.push(K::Rot, [a, b, 0, 0], [-FRAC_PI_3, 1.0], pen); ring(g, &[a, b, c]); }
@@ -547,6 +556,15 @@ mod tests {
     fn fr(x: f32, y: f32) -> Snap { Snap::New(K::Free, [0; 4], [x, y]) }
     fn near(a: f32, b: f32) { assert!((a - b).abs() < 0.05 * a.abs().max(1.0) * 0.1 + 0.05, "{a} {b}"); }
     fn shape(t: T) -> Geo { let mut g = Geo::default(); make(&mut g, t, fr(100.0, 400.0), fr(500.0, 420.0), 0, PEN); g }
+    #[test] fn shapes_come_without_names_or_dots_unless_asked() {
+        set_auto_name(false); let pen = Pen { color: 1, base: 3.0, feel: Feel { contrast: 0.0, direction: false, kind: 0 } }; let f = |x: f32, y: f32| Snap::New(K::Free, [0; 4], [x, y]);
+        for t in [T::Seg, T::Tri, T::Square, T::Hexa, T::Circle, T::Pyr4, T::Prism, T::Cyl] {
+            let mut g = Geo::default(); make(&mut g, t, f(0.0, 0.0), f(400.0, 300.0), 0, pen); assert!(g.n.iter().all(|n| n.name == 0), "{t:?}"); let p = g.eval();
+            for i in 0..g.n.len() as u32 { if g.n[i as usize].k.is_point() && g.tip(i) { let mut v = vec![]; g.build(i, &p, &mut v); assert!(v.is_empty(), "{t:?}"); } }
+        }
+        // tự đặt tên thì chỉ hiện chữ; xóa hết đoạn thì đỉnh không tên cũng đi
+        let mut g = Geo::default(); make(&mut g, T::Seg, f(0.0, 0.0), f(400.0, 0.0), 0, pen); g.n[0].name = b'M'; let p = g.eval(); let mut v = vec![]; g.build(0, &p, &mut v); assert!(!v.is_empty()); g.n[2].vis = false; g.orphan(); assert!(g.n[0].vis && !g.n[1].vis); set_auto_name(true);
+    }
     fn pts(g: &Geo, s: &str) -> Vec<P> { let e = g.eval(); s.bytes().map(|c| e[g.n.iter().position(|n| n.name == c).unwrap_or_else(|| panic!("thiếu {}", c as char))]).collect() }
     #[test] fn triangles_keep_their_kind_when_dragged() {
         for t in [T::Iso, T::Equi, T::RightTri] { let mut g = shape(t); for to in [[140.0, 700.0], [900.0, 90.0]] {

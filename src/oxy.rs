@@ -380,14 +380,14 @@ pub fn keo(g: &mut Geo, t: T, a: Snap, b: Snap, line: u8, pen: Pen) {
 }
 /// Một lần chạm. `got` giữ các vật đã chọn. `Ok(true)` là hình đã đổi, `Ok(false)` là còn chờ chạm tiếp.
 pub fn cham(g: &mut Geo, t: T, p: P, rad: f32, line: u8, pen: Pen, got: &mut Vec<u32>) -> Result<bool, &'static str> {
-    let pos = g.eval(); let Some(ax) = g.axes_at(&pos, p) else { return Err("Chạm vào bên trong khung của hệ trục") }; let s = bat(g, &pos, p, rad).ok_or("Chạm vào bên trong khung của hệ trục")?; let thang = || vat(g, &pos, p, rad * 1.2, &[K::Half, K::Seg]); let line = if line == 2 { 0 } else { line };
-    let co = vat(g, &pos, p, rad * 1.2, &[K::Conic]); let no_co = "Chạm vào đường tròn, elip, hypebol hay parabol";
+    let pos = g.eval(); let Some(ax) = g.axes_at(&pos, p) else { return Err("Bấm vào trong khung hệ trục") }; let s = bat(g, &pos, p, rad).ok_or("Bấm vào trong khung hệ trục")?; let thang = || vat(g, &pos, p, rad * 1.2, &[K::Half, K::Seg]); let line = if line == 2 { 0 } else { line };
+    let co = vat(g, &pos, p, rad * 1.2, &[K::Conic]); let no_co = "Chọn đường tròn, elip, hypebol hay parabol";
     match t {
         T::ODiem => { let i = moc(g, s, pen, true); ghi(g, ax, i, 0, pen); Ok(true) }
-        T::OCp | T::OPt => { let h = vat(g, &pos, p, rad * 1.5, &[K::Half]).ok_or("Chạm vào một đường thẳng")?; net(g, ax, if t == T::OCp { ve::CP } else { ve::PT }, [h, ax, ax], pen, true); Ok(true) }
+        T::OCp | T::OPt => { let h = vat(g, &pos, p, rad * 1.5, &[K::Half]).ok_or("Chọn một đường thẳng")?; net(g, ax, if t == T::OCp { ve::CP } else { ve::PT }, [h, ax, ax], pen, true); Ok(true) }
         T::OTong | T::OHieu | T::OGoc | T::OViTri | T::OPhan => {
-            let vecs = matches!(t, T::OTong | T::OHieu); let i = if vecs { vat(g, &pos, p, rad * 1.5, &[K::Seg]).filter(|&i| g.n[i as usize].line == 2).ok_or("Chạm vào một vectơ")? } else if t == T::OViTri && co.is_some() && thang().is_none_or(|l| got.contains(&l)) { co.unwrap() } else { thang().ok_or("Chạm vào một đường thẳng hoặc vectơ")? };
-            if got.contains(&i) { return Err("Chạm vào vật thứ hai, khác vật vừa chọn"); } got.push(i); if got.len() < 2 { return Ok(false); } let (a, b) = (got[0], got[1]); got.clear();
+            let vecs = matches!(t, T::OTong | T::OHieu); let i = if vecs { vat(g, &pos, p, rad * 1.5, &[K::Seg]).filter(|&i| g.n[i as usize].line == 2).ok_or("Chọn một vectơ")? } else if t == T::OViTri && co.is_some() && thang().is_none_or(|l| got.contains(&l)) { co.unwrap() } else { thang().ok_or("Chọn một đường thẳng hoặc vectơ")? };
+            if got.contains(&i) { return Err("Chọn vật thứ hai, khác vật vừa chọn"); } got.push(i); if got.len() < 2 { return Ok(false); } let (a, b) = (got[0], got[1]); got.clear();
             match t { T::OTong | T::OHieu => { tong_vec(g, ax, a, b, t == T::OHieu, pen); }
                 T::OGoc => { if Oxy::new(g, ax, &pos).goc(a, b).is_none() { return Err("Hai đường này song song, góc bằng 0°"); } net(g, ax, ve::GOC, [a, b, ax], pen, true); }
                 T::OPhan => { if Oxy::new(g, ax, &pos).giao(a, b).is_none() { return Err("Hai đường này song song"); } phan_giac(g, ax, a, b, pen); }
@@ -403,7 +403,7 @@ pub fn cham(g: &mut Geo, t: T, p: P, rad: f32, line: u8, pen: Pen, got: &mut Vec
         T::OTieu => { let c = co.ok_or(no_co)?; if tieu(g, ax, c, pen, true).is_empty() { return Err("Đường tròn chỉ có tâm, không có hai tiêu điểm"); } Ok(true) }
         T::OChuan => { let c = co.ok_or(no_co)?; if (g.n[c as usize].i[3] & 0xff) == TRON { return Err("Đường tròn không có đường chuẩn"); } net(g, ax, ve::CHUAN, [c, ax, ax], pen, false); Ok(true) }
         T::OBan => { let c = co.ok_or(no_co)?; let f = tieu(g, ax, c, pen, false); if f.is_empty() { return Err("Đường tròn không có bán kính qua tiêu"); } let w = g.value(ax, p, &pos); let k = { let o = Oxy::new(g, ax, &pos); o.conic(c).unwrap().tham([w[0] as f64, w[1] as f64]) as f32 }; let m = match s { Snap::At(m) if !f.contains(&m) => m, _ => loc_moi(g, ax, loc::TREN, k, [c, ax, ax], pen, true) }; for q in f { let e = g.seg(m, q, 0, pen); ghi(g, ax, e, 1, pen); } Ok(true) }
-        T::OPtr => { let l = nhan_tai(g, &pos, p).or_else(|| { let v = vat(g, &pos, p, rad * 1.2, &[K::Half, K::Seg, K::Conic])?; g.n.iter().position(|n| n.k == K::Nhan && n.vis && n.i[1] == v).map(|i| i as u32) }); match l { Some(l) => { g.n[l as usize].i[2] = (g.n[l as usize].i[2] + 1) % 6; Ok(true) } None => { let v = vat(g, &pos, p, rad * 1.2, &[K::Half, K::Seg, K::Conic]).ok_or("Chạm vào một đường, một vectơ hay một nhãn")?; ghi(g, ax, v, 0, pen); Ok(true) } } }
+        T::OPtr => { let l = nhan_tai(g, &pos, p).or_else(|| { let v = vat(g, &pos, p, rad * 1.2, &[K::Half, K::Seg, K::Conic])?; g.n.iter().position(|n| n.k == K::Nhan && n.vis && n.i[1] == v).map(|i| i as u32) }); match l { Some(l) => { g.n[l as usize].i[2] = (g.n[l as usize].i[2] + 1) % 6; Ok(true) } None => { let v = vat(g, &pos, p, rad * 1.2, &[K::Half, K::Seg, K::Conic]).ok_or("Chọn một đường, một vectơ hay một nhãn")?; ghi(g, ax, v, 0, pen); Ok(true) } } }
         _ => Err("Kéo để dựng"),
     }
 }

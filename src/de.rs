@@ -254,8 +254,8 @@ pub fn decode(d: &[u8]) -> String {
 }
 /// Đoạn chữ dán vào có phải mã LaTeX hay chữ có nghĩa để chép lên bảng.
 pub fn summary(d: &Doc, r: &Report) -> String {
-    let mut t = format!("Đã chép {} câu, {} trang", r.questions, r.pages.len()); if d.solutions > 0 { t += &format!(", giấu {} lời giải", d.solutions); } if d.tikz > 0 { t += &format!(", {} hình TikZ để khung trống", d.tikz); }
-    if !d.unknown.is_empty() { let v: Vec<&str> = d.unknown.iter().take(4).map(|s| s.as_str()).collect(); t += &format!(". Lệnh chưa hiểu: {}{}", v.join(" "), if d.unknown.len() > 4 { "..." } else { "" }); } t
+    let mut t = format!("{} câu, {} trang", r.questions, r.pages.len()); if d.solutions > 0 { t += &format!(", ẩn {} lời giải", d.solutions); } if d.tikz > 0 { t += &format!(", {} hình TikZ chưa vẽ được", d.tikz); }
+    if !d.unknown.is_empty() { let v: Vec<&str> = d.unknown.iter().take(4).map(|s| s.as_str()).collect(); t += &format!(". Lệnh không đọc được: {}{}", v.join(" "), if d.unknown.len() > 4 { "..." } else { "" }); } t
 }
 
 pub struct Report { pub pages: Vec<Board>, pub questions: usize, /// ký tự không có trong bộ chữ viết tay

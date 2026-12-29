@@ -165,7 +165,8 @@ pub const SOLID: u8 = 5;
 const PRIME: u8 = 0x80;
 
 /// Dựng một khối vừa trong khung kéo từ `a` tới `b`.
-pub fn solid(g: &mut Geo, t: T, a: P, b: P, pen: Pen) -> u32 {
+pub fn solid(g: &mut Geo, t: T, a: P, b: P, pen: Pen) -> u32 { let n = g.n.len(); let s = solid_named(g, t, a, b, pen); if !auto_name() { for q in &mut g.n[n..] { q.name = 0; } } s }
+fn solid_named(g: &mut Geo, t: T, a: P, b: P, pen: Pen) -> u32 {
     let (w, h) = ((a[0] - b[0]).abs(), (a[1] - b[1]).abs()); let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
     let four = matches!(t, T::Pyr4 | T::Pyr4P | T::Box | T::Cube); let e = Eye { yaw: if four { -0.36 } else { 0.0 }, up: 0.32 };
     let o = g.push(K::Free, [0; 4], mid, pen); g.n[o as usize].vis = false; let s = g.push(K::Base, [o, 0, 0, 0], [e.yaw, e.up], pen);

@@ -110,7 +110,7 @@ impl Soan {
                 while ho(self.truoc()) == 0 && self.cuoi_hang() && !self.con.vao.is_empty() { self.ra(); } self.them(C(c));
                 // x^(n+1): ngoặc chỉ để gom, gõ xong thì bỏ ngoặc và ra khỏi số mũ
                 if matches!(self.o(), Some((Mu | Chi, _))) && self.cuoi_hang() && goi(self.truoc()) { self.ra(); } }
-            c if !c.is_control() => { self.them(C(c)); if c.is_ascii_lowercase() { self.gom(); } } _ => {}
+            c if !c.is_control() => { if self.cach && matches!(c, ':' | ',') && matches!(self.o(), Some((Chi, _))) && self.cuoi_hang() { self.ra(); } self.them(C(c)); if c.is_ascii_lowercase() { self.gom(); } } _ => {}
         }
     }
     /// Đọc chuỗi một dòng: dấu chia, số mũ, căn chỉ ăn một thừa số như khi tính, không ở lại trong ô.
