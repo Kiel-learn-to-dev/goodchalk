@@ -1,5 +1,6 @@
 //! File bài giảng: một nhật ký chỉ ghi thêm. Mỗi việc là một bản ghi có mã kiểm tra, nên app bị tắt ngang
 //! lúc nào thì mở lại vẫn còn mọi bản ghi đã nằm trọn trong file.
+use std::sync::Arc;
 use crate::{geo::*, *};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -7,7 +8,7 @@ use std::path::{Path, PathBuf};
 const MAGIC: &[u8; 8] = b"BPHAN01\n";
 
 /// Một trang: `uid` không đổi suốt đời bài, thứ tự trang nằm trong `Lesson::order`.
-pub struct Lesson { pub pages: Vec<(u32, Board)>, pub images: Vec<Vec<u8>>, pub next_uid: u32, /// số ảnh đã nằm trong file
+pub struct Lesson { pub pages: Vec<(u32, Board)>, pub images: Vec<Arc<Vec<u8>>>, pub next_uid: u32, /// số ảnh đã nằm trong file
     pub saved: usize, pub order_dirty: bool }
 impl Default for Lesson { fn default() -> Self { Lesson { pages: vec![(0, Board::default())], images: vec![], next_uid: 1, saved: 0, order_dirty: false } } }
 
@@ -55,7 +56,7 @@ fn read_geo(r: &mut Rd) -> Option<Geo> {
 }
 impl Lesson {
     pub fn page_list(&self) -> Vec<u8> { let mut w = W::default(); w.u8(PAGES); w.u32(self.pages.len() as u32); for p in &self.pages { w.u32(p.0); } let mut o = vec![]; frame(&mut o, &w.0); o }
-    pub fn image_rec(&self, i: usize) -> Vec<u8> { let mut b = vec![IMG]; b.extend(&self.images[i]); let mut o = vec![]; frame(&mut o, &b); o }
+    pub fn image_rec(&self, i: usize) -> Vec<u8> { let mut b = vec![IMG]; b.extend(self.images[i].iter()); let mut o = vec![]; frame(&mut o, &b); o }
     /// Phần đầu của file mới; nội dung các trang ghi nối sau bằng `drain`.
     pub fn header(&self) -> Vec<u8> { let mut o = MAGIC.to_vec(); for i in 0..self.images.len() { o.extend(self.image_rec(i)); } o.extend(self.page_list()); o }
     /// Lấy ra những gì trang `p` vừa thay đổi, sẵn để ghi thêm vào file.
@@ -106,7 +107,7 @@ impl Lesson {
             }
             VIS => { let b = st.entry(r.u32()?).or_default(); let id = r.u32()?; if id as usize >= b.strokes.len() { return None; } if r.u8()? != 0 { b.show(id); } else { b.hide(id); } }
             GEO => { let b = st.entry(r.u32()?).or_default(); let g = read_geo(&mut r)?; if g.n.iter().any(|n| n.item != NONE && n.item as usize >= b.strokes.len()) { return None; } b.geo = Rc::new(g); }
-            IMG => l.images.push(r.0.to_vec()),
+            IMG => l.images.push(Arc::new(r.0.to_vec())),
             _ => {} // loại mới của bản sau: bỏ qua
         }
         Some(())
@@ -146,7 +147,7 @@ mod tests {
     const F: Feel = Feel { contrast: 0.6, direction: false, kind: 0 };
     fn scene(l: &mut Lesson) -> Vec<u8> {
         let mut out = l.full(); for p in &mut l.pages { p.1.log.clear(); }
-        l.images.push(vec![1, 2, 3]); out.extend(l.image_rec(0)); let b = &mut l.pages[0].1; let i = b.put(0, IMAGE, &[], Some((0, Rect { x0: 5.0, y0: 5.0, x1: 90.0, y1: 60.0 }))); b.push_op(Op { on: vec![i], ..Default::default() });
+        l.images.push(Arc::new(vec![1, 2, 3])); out.extend(l.image_rec(0)); let b = &mut l.pages[0].1; let i = b.put(0, IMAGE, &[], Some((0, Rect { x0: 5.0, y0: 5.0, x1: 90.0, y1: 60.0 }))); b.push_op(Op { on: vec![i], ..Default::default() });
         fill(b, 60, 100.0, F); let mut g = Geo::default(); make(&mut g, T::Iso, Snap::New(K::Free, [0; 4], [50.0, 700.0]), Snap::New(K::Free, [0; 4], [400.0, 700.0]), 1, Pen { color: 19, base: 4.0, feel: F }); b.set_geo(g, &[], Op::default());
         out.extend(l.drain(0)); let b = &mut l.pages[0].1; b.delete(&[5, 6]); b.undo(); b.delete(&[9]); let mut g = (*b.geo).clone(); let r = g.drag(0, [20.0, 650.0], [0.0; 2]); let d = g.affected(&r); b.set_geo(g, &d, Op::default()); out.extend(l.drain(0));
         l.pages.push((1, Board::default())); l.next_uid = 2; out.extend(l.page_list()); l.pages[1].1.add(3, 2, &[Seg { a: [1.0, 2.0], b: [3.0, 4.0], r: [1.0; 2], d: [1.0; 2] }]); out.extend(l.drain(1)); out
