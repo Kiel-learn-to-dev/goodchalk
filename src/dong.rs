@@ -87,8 +87,12 @@ pub fn can(b: &Board, ids: &[u32], ke: bool, only: Option<u32>) -> Vec<(u32, Cun
         for i in 0..ls.len() { let (r, m) = (ls[i].khung(), fit[i].1); let clash = |j: usize| { let q = ls[j].khung(); q.x0 < r.x1 && q.x1 > r.x0 && ((to[i] - to[j]) - (m - fit[j].1)).abs() > 0.3 * O && (to[i] - to[j]).abs() < (m - fit[j].1).abs() && (m - fit[j].1).abs() < 1.6 * O && (to[i] - to[j]).abs() < 1.1 * ls[i].h.max(ls[j].h) }; if (0..ls.len()).any(|j| j != i && clash(j)) { to[i] = m; } } }
     let mut o = vec![];
     for (i, l) in ls.iter().enumerate() {
-        if only.is_some_and(|k| !l.w.iter().any(|c| c.ids.contains(&k))) { continue; } let (k, y0) = fit[i]; let x0 = cx(&l.khung()); let a = -k.atan();
+        if only.is_some_and(|k| !l.w.iter().any(|c| c.ids.contains(&k))) { continue; } let (k, y0) = fit[i]; let x0 = cx(&l.khung());
+        // chữ viết trên dòng dốc thường vẫn đứng: xem các gạch ngang (=, -, phân số) nghiêng bao nhiêu thì xoay lại bấy nhiêu
+        let tilt: Vec<f32> = l.w.iter().flat_map(|c| &c.ids).filter_map(|&i| { let r = khung(b, i); if ht(&r) > 0.4 * l.h || wd(&r) < 0.4 * l.h { return None; } let g = b.net(i); let (p, q) = (g[0].a, g[g.len() - 1].b); let d = q[0] - p[0]; (d.abs() > 0.6 * wd(&r)).then(|| (q[1] - p[1]) / d) }).collect(); let lean = if tilt.len() < 2 { 0.0 } else { median(tilt).clamp(k.min(0.0), k.max(0.0)) };
         for c in &l.w {
+            // chữ viết liền thành cụm dài thì cả cụm dốc theo dòng
+            let a = -(if wd(&c.b) > 2.6 * l.h { k } else { lean }).atan();
             // phần lượn sóng còn lại: lấy trung vị của các cụm lân cận, có chặn để không kéo nhầm số mũ hay chữ có đuôi
             let e = |c: &Cum| c.y - (y0 + k * (cx(&c.b) - x0)); let mut near: Vec<f32> = l.w.iter().filter(|q| q.solid && (cx(&q.b) - cx(&c.b)).abs() < 3.2 * l.h).map(e).collect(); if c.solid && near.len() < 3 { near.clear(); } let wave = median(near).clamp(-0.6 * l.h, 0.6 * l.h); let wave = if wave.abs() < 0.05 * l.h { 0.0 } else { wave };
             // xoay quanh điểm chân chữ của chính cụm đó
