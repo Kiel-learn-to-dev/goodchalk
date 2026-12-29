@@ -268,7 +268,8 @@ impl Geo {
     fn coord_box(&self, id: u32, pos: &[P]) -> (P, String, f32, f32) {
         let n = &self.n[id as usize]; let a = n.i[0]; let q = pos[n.i[1] as usize]; let v = self.value(a, q, pos); let name = self.n[n.i[1] as usize].name; let s = format!("{}({}; {})", if name != 0 { (name as char).to_string() } else { String::new() }, fmt(v[0]), fmt(v[1])); let h = 24.0; let l = width(&s) * h;
         let at = [[14.0, -h - 12.0], [-l - 14.0, -h - 12.0], [14.0, 14.0], [-l - 14.0, 14.0]]; let clean = |c: P| self.n.iter().enumerate().filter(|(_, m)| m.k == K::Hatch && m.vis && self.axes_of(m.i[0]) == a).all(|(i, _)| [[0.0, 0.0], [l, 0.0], [0.0, h], [l, h]].iter().all(|e| !self.wrong(i as u32, add(add(q, c, 1.0), *e, 1.0), pos)));
-        let c = at.iter().copied().find(|c| clean(*c)).unwrap_or(at[0]); (add(q, c, 1.0), s, l, h)
+        let old: Vec<[f32; 4]> = (0..id).filter(|&i| { let m = &self.n[i as usize]; m.k == K::Coord && m.vis && m.i[0] == a && pos[m.i[1] as usize][0].is_finite() }).map(|i| { let (c, _, l, h) = self.coord_box(i, pos); [c[0], c[1], c[0] + l, c[1] + h] }).collect();
+        let free = |c: P| { let q = add(q, c, 1.0); old.iter().all(|r| q[0] > r[2] + 12.0 || q[0] + l < r[0] - 12.0 || q[1] > r[3] + 4.0 || q[1] + h < r[1] - 4.0) }; let c = at.iter().copied().find(|c| clean(*c) && free(*c)).or_else(|| at.iter().copied().find(|c| free(*c))).unwrap_or(at[0]); (add(q, c, 1.0), s, l, h)
     }
     /// Phần còn sạch của hệ trục: miền nghiệm.
     pub fn region(&self, ax: u32, pos: &[P]) -> Vec<P> { let mut v = rect_poly(self.frame(ax, pos)); for j in 0..self.n.len() { let m = &self.n[j]; if m.k == K::Hatch && m.vis && self.axes_of(j as u32) == ax { v = self.cut_by(j as u32, true, v, pos); } } v }
