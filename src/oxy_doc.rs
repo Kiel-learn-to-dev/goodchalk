@@ -155,6 +155,13 @@ mod tests {
         let mut got = vec![]; cham(&mut g, T::OKc, c, 18., 0, pen, &mut got).unwrap(); cham(&mut g, T::OKc, b, 18., 0, pen, &mut got).unwrap();
         let v: Vec<f32> = g.n.iter().filter(|n| n.k == K::Oxy).map(|n| n.f[0]).collect(); assert!(v.contains(&ve::KC) && !v.contains(&ve::DAI), "{v:?}");
     }
+    /// Mọi cách nhập ghi trong hướng dẫn sử dụng đều phải vẽ được.
+    #[test] fn huong_dan_su_dung() {
+        for t in ["w(2; 3)", "u + v", "f: 2x - y + 3 = 0", "f: qua A, B", "qua A, vtpt (2; 3)", "x = 1 + 2t; y = 3 - t", "(T): tâm I, bán kính 3", "(T): (x-1)^2 + (y-2)^2 = 9", "(F): x^2/25 + y^2/9 = 1", "x^2/4 - y^2 = 1", "y^2 = 8x", "tiếp tuyến (C) tại M", "phân giác(d, e)", "góc(d, e)", "khoảng cách(M, d)", "vị trí(d, C)", "tiêu điểm (E)"] {
+            for t in [t.to_string(), crate::congthuc::Soan::co_chu(t, 3).chuoi()] { let (mut g, ax, pen) = bang(); doc(&mut g, ax, &format!("A(1; 2)\nB(5; 4)\nI(0; 1)\nM(3; 1)\nu(1; 2)\nv(3; 1)\n(C): x^2 + (y-1)^2 = 9\n(E): x^2/25 + y^2/9 = 1\nd: x - 2y = 0\ne: x + y - 3 = 0\n{t}"), pen).unwrap_or_else(|e| panic!("{t}: {e}")); } }
+        for t in ["y = x^3 - 3x + 1", "sin x [0; 2π]"] { let c = crate::congthuc::Soan::new(t, 3).chuoi(); crate::dothi::doc(&c).unwrap_or_else(|e| panic!("{c}: {e}")); }
+        assert!(crate::bpt::parse(&crate::congthuc::Soan::new("x + 2y <= 6", 3).chuoi()).is_ok()); assert!(crate::trucso::doc(&crate::congthuc::Soan::new("2x - 3 <= 5", 3).chuoi()).is_ok());
+    }
     #[test] fn duong_thang() {
         co("d: 2x - 4y + 6 = 0", "d:\\ x-2y+3=0"); co("y = 2x + 1", "2x-y+1=0"); co("A(1; 2)\nB(3; 5)\nd: qua A, B", "d:\\ 3x-2y+1=0"); co("A(1;2)\nqua A, vtpt (2; 3)", "2x+3y-8=0"); co("A(1;2)\nqua A, vtcp (3; -2)", "2x+3y-8=0");
         co("x = 1 + 2t; y = 3 - t", "\\begin{cases}x=1+2t\\\\y=3-t\\end{cases}"); co("A(1;2)\nd: x - y = 0\ne: qua A vuông góc với d", "e:\\ x+y-3=0"); co("A(1;2)\nd: x - y = 0\nqua A song song d", "x-y+1=0"); co("A(0;0)\nB(4;2)\ntrung trực AB", "2x+y-5=0"); co("x/3 + y/2 = 1", "2x+3y-6=0"); co("A(1;2)\nqua A, hệ số góc 2", "2x-y=0"); co("x = 3", "x-3=0");

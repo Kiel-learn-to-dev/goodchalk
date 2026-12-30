@@ -494,6 +494,11 @@ mod tests {
             for s in l.lines() { assert_eq!(s.matches('$').count() % 2, 0, "{s}"); let d = crate::tex::parse(s); assert!(d.unknown.is_empty(), "{s} {:?}", d.unknown); let q = crate::de::dong_tex(s, 40.0); assert!(q.1 > 10.0 && q.1 < 1500.0, "{s} {}", q.1); } }
     }
     #[test] fn sample_lessons_survive_the_math_box() { for (n, t) in BAI { let c = crate::congthuc::Soan::co_chu(t, 14).chuoi(); let (a, b) = (lam(t).unwrap(), lam(&c).unwrap_or_else(|e| panic!("{n}: {e}\n{c}"))); assert_eq!(a.2, b.2, "{n}"); assert_eq!(a.0.n.len(), b.0.n.len(), "{n}"); } }
+    /// Mọi cách nhập ghi trong hướng dẫn sử dụng đều phải vẽ được.
+    #[test] fn huong_dan_su_dung() {
+        for t in ["d: qua A, B", "d: qua A, vtcp (1; 0; 2)", "d: x = 1 + t; y = 2t; z = 3", "(R): qua A, B, C", "(R): qua A, vtpt (1; 2; 3)", "(S): tâm I, bán kính 3", "(S): tâm I tiếp xúc với (P)", "d(M, (P))", "góc((P), (Q))", "vị trí(e, (P))", "H = chiếu(M, (P))", "N = đối xứng(M, (P))", "u = (1; 0; 2)"] {
+            for t in [t.to_string(), crate::congthuc::Soan::co_chu(t, 3).chuoi()] { lam(&format!("A(1; 2; 3)\nB(4; 1; 2)\nC(0; 5; 1)\nI(6; 1; 1)\nM(2; 2; 2)\n(P): x + y + z - 4 = 0\n(Q): x + 2y - z = 1\ne: x = 1 + t; y = 2t; z = 3\n{t}")).unwrap_or_else(|e| panic!("{t}: {e}")); } }
+    }
     #[test] fn sphere_keeps_the_name_of_its_centre() {
         let (g, ax, _) = lam("A(3;0;0)\nC(1;2;4)\n(P): z=3").unwrap(); let id = |c: u8| Vat::Diem(g.n.iter().position(|n| n.vis && n.name == c).unwrap() as u32); let mut t = g.clone();
         let l = Lam { g: &mut t, ax, pen: PEN }.bam(Phep::Cau, &[id(b'C'), id(b'A')]).unwrap(); assert!(l[0].contains("C(1;"), "{l:?}"); let (s, p) = (t.n.iter().position(|n| n.k == K::Sph).unwrap() as u32, t.n.iter().position(|n| n.k == K::Pl3c).unwrap() as u32);

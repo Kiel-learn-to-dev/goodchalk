@@ -468,7 +468,7 @@ impl App {
         let first = v.len(); if matches!(self.tool, Tool::Shape | Tool::Solid) && self.shape == T::Name || self.tool == Tool::Oxyz && self.xyz.cong == oxyz_ui::TEN { for c in b'A'..=b'Z' { v.push((Act::Letter(c), (c as char).to_string(), 34.0)); } v.push((Act::Prime, "Dấu phẩy '".into(), -70.0)); v.push((Act::Letter(0), "Xóa tên".into(), 60.0)); }
         if v.is_empty() || !self.ui { self.strip = None; } else {
             let h = 50.0 * s; let l = self.side.as_ref().map_or(0.0, |p| p.w); let maxw = self.g.w as f32 - l; let (mut x, mut y) = (6.0 * s, 3.0 * s);
-            let k = ((maxw - 12.0 * s) / v[..first].iter().map(|b| b.2.abs() * s + if b.2 < 0.0 { 12.0 * s } else { 0.0 }).sum::<f32>()).clamp(0.82, 1.0);
+            let k = ((maxw - 12.0 * s) / v[..first].iter().map(|b| b.2.abs() * s + if b.2 < 0.0 { 12.0 * s } else { 0.0 }).sum::<f32>()).min(1.0); let k = if k < 0.82 { 1.0 } else { k };
             for (i, (a, t, w)) in v.into_iter().enumerate() { if i == first && i > 0 { x = 6.0 * s; y += h; } if w < 0.0 { x += 12.0 * s * k; } let w = w.abs() * s * k; if x + w > maxw { x = 6.0 * s; y += h; } self.sbtns.push(Btn { r: [x, y, x + w, y + h], a, label: t }); x += w; }
             self.strip = Some(self.g.panel(maxw, y + h + 3.0 * s)?);
         }
