@@ -302,7 +302,9 @@ impl Gpu {
         self.cbuf(self.cb0([0.0; 2], &v, TILE, TILE)); self.to(&t.rtv, TILE, TILE); self.quad(&self.ps_board, &self.bnone, &[]);
         let mut ids = vec![]; b.query(&r, &mut ids); let mut g: Vec<((u8, u8), Vec<Seg>)> = vec![];
         for i in ids { let s = &b.strokes[i as usize]; if s.img != NONE { self.image(&t.rtv, TILE, TILE, s.img, &s.bbox, &v); continue; }
-            let q = &b.segs[s.first as usize..(s.first + s.count) as usize]; let k = (s.color, s.kind); match g.iter_mut().find(|x| x.0 == k) { Some(x) => x.1.extend_from_slice(q), None => g.push((k, q.to_vec())) } }
+            let q = &b.segs[s.first as usize..(s.first + s.count) as usize]; let k = (s.color, s.kind); let o = match g.iter().position(|x| x.0 == k) { Some(i) => i, None => { g.push((k, vec![])); g.len() - 1 } };
+            // ảnh chỉ rộng hơn trăm điểm: gộp các đoạn nối nhau cho nhẹ, trang dày nét không làm khựng tay viết
+            let o = &mut g[o].1; let mut i = 0; while i < q.len() { let mut j = i; while j + 1 < q.len() && j - i < 3 && q[j + 1].a == q[j].b { j += 1; } o.push(Seg { a: q[i].a, b: q[j].b, r: [q[i].r[0], q[j].r[1]], d: [q[i].d[0], q[j].d[1]] }); i = j + 1; } }
         for ((color, kind), q) in g {
             let mut c = self.cb0([0.0; 2], &v, TILE, TILE); c.color = COLORS[color as usize]; c.kind = kind.max(2) as f32; self.cbuf(c);
             self.to(&self.tile_mask.rtv, TILE, TILE); self.ctx.ClearRenderTargetView(&self.tile_mask.rtv, &[0.0; 4]); self.dyn_segs(&q);
