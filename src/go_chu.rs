@@ -66,7 +66,7 @@ impl App {
     /// Một ký tự từ bàn phím, có thể đã qua bộ gõ tiếng Việt. Ô toán nhận lại đúng phím đã bấm; ô có chữ tiếng Việt thì giữ dấu.
     pub unsafe fn type_key(&mut self, c: char, ms: u32) -> Result<()> {
         let Some(e) = &mut self.entry else { return Ok(()) }; let hoa = e.kind == Ask::HoaPt; if !hoa && e.toan.is_none() { return self.type_char(c); }
-        if e.het && c.is_alphanumeric() { e.het = false; e.tu.het(); if let Some(t) = &mut e.toan { t.xoa_het(); } }
+        if e.het && c.is_alphanumeric() { e.het = false; e.tu.het(); if let Some(t) = &mut e.toan { t.xoa_het(); } else { e.text.clear(); e.at = 0; } }
         if !e.tu.dang() { e.dau = (e.toan.clone(), e.text.clone(), e.at); } let Some(r) = e.tu.nhan(c, ms, hoa) else { return self.type_char(c) }; VNI.store(e.tu.vni, Relaxed);
         let r = if e.kind.co_chu() { e.tu.chu_toan() } else { r }; (e.toan, e.text, e.at) = e.dau.clone(); e.err.clear(); e.dirty = true; self.dirty = true; for c in r.chars() { self.type_char(c)?; } Ok(())
     }
@@ -74,6 +74,7 @@ impl App {
     pub unsafe fn type_char(&mut self, c: char) -> Result<()> {
         let Some(e) = &mut self.entry else { return Ok(()) }; e.err.clear(); e.dirty = true; self.dirty = true;
         if let Some(t) = &mut e.toan { if c == '\u{1}' { e.het = true; return Ok(()); } if std::mem::take(&mut e.het) && !matches!(c, '\u{1b}' | '\n' | '\r' | '◀' | '▶') { t.xoa_het(); if matches!(c, '\u{8}' | '⌫') { return Ok(()); } } match c { '\u{8}' | '⌫' => t.xoa(), '\u{1b}' => return self.entry_end(false), '\n' => return self.entry_end(true), '\r' | '↵' => if e.kind.lines() == 1 { return self.entry_end(true); } else { t.xuong_dong(); }, '◀' => t.dich(-1), '▶' => t.dich(1), '\t' => t.go(' '), c => t.go(c) } return Ok(()); }
+        if c == '\u{1}' { e.het = !e.text.is_empty(); return Ok(()); } if std::mem::take(&mut e.het) && (!c.is_control() || matches!(c, '\u{8}')) && !matches!(c, '◀' | '▶' | '↵') { e.text.clear(); e.at = 0; if matches!(c, '\u{8}' | '⌫') { return Ok(()); } }
         match c {
             '\u{8}' | '⌫' => if e.at > 0 { e.at -= 1; e.text.remove(e.at); }, '\u{1b}' => return self.entry_end(false), '\n' => return self.entry_end(true),
             '\r' | '↵' => { if e.kind.lines() == 1 { return self.entry_end(true); } if e.text.iter().filter(|c| **c == '\n').count() + 1 < e.kind.lines() { e.text.insert(e.at, '\n'); e.at += 1; } }
@@ -84,6 +85,7 @@ impl App {
     }
     pub fn entry_key(&mut self, k: u16) { if matches!(k, 0x23..=0x28 | 0x2E) { self.tu_het(); } let Some(e) = &mut self.entry else { return };
         if let Some(t) = &mut e.toan { if matches!(k, 0x23..=0x28 | 0x2E) && std::mem::take(&mut e.het) && k == 0x2E { t.xoa_het(); e.dirty = true; self.dirty = true; return; } match k { 0x25 => t.dich(-1), 0x27 => t.dich(1), 0x24 => t.dau_dong(), 0x23 => t.cuoi_dong(), 0x2E => t.xoa_sau(), 0x26 => t.len_xuong(&e.hinh, false), 0x28 => t.len_xuong(&e.hinh, true), _ => return } e.dirty = true; self.dirty = true; return; }
+        if matches!(k, 0x23..=0x28 | 0x2E) && std::mem::take(&mut e.het) && k == 0x2E { e.text.clear(); e.at = 0; e.dirty = true; self.dirty = true; return; }
         let line = |e: &Entry, i: usize| e.text[..i].iter().rposition(|c| *c == '\n').map_or(0, |p| p + 1); match k { 0x25 => e.at = e.at.saturating_sub(1), 0x27 => e.at = (e.at + 1).min(e.text.len()), 0x24 => e.at = line(e, e.at), 0x23 => e.at = e.text[e.at..].iter().position(|c| *c == '\n').map_or(e.text.len(), |p| e.at + p), 0x2E => if e.at < e.text.len() { e.text.remove(e.at); }, 0x26 => { let a = line(e, e.at); if a > 0 { let b = line(e, a - 1); e.at = (b + e.at - a).min(a - 1); } } 0x28 => if let Some(p) = e.text[e.at..].iter().position(|c| *c == '\n') { let c = e.at - line(e, e.at); let b = e.at + p + 1; let end = e.text[b..].iter().position(|c| *c == '\n').map_or(e.text.len(), |p| b + p); e.at = (b + c).min(end); }, _ => return } e.dirty = true; self.dirty = true; }
     pub unsafe fn entry_end(&mut self, ok: bool) -> Result<()> {
         let Some(e) = &mut self.entry else { return Ok(()) }; let (kind, t) = (e.kind, e.toan.as_ref().map_or_else(|| e.text.iter().collect::<String>(), |t| t.chuoi()));
@@ -116,8 +118,8 @@ impl App {
         self.g.draw(&e.p, |p| {
             p.round([0.0, 0.0, w, h], 5.0 * s, [0.6, 0.62, 0.65, 1.0]); p.round([1.0, 1.0, w - 1.0, h - 1.0], 4.5 * s, BAR); p.text(&e.title, &mid, [16.0 * s, 13.0 * s, w - 10.0, 40.0 * s], TXT);
             p.round([14.0 * s, 40.0 * s, w - 14.0 * s, 40.0 * s + box_h], 2.0 * s, ACC); p.round([14.0 * s + 1.5, 40.0 * s + 1.5, w - 14.0 * s - 1.5, 40.0 * s + box_h - 1.5], 2.0 * s, [1.0; 4]);
-            if e.het { p.round([e.goc[0] - 3.0 * s, e.goc[1], e.goc[0] + e.hinh.w + 3.0 * s, e.goc[1] + e.hinh.h], 2.0 * s, SEL); }
-            if e.toan.is_none() { for (i, l) in e.text.split(|c| *c == '\n').enumerate() { let t: String = l.iter().collect(); let y = (45.0 + 28.0 * i as f32) * s; p.text(&t, &big, [24.0 * s, y, w - 18.0 * s, y + 28.0 * s], TXT); }
+            if e.het && e.toan.is_some() { p.round([e.goc[0] - 3.0 * s, e.goc[1], e.goc[0] + e.hinh.w + 3.0 * s, e.goc[1] + e.hinh.h], 2.0 * s, SEL); }
+            if e.toan.is_none() { for (i, l) in e.text.split(|c| *c == '\n').enumerate() { let t: String = l.iter().collect(); let y = (45.0 + 28.0 * i as f32) * s; if e.het { p.round([20.0 * s, y - 1.0 * s, w - 20.0 * s, y + 27.0 * s], 0.0, SEL); } p.text(&t, &big, [24.0 * s, y, w - 18.0 * s, y + 28.0 * s], TXT); }
             let y = (47.0 + 28.0 * row) * s; p.poly(&[[cx + 1.0, y], [cx + 1.0, y + 23.0 * s]], 1.6 * s, ACC); }
             let (t, c) = if e.err.is_empty() { (&e.hint, SUB) } else { (&e.err, [0.75, 0.12, 0.1, 1.0]) }; p.text(t, &small, [16.0 * s, 45.0 * s + box_h, w - 10.0, 70.0 * s + box_h], c);
             for b in &e.keys { let r = b.r; let ok = b.a == Act::EntryEnd(true); p.round(r, 3.0 * s, LINE); p.round([r[0] + 1.0, r[1] + 1.0, r[2] - 1.0, r[3] - 1.0], 2.5 * s, if ok { ACC } else if matches!(b.a, Act::Type('⌫' | '↵')) { SEL } else { [1.0; 4] }); let m = (r[1] + r[3]) / 2.0; if e.toan.is_some() && matches!(b.a, Act::Type(c) if Soan::mau(c).is_some()) { continue; } p.text(&b.label, if matches!(b.a, Act::Type(c) if !matches!(c, '⌫' | '↵')) { &key } else { &word }, [r[0], m - 12.0 * s, r[2], m + 14.0 * s], if ok { [1.0; 4] } else { TXT }); }
