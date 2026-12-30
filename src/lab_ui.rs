@@ -84,7 +84,7 @@ impl App {
             let (tw, th) = (r[2] - r[0] - 12.0 * s, r[3] - r[1] - 24.0 * s); let (ten, mut g) = if self.lab.tab < VONG { let m = &MAU[i as usize]; (m.ten, hinhmau::thu_nho(m, tw, th, q)) } else { let c = &CHAT[i as usize]; (c.0, huuco::ve(c.2, self.lab.kieu, self.lab.vong, Pen { base: 3.0, ..q }).map(|g| hinhmau::vua(&g, tw, th, q.base)).unwrap_or_default()) };
             doi(&mut g, [r[0] + 6.0 * s, r[1] + 4.0 * s]); self.lab.nho.extend(g); self.pbtns.push(Btn { r, a: Act::LabPick(i), label: ten.into() });
         }
-        let row = v.len().div_ceil(n) as f32; self.pop = Some(self.g.panel((n.min(v.len()) as f32 * w + 16.0) * s, (row * h + 16.0) * s)?); self.lab.pop = true; self.pop_dirty = true; self.dirty = true; Ok(())
+        let row = v.len().div_ceil(n) as f32; self.pop = Some(self.g.panel((n.min(v.len()) as f32 * w + 16.0) * s, (row * h + 16.0) * s)?); self.lab.pop = true; self.xyz.pop = false; self.pop_dirty = true; self.dirty = true; Ok(())
     }
     pub(super) fn lab_pop_pos(&self) -> (f32, f32) {
         let w = self.pop.as_ref().map_or(0.0, |p| p.w); let x = self.left() + self.sbtns.iter().find(|b| b.a == Act::Lab(self.lab.tab)).map_or(0.0, |b| b.r[0]);

@@ -65,6 +65,7 @@ impl Hull {
 pub struct Space { pub at: Vec<V>, pub base: Vec<u32> }
 /// Điểm trong không gian của một nút, tính từ các nút cha cùng khối.
 pub(crate) fn point3(n: &Node, f: P, at: &[V], base: &[u32], g: &[Node]) -> Option<(V, u32)> {
+    if let Some(q) = crate::oxyz::point(n, f, at, base, g) { return Some(q); }
     match n.k {
         K::P3 => return Some(([f[0], f[1], f32::from_bits(n.i[1])], n.i[0])),
         K::Rim => { let r = g.get(n.i[0] as usize)?; if r.k != K::Round { return None; } let (s, c) = f[0].sin_cos(); let z = match r.i[1] { 2 => 0.0, 1 => -r.f[1] / 2.0, _ => r.f[1] / 2.0 * f[1] }; return Some(([r.f[0] * c, r.f[0] * s, z], r.i[0])); }
@@ -87,7 +88,7 @@ pub(crate) fn point3(n: &Node, f: P, at: &[V], base: &[u32], g: &[Node]) -> Opti
     Some((v, b))
 }
 /// Khối mà một nút không phải điểm thuộc về.
-pub(crate) fn owner(n: &Node, base: &[u32]) -> u32 { match n.k { K::Round | K::Cut => n.i[0], K::Seg | K::Right | K::Angle | K::Tick => { let b = base[n.i[0] as usize]; if Geo::deps(n).iter().all(|i| base[*i as usize] == b) { b } else { NONE } } _ => NONE } }
+pub fn owner(n: &Node, base: &[u32]) -> u32 { match n.k { K::Round | K::Cut => n.i[0], K::Seg | K::Right | K::Angle | K::Tick => { let b = base[n.i[0] as usize]; if Geo::deps(n).iter().all(|i| base[*i as usize] == b) { b } else { NONE } } k if k as u8 >= K::Ax3 as u8 => crate::oxyz::base_of(n, base, NONE), _ => NONE } }
 
 impl Geo {
     pub fn has_space(&self) -> bool { self.n.iter().any(|n| n.k == K::Base) }
@@ -98,6 +99,7 @@ impl Geo {
     }
     /// Vẽ một đường gấp khúc trong không gian: phần thấy nét liền, phần khuất nét đứt.
     fn path3(&self, pen: Pen, pts: &[V], b: u32, hull: &Hull, o: P, out: &mut Vec<Seg>) {
+        if let Some(ax) = self.he_cua(b) { crate::oxyz::He::new(self, ax).net(pen, pts, NONE, out); return; }
         let e = self.eye(b); let to = e.toward(); let at = |v: V| { let q = e.flat(v); [q[0] + o[0], q[1] + o[1]] }; let mut runs: Vec<(bool, Vec<P>)> = vec![];
         let mut put = |a: V, b: V, h: bool| { let (a, b) = (at(a), at(b)); match runs.last_mut() { Some(r) if r.0 == h => r.1.push(b), _ => runs.push((h, vec![a, b])) } };
         for w in pts.windows(2) { let (x, y) = (w[0], w[1]); let u = vsub(y, x); if vlen(u) < 24.0 { put(x, y, hull.hides(vadd(x, u, 0.5), to)); continue; }
@@ -111,7 +113,7 @@ impl Geo {
         let s = self.space(); let b = owner(n, &s.base); if b == NONE { return false; } let o = pos[b as usize]; let e = self.eye(b); let p = |k: usize| s.at[n.i[k] as usize]; let thin = Pen { base: (n.pen.base * 0.8).max(1.0), ..n.pen };
         let put = |v: V| { let q = e.flat(v); [q[0] + o[0], q[1] + o[1]] };
         match n.k {
-            K::Seg => { if n.line != 0 && n.line != 2 { return false; } let (x, y) = (p(0), p(1)); if vlen(vsub(x, y)) < 0.5 { return true; } if n.line == 2 { let (a, c) = (put(x), put(y)); let l = dist(a, c).max(1.0); let k = 14.0 + n.pen.base * 2.4; let u = [(a[0] - c[0]) / l, (a[1] - c[1]) / l]; for s in [0.42f32, -0.42] { let (y, x) = s.sin_cos(); Self::path(n.pen, &[c, [c[0] + (u[0] * x - u[1] * y) * k, c[1] + (u[0] * y + u[1] * x) * k]], 0, out); } }
+            K::Seg => { if n.line != 0 && n.line != 2 { return false; } let (x, y) = (p(0), p(1)); if vlen(vsub(x, y)) < 0.5 { return true; } if n.f[0] != 0.0 { for (h, q) in crate::oxyz::He::khoi_thuong(self, b).khuc(&[x, y], NONE, n.f[0] as u32) { Self::path(n.pen, &[q[0], q[q.len() - 1]], h as u8, out); } return true; } if n.line == 2 { let (a, c) = (put(x), put(y)); let l = dist(a, c).max(1.0); let k = 14.0 + n.pen.base * 2.4; let u = [(a[0] - c[0]) / l, (a[1] - c[1]) / l]; for s in [0.42f32, -0.42] { let (y, x) = s.sin_cos(); Self::path(n.pen, &[c, [c[0] + (u[0] * x - u[1] * y) * k, c[1] + (u[0] * y + u[1] * x) * k]], 0, out); } }
                 self.path3(n.pen, &[x, y], b, &self.hull(b, &s), o, out); }
             K::Right => { let (u, v) = (vsub(p(0), p(1)), vsub(p(2), p(1))); let k = 22.0f32.min(vlen(u) * 0.35).min(vlen(v) * 0.35); let (u, v) = (vnorm(u), vnorm(v)); let (a, c) = (vadd(p(1), u, k), vadd(p(1), v, k)); let m = vadd(a, v, k); Self::path(thin, &[put(a), put(m)], 0, out); Self::path(thin, &[put(m), put(c)], 0, out); }
             K::Angle => { let (u, v) = (vsub(p(0), p(1)), vsub(p(2), p(1))); let r0 = 38.0f32.min(vlen(u) * 0.4).min(vlen(v) * 0.4); let (u, v) = (vnorm(u), vnorm(v)); let t = vdot(u, v).clamp(-1.0, 1.0).acos(); let w = vnorm(vadd(v, u, -vdot(u, v)));
@@ -120,8 +122,8 @@ impl Geo {
                 let (r, h) = (n.f[0], n.f[1]); let hull = self.hull(b, &s); let ring = |z: f32| -> Vec<V> { (0..=120).map(|i| { let (s, c) = (i as f32 / 120.0 * std::f32::consts::TAU).sin_cos(); [r * c, r * s, z] }).collect() }; let to = e.toward(); let a0 = to[1].atan2(to[0]);
                 let side = |a: f32, z: f32| [r * a.cos(), r * a.sin(), z];
                 match n.i[1] {
-                    0 => { self.path3(n.pen, &ring(-h / 2.0), b, &hull, o, out); self.path3(n.pen, &ring(h / 2.0), b, &hull, o, out); if to[0].hypot(to[1]) > 0.02 { for k in [1.0, -1.0] { let a = a0 + k * std::f32::consts::FRAC_PI_2; Self::path(n.pen, &[put(side(a, -h / 2.0)), put(side(a, h / 2.0))], 0, out); } } }
-                    1 => { self.path3(n.pen, &ring(-h / 2.0), b, &hull, o, out); let c = -(r * to[2]) / (h * to[0].hypot(to[1])).max(1e-3); if c.abs() < 1.0 { for k in [1.0, -1.0] { Self::path(n.pen, &[put([0.0, 0.0, h / 2.0]), put(side(a0 + k * c.acos(), -h / 2.0))], 0, out); } } }
+                    0 => { self.path3(n.pen, &ring(-h / 2.0), b, &hull, o, out); self.path3(n.pen, &ring(h / 2.0), b, &hull, o, out); if to[0].hypot(to[1]) > 0.02 { for k in [1.0, -1.0] { let a = a0 + k * std::f32::consts::FRAC_PI_2; self.path3(n.pen, &[side(a, -h / 2.0), side(a, h / 2.0)], b, &hull, o, out); } } }
+                    1 => { self.path3(n.pen, &ring(-h / 2.0), b, &hull, o, out); let c = -(r * to[2]) / (h * to[0].hypot(to[1])).max(1e-3); if c.abs() < 1.0 { for k in [1.0, -1.0] { self.path3(n.pen, &[[0.0, 0.0, h / 2.0], side(a0 + k * c.acos(), -h / 2.0)], b, &hull, o, out); } } }
                     _ => { let v: Vec<P> = (0..=160).map(|i| { let (s, c) = (i as f32 / 160.0 * std::f32::consts::TAU).sin_cos(); [o[0] + r * c, o[1] + r * s] }).collect(); Self::path(n.pen, &v, 0, out); self.path3(n.pen, &ring(0.0), b, &hull, o, out); }
                 }
             }
@@ -134,15 +136,18 @@ impl Geo {
         }
         true
     }
-    /// Đổi nét liền và nét đứt của một đoạn. Đoạn của khối: lần đầu ép ngược với nét tự động, lần sau trả về tự động.
-    pub fn flip(&mut self, id: u32, want: u8) {
-        let n = &self.n[id as usize]; let s = if self.has_space() { Some(self.space()) } else { None }; let b = s.as_ref().map_or(NONE, |s| owner(n, &s.base));
-        let line = if b == NONE { if n.line != want { want } else if want == 0 { 1 } else { 0 } } else if n.line != 0 { 0 } else { let s = s.unwrap(); let (x, y) = (s.at[n.i[0] as usize], s.at[n.i[1] as usize]); let c = self.hull(b, &s).covered(x, y, self.eye(b).toward()).map_or(0.0, |c| c.1 - c.0); if c > 0.5 { SOLID } else { 1 } }; self.n[id as usize].line = line;
+    /// Đổi nét liền và nét đứt. Đoạn của khối đi qua cả phần thấy lẫn phần khuất thì chỉ đổi khúc ngay dưới bút, chạm lại thì trả về như app tính.
+    pub fn flip(&mut self, id: u32, want: u8, p: P) {
+        let n = self.n[id as usize].clone(); let s = if self.has_space() { Some(self.space()) } else { None }; let b = s.as_ref().map_or(NONE, |s| owner(&n, &s.base));
+        if b == NONE { let line = if n.line != want { want } else if want == 0 { 1 } else { 0 }; self.n[id as usize].line = line; return; } if n.line != 0 && n.line != 2 { self.n[id as usize].line = 0; return; }
+        let s = s.unwrap(); let (x, y) = (s.at[n.i[0] as usize], s.at[n.i[1] as usize]); let v = crate::oxyz::He::khoi_thuong(self, self.he_cua(b).unwrap_or(b)).khuc(&[x, y], NONE, 0);
+        if v.len() < 2 && n.line == 0 { self.n[id as usize].line = if v.first().is_some_and(|q| q.0) { SOLID } else { 1 }; return; }
+        let d = |q: &Vec<P>| crate::dist_seg(p, q[0], q[q.len() - 1]); let Some(k) = (0..v.len().min(20)).min_by(|a, b| d(&v[*a].1).total_cmp(&d(&v[*b].1))) else { return }; self.n[id as usize].f[0] = (n.f[0] as u32 ^ (1 << k)) as f32;
     }
     /// Khối gần chỗ chạm nhất.
     pub fn solid_at(&self, pos: &[P], p: P) -> Option<u32> {
         if !self.has_space() { return None; } let s = self.space(); let mut v: Vec<(f32, u32)> = vec![];
-        for b in 0..self.n.len() { if self.n[b].k != K::Base { continue; } let mut r = 0.0f32; let mut live = false; for (i, n) in self.n.iter().enumerate() { if !n.vis { continue; } if n.k == K::Round && n.i[0] == b as u32 { r = r.max(n.f[0].max(n.f[1] / 2.0)); live = true; } if n.k == K::Seg && owner(n, &s.base) == b as u32 { live = true; } if n.k.is_point() && s.base[i] == b as u32 && pos[i][0].is_finite() { r = r.max(dist(pos[i], pos[b])); } } if live { v.push((dist(pos[b], p) - r, b as u32)); } }
+        for b in 0..self.n.len() { if self.n[b].k != K::Base { continue; } let mut r = 0.0f32; let mut live = false; for (i, n) in self.n.iter().enumerate() { if !n.vis { continue; } if n.k == K::Round && n.i[0] == b as u32 { r = r.max(n.f[0].max(n.f[1] / 2.0)); live = true; } if n.k == K::Seg && owner(n, &s.base) == b as u32 { live = true; } if n.k == K::Ax3 && n.i[0] == b as u32 { live = true; r = r.max(n.f[0] * 3.0); } if n.k.is_point() && s.base[i] == b as u32 && pos[i][0].is_finite() { r = r.max(dist(pos[i], pos[b])); } } if live { v.push((dist(pos[b], p) - r, b as u32)); } }
         v.into_iter().min_by(|a, b| a.0.total_cmp(&b.0)).map(|v| v.1)
     }
     /// Điểm trên vành tròn của khối tròn xoay, ngay dưới bút.
@@ -192,6 +197,28 @@ fn solid_named(g: &mut Geo, t: T, a: P, b: P, pen: Pen) -> u32 {
     else { let pr = |g: &Geo, i: usize| g.n[v[i] as usize].name | PRIME; let n = pr(g, 0); let a = vert(g, top[0], 0.5, 1, 0); g.n[a as usize].name = n; let mut u = vec![a]; for i in 1..v.len() { let q = g.push(K::Sum, [v[i], a, v[0], 0], [0.0; 2], pen); g.n[q as usize].line = TOP; g.n[q as usize].name = pr(g, i); u.push(q); } ring(g, &u); for i in 0..v.len() { g.seg(v[i], u[i], 0, pen); } }
     s
 }
+/// Thêm mặt phẳng qua ba điểm của khối, vẽ cả phần chìa ra ngoài. Chỗ nào che nhau thì nét tự đổi.
+pub fn them_mat(g: &mut Geo, p: [u32; 3], pen: Pen) -> bool {
+    let s = g.space(); let b = s.base[p[0] as usize]; if b == NONE || p.iter().any(|i| s.base[*i as usize] != b) { return false; } let q = p.map(|i| s.at[i as usize]); if !(vlen(vcross(vsub(q[1], q[0]), vsub(q[2], q[0]))) > 30.0) { return false; }
+    let a = g.oxyz_of(b).unwrap_or(b); g.push(K::Pl3p, [p[0], p[1], p[2], a], [0.0; 2], pen); true
+}
+/// Kéo một đoạn từ điểm của khối ra chỗ trống: cho đầu kia một chỗ thật trong không gian để phần khuất tính đúng và đoạn xoay theo khối.
+/// Ưu tiên kéo dài một đường đang có, rồi phương thẳng đứng, rồi song song với một cạnh, cuối cùng là nằm trong mặt ngang qua điểm đầu.
+pub(crate) fn nang(g: &mut Geo, a: Snap, b: Snap, pen: Pen) -> (Snap, Snap) {
+    if !g.has_space() { return (a, b); } let free = |s: Snap| matches!(s, Snap::New(K::Free, ..)); let (from, to, back) = match (free(a), free(b)) { (false, true) => (a, b, false), (true, false) => (b, a, true), _ => return (a, b) }; let Snap::New(_, _, to) = to else { return (a, b) };
+    let mut t = g.clone(); let i = t.point(from, pen, false); let s = t.space(); let o = s.base[i as usize]; if o == NONE { return (a, b); } let pos = t.eval(); let c = pos[i as usize]; let d = [to[0] - c[0], to[1] - c[1]]; let l = d[0].hypot(d[1]); if !(l > 4.0) { return (a, b); }
+    let mut best: Option<(f32, Snap)> = None; let at = s.at[i as usize]; let e = t.eye(o);
+    for n in t.n.iter().filter(|n| n.k == K::Seg && n.vis && s.base[n.i[0] as usize] == o && s.base[n.i[1] as usize] == o) {
+        let (x, y) = (n.i[0] as usize, n.i[1] as usize); let u = [pos[y][0] - pos[x][0], pos[y][1] - pos[x][1]]; let m = u[0].hypot(u[1]); if !(m > 12.0) { continue; } let lech = ((u[0] * d[1] - u[1] * d[0]) / (m * l)).abs();
+        let w = vsub(s.at[y], s.at[x]); let r = vsub(at, s.at[x]); let tren = vlen(vcross(w, r)) < 1.0 * vlen(w); let (most, cost) = if tren { (0.07, lech) } else { (0.028, 0.2 + lech) };
+        if lech < most && best.as_ref().is_none_or(|b| cost < b.0) { let k = (d[0] * u[0] + d[1] * u[1]) / (m * m); best = Some((cost, Snap::New(K::Par, [i, n.i[0], n.i[1], 0], [k, 0.0]))); }
+    }
+    if e.up.cos() > 0.2 && d[0].abs() < 0.05 * l && best.as_ref().is_none_or(|b| b.0 > 0.15) { best = Some((0.1, Snap::New(K::P3, [o, (at[2] - d[1] / e.up.cos()).to_bits(), 0, 2], [at[0], at[1]]))); }
+    let r = match best { Some(b) => b.1, None => { let (sn, cs) = e.yaw.sin_cos(); let u = e.up.sin();
+        // nhìn gần như ngang thì mặt ngang chỉ còn một vạch, lúc đó giữ nguyên độ sâu
+        let v = if u > 0.16 { let y = -d[1] / u; [at[0] + d[0] * cs + y * sn, at[1] - d[0] * sn + y * cs, at[2]] } else { [at[0] + d[0] * cs, at[1] - d[0] * sn, at[2] - d[1] / e.up.cos()] }; Snap::New(K::P3, [o, v[2].to_bits(), 0, 0], [v[0], v[1]]) } };
+    *g = t; let f = Snap::At(i); if back { (r, f) } else { (f, r) }
+}
 /// Mặt phẳng qua ba điểm cắt khối. Đánh dấu và đặt tên các đỉnh của thiết diện.
 pub fn cut(g: &mut Geo, p: [u32; 3], pen: Pen) -> bool {
     let s = g.space(); let b = s.base[p[0] as usize]; if b == NONE || p.iter().any(|i| s.base[*i as usize] != b) { return false; } let q = p.map(|i| s.at[i as usize]); let m = vcross(vsub(q[1], q[0]), vsub(q[2], q[0])); if !(vlen(m) > 30.0) { return false; }
@@ -231,5 +258,23 @@ mod tests {
     }
     #[test] fn round_solids_draw_and_stay_finite() {
         for t in [T::Cone, T::Cyl, T::Ball] { let mut g = Geo::default(); let q = solid(&mut g, t, [100.0, 100.0], [500.0, 600.0], PEN); for up in [-1.5f32, -0.3, 0.0, 0.32, 1.5] { let b = g.n[q as usize].i[0] as usize; g.n[b].f[1] = up; let mut v = vec![]; g.build(q, &g.eval(), &mut v); assert!(v.len() > 20 && v.iter().all(|s| s.a[0].is_finite() && s.b[1].is_finite())); } }
+    }
+    fn khuc(g: &Geo, i: u32) -> Vec<(bool, Vec<P>)> { let s = g.space(); let n = &g.n[i as usize]; crate::oxyz::He::khoi_thuong(g, s.base[n.i[0] as usize]).khuc(&[s.at[n.i[0] as usize], s.at[n.i[1] as usize]], NONE, n.f[0] as u32) }
+    #[test] fn a_line_pulled_out_of_a_solid_splits_into_hidden_and_seen() {
+        let mut g = Geo::default(); solid(&mut g, T::Pyr4, [0.0, 0.0], [500.0, 500.0], PEN); let (s, a, c) = (by(&g, b'S'), by(&g, b'A'), by(&g, b'C')); let m = g.push(K::Mid, [a, c, 0, 0], [0.0; 2], PEN); let q = g.eval();
+        // kéo dài SC: đầu kia nằm đúng trên đường SC
+        let e = [q[c as usize][0] * 1.4 - q[s as usize][0] * 0.4, q[c as usize][1] * 1.4 - q[s as usize][1] * 0.4]; make(&mut g, T::Seg, Snap::At(c), Snap::New(K::Free, [0; 4], e), 0, PEN); let k = g.n.len() - 2; let sp = g.space(); let p = g.n.iter().rposition(|n| n.k == K::Par).unwrap(); assert!(vlen(vcross(vsub(sp.at[p], sp.at[s as usize]), vsub(sp.at[c as usize], sp.at[s as usize]))) < 1e3, "{k}"); assert!((g.eval()[p][0] - e[0]).abs() < 1.0);
+        // từ tâm đáy ra ngoài: trong khối thì khuất, ra khỏi thì thấy, và đầu mút đúng chỗ nhấc bút
+        make(&mut g, T::Seg, Snap::At(m), Snap::New(K::Free, [0; 4], [700.0, 200.0]), 0, PEN); let l = g.n.iter().rposition(|n| n.k == K::Seg).unwrap() as u32; let e = g.eval()[g.n[l as usize].i[1] as usize]; assert!(dist(e, [700.0, 200.0]) < 0.5, "{e:?}"); let v = khuc(&g, l); assert_eq!(v.iter().map(|r| r.0).collect::<Vec<_>>(), [true, false]);
+        // tự đổi một khúc, đổi lại, và xoay thì app tính lại từ đầu
+        let mid = |v: &Vec<P>| { let (a, b) = (v[0], v[v.len() - 1]); [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0] }; let p = mid(&v[0].1); g.flip(l, 0, p); assert_eq!(khuc(&g, l).iter().map(|r| r.0).collect::<Vec<_>>(), [false, false]); g.flip(l, 0, p); assert!(khuc(&g, l)[0].0); g.flip(l, 0, p);
+        let b = g.n.iter().position(|n| n.k == K::Base).unwrap() as u32; g.drag(b, [0.0; 2], [20.0, 0.0]); assert_eq!(g.n[l as usize].f[0], 0.0);
+    }
+    #[test] fn an_added_plane_hides_what_is_behind_it() {
+        let mut g = Geo::default(); solid(&mut g, T::Cube, [0.0, 0.0], [500.0, 500.0], PEN); let v = |g: &Geo, c: u8, d: u8, t: f32| g.clone().push(K::OnSeg, [by(g, c), by(g, d), 0, 0], [t, 0.0], PEN) as usize; let _ = v;
+        let e = |g: &Geo, c: u8, d: u8| { let (a, b) = (by(g, c), by(g, d)); g.n.iter().position(|n| n.k == K::Seg && (n.i[..2] == [a, b] || n.i[..2] == [b, a])).unwrap() as u32 }; let p = |b: u8| b | 0x80;
+        assert_eq!(khuc(&g, e(&g, b'C', p(b'C'))).len(), 1); let m: Vec<u32> = [b'A', b'B', b'D'].iter().map(|c| { let i = [by(&g, *c), by(&g, p(*c)), 0, 0]; g.push(K::Mid, i, [0.0; 2], PEN) }).collect(); assert!(them_mat(&mut g, [m[0], m[1], m[2]], PEN));
+        // mặt phẳng ngang ở giữa khối, nhìn từ trên xuống: nửa dưới của cạnh gần mắt bị phần chìa ra che bớt
+        let v = khuc(&g, e(&g, b'C', p(b'C'))); assert!(v.len() > 1 && v.iter().any(|r| r.0)); let mut o = vec![]; let q = g.eval(); for i in 0..g.n.len() { g.build(i as u32, &q, &mut o); } assert!(o.iter().all(|s| s.a[0].is_finite()));
     }
 }
