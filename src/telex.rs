@@ -26,11 +26,19 @@ impl Tu {
         let (b, m, _) = tach(&self.v); let ten = !b.is_empty() && b.iter().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()); let phim: String = self.r.iter().collect();
         if (ten || (b.len() == 1 && m.is_empty()) || matches!(phim.as_str(), "sin" | "tan" | "sqrt" | "abs" | "max")) && self.v != self.r { if ten { phim.to_uppercase() } else { phim } } else { self.chu() }
     }
+    /// Ô có cả công thức hóa học lẫn chữ tiếng Việt: "Số liệu", "cộng hóa trị", "Thêm" giữ dấu; CO2, Ca2+, As thì lấy lại phím đã bấm.
+    pub fn chu_hoa(&self) -> Option<String> {
+        let (mut b, m, t) = tach(&self.v); let mut dau = !m.is_empty() || t > 0; for c in &mut b { let g = match c { 'đ' => 'd', 'Đ' => 'D', _ => continue }; *c = g; dau = true; }
+        if !dau || b.len() > 7 || !b.iter().all(|c| c.is_ascii_alphabetic()) || b[1..].iter().any(|c| c.is_ascii_uppercase()) { return None; }
+        let viet = if b.len() == 1 { b[0].is_ascii_lowercase() && m == ['^'] } else { b[0].is_ascii_lowercase() || crate::nguyento::tim(&b.iter().collect::<String>()).is_none() }; viet.then(|| self.chu())
+    }
     pub fn dang(&self) -> bool { !self.v.is_empty() }
     /// Phím đã sinh ra dấu này. Kiểu gõ không báo ra ngoài, nên nhận theo chữ: trong công thức không ai bấm f, r, j để bỏ dấu.
     fn phim_dau(&mut self, b: &[char], t: usize, hoa: bool) -> char {
         // sau dấu ngoặc vuông chắc chắn là Telex; tên chất có đủ f, r, x, j: glycerol, axit. Riêng O2, O3 là chữ số
         if self.r0.first().is_some_and(|c| matches!(c, '[' | ']')) || (self.ten && !hoa && !(b == ['O'] && matches!(t, 2 | 3))) { return ['s', 'f', 'r', 'x', 'j'][t.clamp(1, 5) - 1]; }
+        // Ar, As, Er là kí hiệu nguyên tố; A3, A1, E3 không có trong công thức
+        if hoa { if let Some(k) = match (b, t) { (['A'], 1) => Some('s'), (['A' | 'E'], 3) => Some('r'), _ => None } { self.vni = false; return k; } }
         let w: String = b.iter().collect::<String>().to_ascii_lowercase(); let co = |v: &[&str]| v.iter().any(|q| w.ends_with(q));
         if matches!(t, 2 | 3 | 5) || (hoa && t == 4) || (!hoa && t == 1 && co(&["sin", "tan", "cot"]) && w.len() == self.r0.len()) { self.vni = true; }
         // cos, abs, max, FeS chỉ có nghĩa ở kiểu Telex: người dùng vừa đổi kiểu gõ
@@ -111,6 +119,11 @@ mod tests {
     #[test] fn words_keep_their_marks_but_names_do_not() {
         let q = |k: &str, vni: bool| { let mut n = Tu::moi(vni); let mut o = String::new(); let mut cu = String::new(); let mut ms = 0; for i in 1..=k.len() { ms += 120; let m = hien(&k[..i], vni, false); let g = m.chars().zip(cu.chars()).take_while(|(a, b)| a == b).count(); for _ in g..cu.chars().count() { n.nhan('\u{8}', ms, false); } for c in m.chars().skip(g) { n.nhan(c, ms, false); } cu = m; o = n.chu_toan(); } o };
         for (k, v, w) in [("gosc", false, "góc"), ("go1c", true, "góc"), ("AS", false, "AS"), ("SAX", false, "SAX"), ("A1", true, "A1"), ("ax", false, "ax"), ("y2", true, "y2"), ("asp", false, "áp"), ("AB", false, "AB")] { assert_eq!(q(k, v), w, "{k}"); }
+    }
+    #[test] fn chemistry_boxes_keep_vietnamese_words() {
+        let q = |k: &str, vni: bool| { let mut n = Tu::moi(vni); let mut o = String::new(); let mut cu = String::new(); let mut ms = 0; for i in (1..=k.len()).filter(|&i| k.is_char_boundary(i)) { ms += 120; let m = hien(&k[..i], vni, false); let g = m.chars().zip(cu.chars()).take_while(|(a, b)| a == b).count(); let mut r = None; for _ in g..cu.chars().count() { r = n.nhan('\u{8}', ms, true); } for c in m.chars().skip(g) { r = n.nhan(c, ms, true); } cu = m; o = n.chu_hoa().or(r).unwrap_or_default(); } o };
+        for (k, v, w) in [("coongj", false, "cộng"), ("co6ng5", true, "cộng"), ("hoas", false, "hóa"), ("trij", false, "trị"), ("Soos", false, "Số"), ("So61", true, "Số"), ("Vex", false, "Vẽ"), ("oo", false, "ô"), ("hinhf", false, "hình"), ("Theem", false, "Thêm"), ("Bowts", false, "Bớt"), ("đooi", false, "đôi"), ("Đaij", false, "Đại"),
+            ("CO2", true, "CO2"), ("Ca2", true, "Ca2"), ("Na", false, "Na"), ("As", false, "As"), ("Ar", false, "Ar"), ("Er", false, "Er"), ("O2", true, "O2"), ("CH4", true, "CH4"), ("C2H4", true, "C2H4"), ("BeCl2", true, "BeCl2"), ("SO3", true, "SO3")] { assert_eq!(q(k, v), w, "{k}"); }
     }
     #[test] fn ten_chat_qua_bo_go() {
         let ds = crate::huuco::CHAT.iter().flat_map(|c| [c.0, c.1]).chain(crate::hopchat::POLYMER.iter().flat_map(|c| [c.0, c.1])).filter(|t| t.is_ascii()).flat_map(|t| [t.to_string(), t.to_lowercase()]).chain(["C4H8O2", "CH3COOH", "C2H5OH", "CC(=O)O", "Gly-Ala-Val"].map(String::from));
