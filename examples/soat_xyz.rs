@@ -9,6 +9,7 @@ fn anh(f: &str, s: &[(Vec<Seg>, [u8; 3])], w: usize, h: usize) {
 }
 fn net(g: &Geo) -> Vec<(Vec<Seg>, [u8; 3])> { let pos = g.eval(); let mut o = vec![]; for i in 0..g.n.len() { let mut v = vec![]; g.build(i as u32, &pos, &mut v); o.push((v, if g.n[i].pen.color == YELLOW { [255, 230, 60] } else { [245, 247, 240] })); } o }
 fn main() {
+    set_auto_name(true);
     let d = std::env::args().nth(1).unwrap_or(".".into()); let y = Pen { color: YELLOW, ..PEN }; let free = |p: [f32; 2]| Snap::New(K::Free, [0; 4], p);
     let mut tat = vec![]; let mut o = [0.0f32, 0.0];
     for (k, t) in [T::Pyr4, T::Cube, T::Pyr3P, T::Cone, T::Cyl, T::Ball, T::Cube, T::Prism].into_iter().enumerate() {
@@ -21,8 +22,8 @@ fn main() {
     }
     anh(&format!("{d}/khoi.ppm"), &tat, 2560, 1280);
     for (t, b) in oxyz_lenh::BAI.chunks(6).enumerate() { let mut v = vec![]; for (k, (n, s)) in b.iter().enumerate() {
-        let mut g = Geo::default(); let (ax, l) = oxyz_lenh::chay(&mut g, None, [0.0; 2], s, PEN).unwrap_or_else(|e| panic!("{n}: {e}")); oxyz_lenh::vua(&mut g, ax, [440.0, 640.0], true); let r = oxyz::khung(&g, ax); let o = [(k % 3) as f32 * 1000.0 + 20.0, (k / 3) as f32 * 700.0 + 30.0];
+        let mut g = Geo::default(); let (ax, l) = oxyz_lenh::chay(&mut g, None, [0.0; 2], s, PEN).unwrap_or_else(|e| panic!("{n}: {e}")); oxyz_lenh::vua(&mut g, ax, [520.0, 500.0], true); let r = oxyz::khung(&g, ax); let o = [(k % 2) as f32 * 1300.0 + 30.0, (k / 2) as f32 * 560.0 + 30.0];
         let mut dat = |mut q: Vec<Seg>, c: [u8; 3], d: [f32; 2]| { for s in &mut q { for i in 0..2 { s.a[i] += d[i]; s.b[i] += d[i]; } } v.push((q, c)); };
-        for (q, c) in net(&g) { dat(q, c, [o[0] - r[0], o[1] - r[1]]); } for q in oxyz_lenh::viet(&l, 34.0, PEN).0 { dat(q, [245, 247, 240], [o[0] + 460.0, o[1]]); }
-    } anh(&format!("{d}/bai{t}.ppm"), &v, 3000, 1400); }
+        for (q, c) in net(&g) { dat(q, c, [o[0] - r[0], o[1] - r[1]]); } for q in oxyz_lenh::viet(&l, 34.0, PEN).0 { dat(q, [245, 247, 240], [o[0] + 560.0, o[1]]); }
+    } anh(&format!("{d}/bai{t}.ppm"), &v, 2600, 1690); }
 }

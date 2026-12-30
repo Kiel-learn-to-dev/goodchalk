@@ -88,7 +88,7 @@ pub(crate) fn point3(n: &Node, f: P, at: &[V], base: &[u32], g: &[Node]) -> Opti
     Some((v, b))
 }
 /// Khối mà một nút không phải điểm thuộc về.
-pub(crate) fn owner(n: &Node, base: &[u32]) -> u32 { match n.k { K::Round | K::Cut => n.i[0], K::Seg | K::Right | K::Angle | K::Tick => { let b = base[n.i[0] as usize]; if Geo::deps(n).iter().all(|i| base[*i as usize] == b) { b } else { NONE } } k if k as u8 >= K::Ax3 as u8 => crate::oxyz::base_of(n, base, NONE), _ => NONE } }
+pub fn owner(n: &Node, base: &[u32]) -> u32 { match n.k { K::Round | K::Cut => n.i[0], K::Seg | K::Right | K::Angle | K::Tick => { let b = base[n.i[0] as usize]; if Geo::deps(n).iter().all(|i| base[*i as usize] == b) { b } else { NONE } } k if k as u8 >= K::Ax3 as u8 => crate::oxyz::base_of(n, base, NONE), _ => NONE } }
 
 impl Geo {
     pub fn has_space(&self) -> bool { self.n.iter().any(|n| n.k == K::Base) }
