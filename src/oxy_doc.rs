@@ -148,6 +148,13 @@ mod tests {
     /// Mọi nhãn đang có trên hình, viết bằng LaTeX.
     fn nhan(t: &str) -> Vec<String> { let (mut g, ax, pen) = bang(); doc(&mut g, ax, t, pen).unwrap_or_else(|e| panic!("{t}: {e}")); let p = g.eval(); let o = Oxy::new(&g, ax, &p); g.n.iter().filter(|n| n.k == K::Nhan && n.vis).map(|n| o.chu(n.i[1], n.i[2]).unwrap_or("?".into())).collect() }
     fn co(t: &str, w: &str) { let v = nhan(t); assert!(v.iter().any(|s| s == w), "{t}\n  cần {w}\n  có {v:?}"); }
+    /// Đầu mút dùng để kẻ đường thẳng không hiện trên bảng; bấm trúng nó vẫn là chọn đường thẳng.
+    #[test] fn khoang_cach_uu_tien_duong_thang() {
+        use crate::oxy::{bat, cham, keo}; let (mut g, ax, pen) = bang(); let at = |g: &Geo, v: P| { let p = g.eval(); g.at_value(ax, v, &p) };
+        let (a, b, c) = (at(&g, [-4., -2.]), at(&g, [4., 2.]), at(&g, [-3., 5.])); let p = g.eval(); let (sa, sb) = (bat(&g, &p, a, 18.).unwrap(), bat(&g, &p, b, 18.).unwrap()); keo(&mut g, T::ODg, sa, sb, 0, pen);
+        let mut got = vec![]; cham(&mut g, T::OKc, c, 18., 0, pen, &mut got).unwrap(); cham(&mut g, T::OKc, b, 18., 0, pen, &mut got).unwrap();
+        let v: Vec<f32> = g.n.iter().filter(|n| n.k == K::Oxy).map(|n| n.f[0]).collect(); assert!(v.contains(&ve::KC) && !v.contains(&ve::DAI), "{v:?}");
+    }
     #[test] fn duong_thang() {
         co("d: 2x - 4y + 6 = 0", "d:\\ x-2y+3=0"); co("y = 2x + 1", "2x-y+1=0"); co("A(1; 2)\nB(3; 5)\nd: qua A, B", "d:\\ 3x-2y+1=0"); co("A(1;2)\nqua A, vtpt (2; 3)", "2x+3y-8=0"); co("A(1;2)\nqua A, vtcp (3; -2)", "2x+3y-8=0");
         co("x = 1 + 2t; y = 3 - t", "\\begin{cases}x=1+2t\\\\y=3-t\\end{cases}"); co("A(1;2)\nd: x - y = 0\ne: qua A vuông góc với d", "e:\\ x+y-3=0"); co("A(1;2)\nd: x - y = 0\nqua A song song d", "x-y+1=0"); co("A(0;0)\nB(4;2)\ntrung trực AB", "2x+y-5=0"); co("x/3 + y/2 = 1", "2x+3y-6=0"); co("A(1;2)\nqua A, hệ số góc 2", "2x-y=0"); co("x = 3", "x-3=0");
