@@ -29,6 +29,7 @@ Nghe thử tiếng phấn: `cargo run --release --example nghe_thu -- thu-muc` g
 - `src/hinhmau.rs`, `src/mau.rs`: kho 176 hình Lý, Hóa vẽ bằng nét phấn; thêm hình mới là thêm một dòng trong `mau.rs`
 - `src/hoa.rs`: phương trình hóa học tự cân bằng, hàng số mol, khối lượng mol (`M CuSO4`), cấu hình electron (`e Fe`)
 - `src/huuco.rs`: công thức cấu tạo từ tên chất hoặc SMILES, ba kiểu khung, thu gọn, đầy đủ
+- `src/phanung.rs`: các bài Năng lượng, điện hóa (danh sách `BAI`, đọc ô nhập, viết lời giải); phần tính ở `src/nhiethoa.rs` (enthalpy, năng lượng hoạt hóa), `src/tocdo.rs` (tốc độ, cân bằng), `src/dienhoa.rs` (pin, điện phân), `src/chuando.rs` (đường chuẩn độ). Xem thử không cần Windows: `cargo run --release --example soat_phanung -- /tmp`
 - `src/lab_ui.rs`: nút Hóa và nút Lý (phím K, Y): bảng chọn, đặt hình, ô gõ. Xem trước cả kho: `cargo run --release --example soat_hinh -- thu-muc`
 - `src/gpu.rs`, `src/shader.hlsl`: ô mực giữ sẵn, vân phấn, ảnh
 - `src/app.rs`: cửa sổ, bút, thanh công cụ, tự đo
