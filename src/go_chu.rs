@@ -55,7 +55,7 @@ impl App {
         let w = (cols + 28.0).max(if kind == Ask::HoaPt { 760.0 } else if toan { 620.0 } else { 440.0 }); let y0 = 44.0 + box_h + 30.0; let h = y0 + rows.len() as f32 * kh + 62.0;
         let mut keys = vec![]; let x0 = (w - cols) / 2.0; let mut add = |x: f32, y: f32, w: f32, h: f32, a: Act, l: String| keys.push(Btn { r: [x * s, y * s, (x + w) * s, (y + h) * s], a, label: l });
         for (j, r) in rows.iter().enumerate() { let mut x = x0; for c in r.chars() { if toan && c == ' ' { x += 10.0; continue; } if !(toan && c == '.') { add(x, y0 + j as f32 * kh, kw - 4.0, kh - 4.0, Act::Type(c), match c { '↵' => "Dòng".into(), '⌫' => "Xóa".into(), ' ' => "Cách".into(), '-' if kind != Ask::PdfPages => "−".into(), '*' => "×".into(), '◀' => "←".into(), '▶' => "→".into(), c => c.to_string() }); } x += kw; } }
-        add(w - 240.0, h - 50.0, 106.0, 38.0, Act::EntryEnd(false), "Thôi".into()); add(w - 126.0, h - 50.0, 112.0, 38.0, Act::EntryEnd(true), "Xong".into());
+        add(w - 240.0, h - 50.0, 106.0, 38.0, Act::EntryEnd(false), "Hủy".into()); add(w - 126.0, h - 50.0, 112.0, 38.0, Act::EntryEnd(true), "Xong".into());
         Ok((self.g.panel(w * s, h * s)?, keys))
     }
     pub fn entry_tap(&mut self, x: f32, y: f32) { self.tu_het(); if let Some(e) = &mut self.entry { if let Some(t) = &mut e.toan { if y < (44.0 + e.cao) * self.s { e.het = false; t.cham(&e.hinh, [x - e.goc[0], y - e.goc[1]]); e.dirty = true; self.dirty = true; } } } }
