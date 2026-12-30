@@ -738,7 +738,9 @@ impl App {
     fn tex_style(&self) -> de::Style { let q = self.pen(); de::Style::of((q.color, q.base, q.feel), [44.0, 54.0, 70.0][self.tex.0.min(2) as usize], BLANKS[self.tex.1.min(3) as usize]) }
     /// Dàn mã LaTeX; ảnh tìm cạnh file .tex, nạp vào `imgs` với số thứ tự từ `first`.
     unsafe fn lay_tex(&mut self, src: &str, dir: Option<&Path>, first: u32) -> (tex::Doc, de::Report, Vec<Vec<u8>>) {
-        let d = tex::parse(src); let st = self.tex_style(); let mut imgs: Vec<Vec<u8>> = vec![]; let g = &self.g;
+        // file con gọi bằng \input nằm cạnh file chính
+        let src = match dir { Some(dir) => tex::inputs(src, &mut |f| { let p = dir.join(f.replace('/', "\\")); let mut q = p.clone().into_os_string(); q.push(".tex"); [PathBuf::from(q), p].into_iter().find(|p| p.is_file()).and_then(|p| std::fs::read(p).ok()).map(|d| de::decode(&d)) }), None => src.to_string() };
+        let d = tex::parse(&src); let st = self.tex_style(); let mut imgs: Vec<Vec<u8>> = vec![]; let g = &self.g;
         let r = de::write(&d, &st, &mut |f| { let dir = dir?; let f = f.replace('/', "\\"); let name = Path::new(&f); let mut c = vec![]; for sub in ["", "images", "img", "hinh", "figures", "fig"] { for e in ["", ".png", ".jpg", ".jpeg", ".PNG", ".JPG", ".bmp"] { let mut p = dir.join(sub).join(name).into_os_string(); p.push(e); c.push(PathBuf::from(p)); } }
             for p in c { if !p.is_file() { continue; } let Ok(d) = std::fs::read(&p) else { continue }; let id = first + imgs.len() as u32; if let Ok((d, w, h)) = g.figure(d) { imgs.push(d); return Some((id, w as f32, h as f32)); } } None });
         (d, r, imgs)
