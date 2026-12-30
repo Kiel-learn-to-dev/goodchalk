@@ -46,7 +46,7 @@ impl App {
         if self.shape == T::OMove {
             let Some(id) = oxy::cam(&g, &pos, w, self.px(24.0)) else { self.note = "Chọn điểm, vectơ hoặc phương trình cần kéo".into(); return }; let mut t = (*g).clone(); let r = t.drag(id, w, [0.0; 2]); let d = t.affected(&r); let g0 = (*g).clone();
             for (k, n) in g0.n.iter().enumerate() { if d[k] && n.item != NONE { let r = self.b.hide(n.item); self.g.invalidate(&r, self.v.zoom); } } self.drag = Drag::Geo { trail: self.trails(&g0), run: None, g: g0.clone(), g0, id, whole: false, from: w, dirty: d, moved: false };
-        } else if self.shape != T::Axes && g.axes_at(&pos, w).is_none() { self.note = if self.axes_seen().is_some() { "Bấm vào trong khung hệ trục" } else { "Chưa có hệ trục. Bấm Hệ trục để vẽ" }.into(); }
+        } else if self.shape != T::Axes && g.axes_at(&pos, w).is_none() && !(self.shape == T::OPtr && oxy::nhan_tai(&g, &pos, w).is_some()) { self.note = if self.axes_seen().is_some() { "Bấm vào trong khung hệ trục" } else { "Chưa có hệ trục. Bấm Hệ trục để vẽ" }.into(); }
         else if self.shape.drags() { let a = self.aim(&pos, w, rad); let pa = g.snap_pos(&pos, a); self.drag = Drag::Shape { a, pa, now: w }; }
         else {
             let mut t = (*g).clone(); let mut got = std::mem::take(&mut self.got); let ra = oxy::cham(&mut t, self.shape, w, rad, self.geo_line(), self.pen(), &mut got);

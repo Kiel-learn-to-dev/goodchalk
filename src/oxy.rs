@@ -2,9 +2,11 @@
 //! Mọi thứ nằm trên hệ trục `K::Axes` có sẵn và tính theo tọa độ, nên dời hay phóng to hệ trục, kéo một điểm
 //! thì đường, phương trình và số đo đều chạy theo. Không tự đặt tên cho điểm.
 use crate::{chu::Line, de, dist_seg, dothi::so as so_gan, geo::*, Feel, Seg};
-use std::{cell::RefCell, collections::HashMap, f64::consts::PI, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, hash::{Hash, Hasher}, f64::consts::PI, rc::Rc};
 
 pub type V2 = [f64; 2];
+/// Một nhãn đã xếp chỗ: nút nào, chữ và hộp, chỗ thứ mấy.
+type Dat = (u32, (Rc<Vec<Line>>, P, [f32; 4]), u32);
 const BAD: V2 = [f64::NAN; 2];
 
 /// Loại của `K::Loc` (ghi ở `f[1]`), tham số ở `f[0]`, các cha ở `i[1..]`, `i[0]` là hệ trục.
@@ -232,21 +234,34 @@ impl<'a> Oxy<'a> {
         }
     }
     /// Hộp chữ quanh nhãn: các đường bút theo gốc riêng, gốc trên bảng, hộp trái trên phải dưới.
-    pub fn nhan(&self, id: u32) -> Option<(Rc<Vec<Line>>, P, [f32; 4])> {
-        let mut old: Vec<[f32; 4]> = vec![]; let mut ra = None; let can = self.vat_can();
-        for j in 0..=id { let n = self.n(j); if !n.vis || n.k != K::Nhan || n.i[0] != self.ax { continue; }
-            let one = self.chu(n.i[1], n.i[2]).and_then(|s| { let (l, [w, a, d]) = chu_nho(&s); let mut best: Option<(f32, [f32; 4], u32)> = None;
-                for (k, (p, m)) in self.cho(n.i[1]).into_iter().enumerate() { let e = (m[0].abs() * w + m[1].abs() * (a + d)) / 2.0 + 11.0 + n.pen.base; let c = pa(p, m, e); let f = self.khung(); let c = [c[0].clamp(f[0] + w / 2.0, (f[2] - w / 2.0).max(f[0] + w / 2.0)), c[1].clamp(f[1] + (a + d) / 2.0, (f[3] - (a + d) / 2.0).max(f[1] + (a + d) / 2.0))];
-                    let r = [c[0] - w / 2.0, c[1] - (a + d) / 2.0, c[0] + w / 2.0, c[1] + (a + d) / 2.0]; let v = if n.i[3] == k as u32 + 1 { -1.0 } else { self.vuong_viu(r, &old, &can) + k as f32 * 3.0 }; if best.is_none_or(|b| v < b.0) { best = Some((v, r, k as u32)); } }
-                best.map(|(_, r, k)| { if j == id { self.chon.set(k); } let r = [r[0] + n.f[0], r[1] + n.f[1], r[2] + n.f[0], r[3] + n.f[1]]; (l, [r[0], r[1] + a], r) }) });
-            if let Some(q) = one { old.push(q.2); if j == id { ra = Some(q); } } }
+    pub fn nhan(&self, id: u32) -> Option<(Rc<Vec<Line>>, P, [f32; 4])> { let t = self.nhan_het(); let q = t.iter().find(|q| q.0 == id)?; self.chon.set(q.2); Some(q.1.clone()) }
+    /// Xếp chỗ cho mọi nhãn một lượt. Kết quả giữ lại, dùng cho tới khi hình đổi.
+    fn nhan_het(&self) -> Rc<Vec<Dat>> {
+        thread_local!(static T: RefCell<(u64, Rc<Vec<Dat>>)> = RefCell::new((0, Rc::default()))); let mut h = std::hash::DefaultHasher::new(); self.ax.hash(&mut h); for (n, p) in self.g.n.iter().zip(self.pos) { (n.k as u8, n.i, n.f.map(f32::to_bits), n.line, n.name, n.vis, n.pen.base.to_bits(), p.map(f32::to_bits)).hash(&mut h); }
+        let h = h.finish() | 1; if let Some(q) = T.with(|t| { let t = t.borrow(); (t.0 == h).then(|| t.1.clone()) }) { return q; } let q = Rc::new(self.xep_nhan()); T.with(|t| *t.borrow_mut() = (h, q.clone())); q
+    }
+    fn xep_nhan(&self) -> Vec<Dat> {
+        let mut old: Vec<[f32; 4]> = vec![]; let mut ra = vec![]; let can = self.vat_can();
+        for j in 0..self.g.n.len() as u32 { let n = self.n(j); if !n.vis || n.k != K::Nhan || n.i[0] != self.ax { continue; }
+            let one = self.chu(n.i[1], n.i[2]).and_then(|s| { let (l, [w, a, d]) = chu_nho(&s); let mut best: Option<(f32, [f32; 4], u32)> = None; let cho = self.cho(n.i[1]); let so_cho = cho.len();
+                // hết chỗ trống sát hình thì mới lùi chữ ra xa dần
+                for (muc, (lui, phat)) in [(0.0f32, 0.0f32), (24.0, 14.0), (52.0, 26.0), (86.0, 44.0)].into_iter().enumerate() { if muc > 0 && n.i[3] == 0 && best.is_some_and(|b| b.0 < 25.0 + phat) { break; } for (k, (p, m)) in cho.iter().copied().enumerate() { let e = lui + (m[0].abs() * w + m[1].abs() * (a + d)) / 2.0 + 11.0 + n.pen.base; let c = pa(p, m, e); let f = self.khung(); let c = [c[0].clamp(f[0] + w / 2.0, (f[2] - w / 2.0).max(f[0] + w / 2.0)), c[1].clamp(f[1] + (a + d) / 2.0, (f[3] - (a + d) / 2.0).max(f[1] + (a + d) / 2.0))];
+                    let r = [c[0] - w / 2.0, c[1] - (a + d) / 2.0, c[0] + w / 2.0, c[1] + (a + d) / 2.0]; let i = (muc * so_cho + k) as u32; let v = if n.i[3] == i + 1 { -1.0 } else { self.vuong_viu(r, &old, &can) + phat + k as f32 * 3.0 }; if best.is_none_or(|b| v < b.0) { best = Some((v, r, i)); } } }
+                // vẫn vướng thì dò từng ô quanh hình, lấy ô trống gần nhất
+                if if n.i[3] == 0 { best.is_some_and(|b| b.0 >= 40.0) } else { n.i[3] > 1000 } { let f = self.khung(); let c0 = cho[0].0; for a1 in -15..=15i32 { for a2 in -11..=11i32 {
+                    let c = [c0[0] + a1 as f32 * 34.0, c0[1] + a2 as f32 * 26.0]; let r = [c[0] - w / 2.0, c[1] - (a + d) / 2.0, c[0] + w / 2.0, c[1] + (a + d) / 2.0]; let i = 1000 + ((a1 + 15) * 23 + a2 + 11) as u32; let ngoai = r[0] < f[0] || r[1] < f[1] || r[2] > f[2] || r[3] > f[3]; let xa = 24.0 + 0.08 * dist(c, c0) + if ngoai { 16.0 } else { 0.0 };
+                    if n.i[3] == i + 1 { best = Some((-1.0, r, i)); } else if n.i[3] == 0 && best.is_none_or(|b| xa < b.0) && r[0] >= (f[0] - 190.0).max(20.0) && r[1] >= f[1] - 60.0 && r[2] <= (f[2] + 190.0).min(crate::PAGE_W - 20.0) && r[3] <= f[3] + 60.0 { let v = self.vuong_viu(r, &old, &can) + xa; if best.is_none_or(|b| v < b.0) { best = Some((v, r, i)); } } } } }
+                best.map(|(_, r, k)| { let r = [r[0] + n.f[0], r[1] + n.f[1], r[2] + n.f[0], r[3] + n.f[1]]; ((l, [r[0], r[1] + a], r), k) }) });
+            if let Some((q, k)) = one { old.push(q.2); ra.push((j, q, k)); } }
         ra
     }
     /// Mọi nét hình mà chữ nên tránh, thành các đoạn thẳng.
     fn vat_can(&self) -> Vec<(P, P)> {
         let mut o = vec![]; let q = |i: u32| self.pos[i as usize]; for (k0, n) in self.g.n.iter().enumerate() { if !n.vis { continue; } match n.k { K::Seg => o.push((q(n.i[0]), q(n.i[1]))), K::Half if n.i[0] == self.ax => { let (a, u) = (q(n.i[1]), pn(ps(q(n.i[2]), q(n.i[1])))); o.push((pa(a, u, -9000.0), pa(a, u, 9000.0))); } K::Conic if n.i[0] == self.ax => for v in self.duong_conic(k0 as u32) { for w in v.chunks(6) { o.push((w[0], w[w.len() - 1])); } },
-            K::Oxy if n.i[0] == self.ax && (n.f[0] == ve::CP || n.f[0] == ve::PT) => if let Some((a, b, _)) = self.mui_ten(n) { o.push((a, b)); }, K::Oxy if n.i[0] == self.ax && (n.f[0] == ve::CHUAN || n.f[0] == ve::PHU) => { let mut v = vec![]; self.dung(k0 as u32, &mut v); for w in v.chunks(8) { o.push((w[0].a, w[w.len() - 1].b)); } } K::Oxy if n.i[0] == self.ax && n.f[0] == ve::KC => if let Some(h) = self.hai_chan(n) { o.push((q(n.i[1]), self.man(h))); }, k if k.is_point() && k != K::Off => { let p = self.pos[k0]; o.push((pa(p, [6.0, 6.0], -1.0), pa(p, [6.0, 6.0], 1.0))); } _ => {} } } o.retain(|e| e.0[0].is_finite() && e.1[0].is_finite()); o
+            K::Oxy if n.i[0] == self.ax && (n.f[0] == ve::CP || n.f[0] == ve::PT) => if let Some((a, b, _)) = self.mui_ten(n) { o.push((a, b)); }, K::Oxy if n.i[0] == self.ax && (n.f[0] == ve::CHUAN || n.f[0] == ve::PHU || n.f[0] == ve::GOC) => { let mut v = vec![]; self.dung(k0 as u32, &mut v); for w in v.chunks(8) { o.push((w[0].a, w[w.len() - 1].b)); } } K::Oxy if n.i[0] == self.ax && n.f[0] == ve::KC => if let Some(h) = self.hai_chan(n) { o.push((q(n.i[1]), self.man(h))); }, K::Oxy if n.i[0] == self.ax && n.f[0] == ve::DAI => o.push((q(n.i[1]), q(n.i[2]))), k if k.is_point() && k != K::Off => { let p = self.pos[k0]; o.push((pa(p, [6.0, 6.0], -1.0), pa(p, [6.0, 6.0], 1.0))); } _ => {} } } o.retain(|e| e.0[0].is_finite() && e.1[0].is_finite()); o
     }
+    /// Nhãn đang đè lên thứ khác bao nhiêu, 0 là thoáng.
+    pub fn de_len(&self, id: u32) -> f32 { let mut old = vec![]; let mut r = None; for j in 0..=id { let n = self.n(j); if n.k == K::Nhan && n.vis && n.i[0] == self.ax { if let Some(q) = self.nhan(j) { if j == id { r = Some(q.2); } else { old.push(q.2); } } } } r.map_or(0.0, |r| self.vuong_viu(r, &old, &self.vat_can())) }
     /// Điểm phạt của một hộp chữ: đè nhãn khác nặng nhất, rồi tới đè nét hình, đè trục số.
     fn vuong_viu(&self, r: [f32; 4], old: &[[f32; 4]], can: &[(P, P)]) -> f32 {
         let mut s = 0.0; for o in old { if r[0] < o[2] + 6.0 && r[2] > o[0] - 6.0 && r[1] < o[3] + 3.0 && r[3] > o[1] - 3.0 { s += 300.0; } }
@@ -359,7 +374,10 @@ pub fn vat(g: &Geo, pos: &[P], p: P, rad: f32, loai: &[K]) -> Option<u32> {
     (0..g.n.len() as u32).filter(|&i| { let n = &g.n[i as usize]; n.vis && loai.contains(&n.k) }).filter_map(|i| { let n = &g.n[i as usize]; let d = match n.k { K::Seg => dist_seg(p, q(n.i[0]), q(n.i[1])) - 4.0, K::Half if n.i[0] == ax => { let u = pn(ps(q(n.i[2]), q(n.i[1]))); cat(pa(q(n.i[1]), u, -9000.0), pa(q(n.i[1]), u, 9000.0), f).map_or(1e9, |(a, b)| dist_seg(p, a, b)) } K::Conic if n.i[0] == ax => o.duong_conic(i).iter().flat_map(|v| v.windows(2)).map(|w| dist_seg(p, w[0], w[1])).fold(1e9, f32::min), _ => return None }; (d < rad).then_some((d, i)) }).min_by(|a, b| a.0.total_cmp(&b.0)).map(|q| q.1)
 }
 /// Nhãn dưới chỗ chạm.
-pub fn nhan_tai(g: &Geo, pos: &[P], p: P) -> Option<u32> { let ax = g.axes_at(pos, p)?; let o = Oxy::new(g, ax, pos); (0..g.n.len() as u32).rev().find(|&i| { let n = &g.n[i as usize]; n.k == K::Nhan && n.vis && n.i[0] == ax && o.nhan(i).is_some_and(|(_, _, r)| p[0] > r[0] - 8.0 && p[0] < r[2] + 8.0 && p[1] > r[1] - 8.0 && p[1] < r[3] + 8.0) }) }
+pub fn nhan_tai(g: &Geo, pos: &[P], p: P) -> Option<u32> {
+    let trong = |r: [f32; 4]| p[0] > r[0] - 8.0 && p[0] < r[2] + 8.0 && p[1] > r[1] - 8.0 && p[1] < r[3] + 8.0;
+    (0..g.n.len() as u32).filter(|&a| g.n[a as usize].k == K::Axes && g.n[a as usize].vis).filter_map(|a| Oxy::new(g, a, pos).nhan_het().iter().rev().find(|q| trong(q.1.2)).map(|q| q.0)).last()
+}
 /// Các điểm kéo được trên hệ trục, kể cả mốc ngầm của vectơ, đường.
 pub fn tay_cam(g: &Geo, ax: u32) -> Vec<u32> {
     let mut m = vec![false; g.n.len()]; for n in g.n.iter().filter(|n| n.vis) { if matches!(n.k, K::Seg | K::Half | K::Conic) { for &d in Geo::deps(n) { m[d as usize] = true; } } }
@@ -387,7 +405,7 @@ pub fn keo(g: &mut Geo, t: T, a: Snap, b: Snap, line: u8, pen: Pen) {
 }
 /// Một lần chạm. `got` giữ các vật đã chọn. `Ok(true)` là hình đã đổi, `Ok(false)` là còn chờ chạm tiếp.
 pub fn cham(g: &mut Geo, t: T, p: P, rad: f32, line: u8, pen: Pen, got: &mut Vec<u32>) -> Result<bool, &'static str> {
-    let pos = g.eval(); let Some(ax) = g.axes_at(&pos, p) else { return Err("Bấm vào trong khung hệ trục") }; let s = bat(g, &pos, p, rad).ok_or("Bấm vào trong khung hệ trục")?; let thang = || vat(g, &pos, p, rad * 1.2, &[K::Half, K::Seg]); let line = if line == 2 { 0 } else { line };
+    let pos = g.eval(); if t == T::OPtr { if let Some(l) = nhan_tai(g, &pos, p) { let n = &mut g.n[l as usize]; n.i[2] = (n.i[2] + 1) % 6; return Ok(true); } } let Some(ax) = g.axes_at(&pos, p) else { return Err("Bấm vào trong khung hệ trục") }; let s = bat(g, &pos, p, rad).ok_or("Bấm vào trong khung hệ trục")?; let thang = || vat(g, &pos, p, rad * 1.2, &[K::Half, K::Seg]); let line = if line == 2 { 0 } else { line };
     let co = vat(g, &pos, p, rad * 1.2, &[K::Conic]); let no_co = "Chọn đường tròn, elip, hypebol hay parabol";
     match t {
         T::ODiem => { let i = moc(g, s, pen, true); ghi(g, ax, i, 0, pen); Ok(true) }
@@ -423,7 +441,7 @@ pub fn vi_tri(g: &mut Geo, ax: u32, a: u32, b: u32, pen: Pen) {
 pub fn giua(g: &Geo, id: u32, pos: &[P]) -> P { let n = &g.n[id as usize]; match n.k { K::Seg => { let (a, b) = (pos[n.i[0] as usize], pos[n.i[1] as usize]); [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0] } K::Half => { let (a, b) = (pos[n.i[1] as usize], pos[n.i[2] as usize]); [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0] } K::Conic => Oxy::new(g, n.i[0], pos).duong_conic(id).first().map_or(pos[n.i[1] as usize], |v| v[v.len() / 8]), _ => pos[id as usize] } }
 /// Vật dưới bút khi kéo sửa hình: nhãn, điểm, rồi đầu mút của đường.
 pub fn cam(g: &Geo, pos: &[P], p: P, rad: f32) -> Option<u32> {
-    let ax = g.axes_at(pos, p)?; let tay = tay_cam(g, ax); let gan = |v: &[u32], r: f32| v.iter().map(|&i| (dist(pos[i as usize], p), i)).filter(|d| d.0 < r).min_by(|a, b| a.0.total_cmp(&b.0)).map(|d| d.1); if let Some(i) = gan(&tay, rad) { return Some(i); } if let Some(i) = nhan_tai(g, pos, p) { return Some(i); }
+    let Some(ax) = g.axes_at(pos, p) else { return nhan_tai(g, pos, p) }; let tay = tay_cam(g, ax); let gan = |v: &[u32], r: f32| v.iter().map(|&i| (dist(pos[i as usize], p), i)).filter(|d| d.0 < r).min_by(|a, b| a.0.total_cmp(&b.0)).map(|d| d.1); if let Some(i) = gan(&tay, rad) { return Some(i); } if let Some(i) = nhan_tai(g, pos, p) { return Some(i); }
     let v = vat(g, pos, p, rad, &[K::Half, K::Seg, K::Conic])?; let n = &g.n[v as usize]; let d: Vec<u32> = match n.k { K::Conic => if n.i[3] & 0xff == TRON { vec![n.i[2], n.i[1]] } else { vec![n.i[1]] }, _ => Geo::deps(n).to_vec() }; d.iter().find(|i| n.k == K::Conic && tay.contains(i)).copied().or_else(|| gan(&d.into_iter().filter(|i| tay.contains(i)).collect::<Vec<_>>(), 1e9))
 }
 /// Giữ nhãn ở đúng phía đang đứng, để từ đây chỉ đi theo tay kéo.
