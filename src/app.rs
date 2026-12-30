@@ -130,7 +130,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRE
 pub enum Act {
     Slot(u8), Pen, Kind(u8), Dash(u8), Color(u8), SizeBar, FadeBar, ThickBar, Dir, Tool(Tool), Undo, Redo, Fill, Bench, Clear, Hide, Side, Menu, Image,
     EraseSize(u8), Lasso(bool), SelDel, SelCopy, SelColor, Shape(T), Line(u8), Ruler, Protractor, Compass, Page(usize), AddPage, DelPage, New, Open, SaveAs, Tex, TexSample, TexSize(u8), TexBlank(u8), Rows(i32), Pdf(bool), Png, Folder, Recent(usize), Stats, Full, Sound, Vol(u8), Voice(u8), Type(char), EntryEnd(bool), Paper, System, Corners, Edge, Neat(u8), Hold, Line2, Curtain, Mark, Timer(u8), Ham, Bien, Oxy, Mot, Letter(u8), Prime, Magnet, Face(u8), AutoName, Tip(u8), Truc(u8),
-    Lab(u8), LabPick(u16), LabKieu(u8), LabVong, LabLong, LabGiu, LabGo(u8), LyLam(u8), LabNt(u8), LabCho(bool), LabHuu(u8), Xyz(u8), XyzBai(u8), /// biểu đồ, lượng giác, tích phân (bieudo_ui.rs)
+    Lab(u8), LabPick(u16), LabKieu(u8), LabVong, LabLong, LabGiu, LabGo(u8), LyLam(u8), LabNt(u8), LabCho(bool), KieuGo(bool), LabHuu(u8), Xyz(u8), XyzBai(u8), /// biểu đồ, lượng giác, tích phân (bieudo_ui.rs)
     Bd(u8), /// tô màu (to_ui.rs)
     To(u8),
 }
@@ -838,6 +838,7 @@ impl App {
             Act::Shape(t) => { self.lock = if self.shape == t { !self.lock } else { self.lock || matches!(t, T::Dot | T::Trace | T::Locus | T::Run | T::Name) }; let row = (self.shape == T::Name) != (t == T::Name); self.shape = t; self.got.clear(); self.cursor(); if row { self.open_strip()?; } }
             Act::Line(l) => self.line = l,
             Act::Letter(c) => self.letter = if c == 0 { 0 } else { c | self.letter & 0x80 }, Act::Prime => if self.letter & 0x7f != 0 { self.letter ^= 0x80; },
+            Act::KieuGo(v) => { self.kieu_go(v); return Ok(()); }
             Act::LabCho(d) => { lewis::dat_noi_doi(d); let _ = std::fs::write(cho_conf(), if d { "noi doi" } else { "mui ten" }); if let Some(e) = &mut self.entry { e.dirty = true; } self.dirty = true; return Ok(()); }
             Act::Magnet => { self.bat = !self.bat; self.hits.clear(); let _ = std::fs::write(bat_conf(), if self.bat { "bat" } else { "tat" }); self.note = if self.bat { "Bắt điểm: bật" } else { "Bắt điểm: tắt" }.into(); }
             Act::AutoName => { set_auto_name(!auto_name()); let _ = std::fs::write(name_conf(), if auto_name() { "co" } else { "khong" }); }

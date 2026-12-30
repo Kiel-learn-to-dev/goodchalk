@@ -2,8 +2,8 @@
 use crate::app::{Act, App, Btn, ACC, BAR, LINE, SEL, SUB, TXT};
 use crate::gpu::Panel;
 use bangphan::congthuc::{Hinh, Soan, Ve};
-use bangphan::telex::Tu;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use bangphan::telex::Go;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 use windows::core::Result;
 
 /// Đang hỏi việc gì. Thêm công cụ cần gõ chữ thì thêm một biến ở đây, một dòng ở `keys`, và một nhánh trong `App::answer`.
@@ -38,13 +38,26 @@ impl Ask {
 pub struct Entry { pub kind: Ask, pub p: Panel, title: String, hint: String, pub text: Vec<char>, at: usize, err: String, pub keys: Vec<Btn>, pub dirty: bool, /// ô công thức, hình đã dàn và chiều cao khung gõ
     pub toan: Option<Soan>, hinh: Hinh, goc: [f32; 2], cao: f32, /// Ctrl+A: phím sau thay cả ô
     het: bool, /// từ đang nhập, và ô lúc bắt đầu từ đó
-    tu: Tu, dau: (Option<Soan>, Vec<char>, usize) }
+    tu: Go, dau: (Option<Soan>, Vec<char>, usize), /// công thức có hai cách đọc vì chưa biết kiểu gõ: chỗ bắt đầu, chữ đang ghi, cách kia
+    ngo: Vec<(usize, String, String)> }
 /// Bộ gõ đang ở kiểu VNI; nhớ lại qua các lần mở ô.
 static VNI: AtomicBool = AtomicBool::new(false);
-/// Lần đầu mở ô thì theo kiểu gõ UniKey đã lưu trên máy; sau đó tự nhận theo chữ bộ gõ gửi tới.
-fn kieu_unikey() {
-    use windows::{core::w, Win32::System::Registry::*}; static MOT: std::sync::Once = std::sync::Once::new();
-    MOT.call_once(|| { let (mut v, mut n) = (0u32, 4u32); if unsafe { RegGetValueW(HKEY_CURRENT_USER, w!("Software\\PkLong\\UniKey"), w!("InputMethod"), RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as *mut _), Some(&mut n)) }.is_ok() { VNI.store(v == 1, Relaxed); } });
+/// Kiểu gõ đã biết chắc: 0 chưa biết, 1 Telex, 2 VNI; cộng 4 nếu lấy từ UniKey đang chạy, còn lại là người dùng chọn hoặc nhận ra khi nhập.
+static KIEU: AtomicU8 = AtomicU8::new(0);
+fn kieu() -> (Option<bool>, bool) { let k = KIEU.load(Relaxed); (match k & 3 { 1 => Some(false), 2 => Some(true), _ => None }, k & 4 != 0) }
+fn dat_kieu(k: Option<bool>, may: bool) { KIEU.store(match k { None => 0, Some(v) => 1 + v as u8 + if may { 4 } else { 0 } }, Relaxed); if let Some(v) = k { VNI.store(v, Relaxed); } }
+/// Có bộ gõ UniKey đang chạy không, và có bộ gõ khác không.
+unsafe fn bo_go() -> (bool, bool) {
+    use windows::{core::PWSTR, Win32::{Foundation::CloseHandle, System::{ProcessStatus::*, Threading::*}}}; let mut v = [0u32; 2048]; let mut n = 0u32; let (mut uni, mut khac) = (false, false);
+    if K32EnumProcesses(v.as_mut_ptr(), std::mem::size_of_val(&v) as u32, &mut n).as_bool() { for &p in &v[..n as usize / 4] { let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, p) else { continue }; let mut t = [0u16; 520]; let mut l = 520u32;
+        if QueryFullProcessImageNameW(h, PROCESS_NAME_FORMAT(0), PWSTR(t.as_mut_ptr()), &mut l).is_ok() { let t = String::from_utf16_lossy(&t[..l as usize]).to_lowercase(); let t = t.rsplit('\\').next().unwrap_or(""); uni |= t.contains("unikey"); khac |= t.contains("evkey") || t.contains("openkey") || t.contains("vietkey") || t.contains("gotiengviet"); } let _ = CloseHandle(h); } }
+    (uni, khac)
+}
+/// Mỗi lần mở ô: UniKey đang chạy thì theo kiểu gõ nó đã lưu. Bộ gõ khác không cho biết kiểu gõ thì để trống, khi cần sẽ hỏi.
+unsafe fn kieu_unikey() {
+    use windows::{core::w, Win32::System::Registry::*}; let (mut v, mut n) = (0u32, 4u32); let co = RegGetValueW(HKEY_CURRENT_USER, w!("Software\\PkLong\\UniKey"), w!("InputMethod"), RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as *mut _), Some(&mut n)).is_ok();
+    static MOT: std::sync::Once = std::sync::Once::new(); if co { MOT.call_once(|| VNI.store(v == 1, Relaxed)); }
+    if co && v < 2 && matches!(bo_go(), (true, false)) { dat_kieu(Some(v == 1), true); } else if kieu().1 { dat_kieu(None, false); }
 }
 static IME_TAT: AtomicBool = AtomicBool::new(false);
 const EM: f32 = 25.0;
@@ -54,7 +67,7 @@ impl App {
     pub unsafe fn ask(&mut self, kind: Ask, title: &str, hint: &str, start: &str) -> Result<()> {
         let text: Vec<char> = if start.is_empty() { self.typed.get(&kind).cloned().unwrap_or_default() } else { start.into() }.chars().collect();
         let toan = kind.toan().then(|| { let t = text.iter().collect::<String>(); if kind.co_chu() { Soan::co_chu(&t, kind.lines()) } else { Soan::new(&t, kind.lines()) } }); let cao = if toan.is_some() { if kind.lines() > 1 { 92.0 } else { 62.0 } } else { kind.lines() as f32 * 28.0 + 14.0 };
-        kieu_unikey(); let (p, keys) = self.xep(kind, cao)?; self.pop = None; self.entry = Some(Entry { kind, p, title: title.into(), hint: hint.into(), at: text.len(), text, err: String::new(), keys, dirty: true, toan, hinh: Hinh::default(), goc: [0.0; 2], cao, het: false, tu: Tu::moi(VNI.load(Relaxed)), dau: (None, vec![], 0) }); self.dirty = true; Ok(())
+        if kind.hoa() || kind == Ask::HuuCo || kind.toan() { kieu_unikey(); } let (p, keys) = self.xep(kind, cao)?; self.pop = None; self.entry = Some(Entry { kind, p, title: title.into(), hint: hint.into(), at: text.len(), text, err: String::new(), keys, dirty: true, toan, hinh: Hinh::default(), goc: [0.0; 2], cao, het: false, tu: Go::moi(VNI.load(Relaxed), kieu().0, kieu().1), dau: (None, vec![], 0), ngo: vec![] }); self.dirty = true; Ok(())
     }
     /// Xếp phím và dựng tấm nền cho khung gõ cao `box_h`.
     unsafe fn xep(&self, kind: Ask, box_h: f32) -> Result<(Panel, Vec<Btn>)> {
@@ -72,10 +85,27 @@ impl App {
     pub fn tu_het(&mut self) { if let Some(e) = &mut self.entry { e.tu.het(); } }
     /// Một ký tự từ bàn phím, có thể đã qua bộ gõ tiếng Việt. Ô toán nhận lại đúng phím đã bấm; ô có chữ tiếng Việt thì giữ dấu.
     pub unsafe fn type_key(&mut self, c: char, ms: u32) -> Result<()> {
-        let Some(e) = &mut self.entry else { return Ok(()) }; let hoa = e.kind.hoa(); e.tu.ten = e.kind == Ask::HuuCo; if !hoa && !e.tu.ten && e.toan.is_none() { return self.type_char(c); }
+        let Some(e) = &mut self.entry else { return Ok(()) }; let hoa = e.kind.hoa(); let ten = e.kind == Ask::HuuCo; e.tu.ten(ten); if !hoa && !ten && e.toan.is_none() { return self.type_char(c); }
         if e.het && c.is_alphanumeric() { e.het = false; e.tu.het(); if let Some(t) = &mut e.toan { t.xoa_het(); } else { e.text.clear(); e.at = 0; } }
-        if !e.tu.dang() { e.dau = (e.toan.clone(), e.text.clone(), e.at); } let Some(r) = e.tu.nhan(c, ms, hoa) else { return self.type_char(c) }; VNI.store(e.tu.vni, Relaxed);
-        let r = if e.tu.ten { e.tu.chu_ten(r) } else if e.kind.co_chu() { e.tu.chu_toan() } else { r }; (e.toan, e.text, e.at) = e.dau.clone(); e.err.clear(); e.dirty = true; self.dirty = true; for c in r.chars() { self.type_char(c)?; } Ok(())
+        if !e.tu.doan.dang() { e.dau = (e.toan.clone(), e.text.clone(), e.at); }
+        if hoa || ten { if let Some(w) = e.tu.tra_lai(c, ms) { (e.toan, e.text, e.at) = e.dau.clone(); for c in w.chars() { self.type_char(c)?; } } } let Some(e) = &mut self.entry else { return Ok(()) };
+        let r = if hoa || ten { let Some(d) = e.tu.nhan(c, ms, hoa) else { return self.type_char(c) }; dat_kieu(e.tu.kieu, e.tu.may); let r = if e.kind == Ask::PhanUng { e.tu.viet_hoa().unwrap_or(d.tu) } else { d.tu }; let p = e.dau.2; e.ngo.retain(|q| q.0 != p); if let Some(k) = d.kia { e.ngo.push((p, r.clone(), k)); } r }
+            else { let Some(r) = e.tu.doan.nhan(c, ms, hoa) else { return self.type_char(c) }; VNI.store(e.tu.doan.vni, Relaxed); if e.kind.co_chu() { e.tu.doan.chu_toan() } else { r } };
+        (e.toan, e.text, e.at) = e.dau.clone(); e.err.clear(); e.dirty = true; self.dirty = true; for c in r.chars() { self.type_char(c)?; } self.ngo_nut(); Ok(())
+    }
+    /// Hai nút để chọn cách đọc khi chưa biết bộ gõ đang ở kiểu Telex hay VNI. Trả về true nếu còn chỗ chưa rõ.
+    fn ngo_nut(&mut self) -> bool {
+        let s = self.s; let lewis = self.lab.la_lewis(); let Some(e) = &mut self.entry else { return false }; e.keys.retain(|b| !matches!(b.a, Act::KieuGo(_)));
+        let tu: Vec<String> = e.text.split(|c| !c.is_alphanumeric()).map(|w| w.iter().collect()).collect(); e.ngo.retain(|q| tu.contains(&q.1)); let Some(q) = e.ngo.last().cloned() else { return false };
+        // chữ số là phím dấu của VNI, chữ cái là của Telex
+        let vni = Go::la_vni(&q.1, &q.2); let y = e.p.h / s - 50.0; let x0 = if e.kind == Ask::HoaPt && lewis { 292.0 } else { 14.0 }; for (i, (t, k)) in [(&q.1, vni), (&q.2, !vni)].into_iter().enumerate() { let x = x0 + 92.0 * i as f32; e.keys.push(Btn { r: [x * s, y * s, (x + 86.0) * s, (y + 38.0) * s], a: Act::KieuGo(k), label: t.clone() }); }
+        e.err = format!("Bộ gõ tiếng Việt đang bật. Bạn nhập {} hay {}?", q.1, q.2); e.dirty = true; self.dirty = true; true
+    }
+    /// Người dùng chọn cách đọc: sửa các chỗ đã nhập và nhớ kiểu gõ cho tới khi tắt app.
+    pub fn kieu_go(&mut self, vni: bool) {
+        dat_kieu(Some(vni), false); let Some(e) = &mut self.entry else { return }; for (_, a, b) in std::mem::take(&mut e.ngo) { if Go::la_vni(&a, &b) == vni { continue; } let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect()); let mut i = 0;
+            while i + a.len() <= e.text.len() { if e.text[i..i + a.len()] == a[..] && (i == 0 || !e.text[i - 1].is_alphanumeric()) && e.text.get(i + a.len()).is_none_or(|c| !c.is_alphanumeric()) { e.text.splice(i..i + a.len(), b.iter().copied()); if e.at > i { e.at = (e.at + b.len()).saturating_sub(a.len()).max(i); } i += b.len(); } else { i += 1; } } }
+        e.tu = Go::moi(vni, Some(vni), false); e.err.clear(); e.dirty = true; self.dirty = true; self.ngo_nut();
     }
     /// Một ký tự từ phím bấm trên ô, hoặc từ `type_key`.
     pub unsafe fn type_char(&mut self, c: char) -> Result<()> {
@@ -95,7 +125,7 @@ impl App {
         if matches!(k, 0x23..=0x28 | 0x2E) && std::mem::take(&mut e.het) && k == 0x2E { e.text.clear(); e.at = 0; e.dirty = true; self.dirty = true; return; }
         let line = |e: &Entry, i: usize| e.text[..i].iter().rposition(|c| *c == '\n').map_or(0, |p| p + 1); match k { 0x25 => e.at = e.at.saturating_sub(1), 0x27 => e.at = (e.at + 1).min(e.text.len()), 0x24 => e.at = line(e, e.at), 0x23 => e.at = e.text[e.at..].iter().position(|c| *c == '\n').map_or(e.text.len(), |p| e.at + p), 0x2E => if e.at < e.text.len() { e.text.remove(e.at); }, 0x26 => { let a = line(e, e.at); if a > 0 { let b = line(e, a - 1); e.at = (b + e.at - a).min(a - 1); } } 0x28 => if let Some(p) = e.text[e.at..].iter().position(|c| *c == '\n') { let c = e.at - line(e, e.at); let b = e.at + p + 1; let end = e.text[b..].iter().position(|c| *c == '\n').map_or(e.text.len(), |p| b + p); e.at = (b + c).min(end); }, _ => return } e.dirty = true; self.dirty = true; }
     pub unsafe fn entry_end(&mut self, ok: bool) -> Result<()> {
-        let Some(e) = &mut self.entry else { return Ok(()) }; let (kind, t) = (e.kind, e.toan.as_ref().map_or_else(|| e.text.iter().collect::<String>(), |t| t.chuoi()));
+        if ok && self.ngo_nut() { return Ok(()); } let Some(e) = &mut self.entry else { return Ok(()) }; let (kind, t) = (e.kind, e.toan.as_ref().map_or_else(|| e.text.iter().collect::<String>(), |t| t.chuoi()));
         if ok && e.toan.as_mut().is_some_and(|t| t.trong()) { e.err = "Còn ô trống".into(); e.dirty = true; self.dirty = true; return Ok(()); } self.typed.insert(kind, t.clone()); self.dirty = true;
         if ok { if let Some(m) = self.answer(kind, &t)? { if let Some(e) = &mut self.entry { e.err = m; e.dirty = true; } return Ok(()); } } self.entry = None; self.bar_dirty = true; Ok(())
     }
