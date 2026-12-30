@@ -26,17 +26,19 @@ pub enum K {
     Func,
     /// Tọa độ phẳng (oxy.rs), i[0] luôn là hệ trục. Loc: điểm suy ra từ đường khác. Conic: tròn, elip, hypebol, parabol. Oxy: hình vẽ thêm. Nhan: phương trình, tọa độ, số đo.
     Loc, Conic, Oxy, Nhan,
+    /// Hình Lý sống (ly.rs).
+    Ly,
     /// Hệ tọa độ Oxyz (oxyz.rs). Ax3: hệ trục, f là đơn vị. Cross: đầu mút tích có hướng. Ln3: đường thẳng qua hai điểm. Pl3c: mặt phẳng theo hệ số.
     /// Pl3p: mặt phẳng qua ba điểm. Sph: mặt cầu. FootPl: hình chiếu lên mặt phẳng. MeetPl: đường cắt mặt. TwoPl: điểm trên giao tuyến.
     /// NearL: chân đường vuông góc chung. Ring: mặt cầu cắt mặt phẳng. Cbox: hộp tọa độ. Co3: tên kèm tọa độ. Nrm: đầu vectơ pháp tuyến. SphCut: đường cắt mặt cầu.
     Ax3 = 48, Cross, Ln3, Pl3c, Pl3p, Sph, FootPl, MeetPl, TwoPl, NearL, Ring, Cbox, Co3, Nrm, SphCut,
 }
-pub const KS: [K; 56] = [K::Free, K::Mid, K::Inter, K::Foot, K::Tan, K::Rot, K::Apex, K::Side, K::Sum, K::Par, K::OnSeg, K::OnCirc, K::Circum, K::Incenter, K::Centroid, K::Ortho, K::BisFoot, K::Seg, K::Circle, K::Right, K::Angle, K::Tick, K::Axes, K::Grid, K::Off, K::Half, K::Hatch, K::Coord, K::Locus, K::Base, K::P3, K::Drop, K::Cut, K::CutPt, K::Round, K::Rim, K::Func, K::Loc, K::Conic, K::Oxy, K::Nhan,
+pub const KS: [K; 57] = [K::Free, K::Mid, K::Inter, K::Foot, K::Tan, K::Rot, K::Apex, K::Side, K::Sum, K::Par, K::OnSeg, K::OnCirc, K::Circum, K::Incenter, K::Centroid, K::Ortho, K::BisFoot, K::Seg, K::Circle, K::Right, K::Angle, K::Tick, K::Axes, K::Grid, K::Off, K::Half, K::Hatch, K::Coord, K::Locus, K::Base, K::P3, K::Drop, K::Cut, K::CutPt, K::Round, K::Rim, K::Func, K::Loc, K::Conic, K::Oxy, K::Nhan, K::Ly,
     K::Ax3, K::Cross, K::Ln3, K::Pl3c, K::Pl3p, K::Sph, K::FootPl, K::MeetPl, K::TwoPl, K::NearL, K::Ring, K::Cbox, K::Co3, K::Nrm, K::SphCut];
 impl K {
     /// Loại nút theo số ghi trong file bài.
     pub fn from_code(c: u8) -> Option<K> { KS.iter().copied().find(|k| *k as u8 == c) }
-    fn arity(self) -> usize { match self { K::Free => 0, K::Grid | K::Off | K::Hatch | K::Base | K::P3 | K::Round | K::Rim => 1, K::Coord | K::Locus | K::Nhan => 2, K::Loc | K::Oxy => 4, K::Rot | K::Apex | K::Side | K::Mid | K::OnSeg | K::OnCirc | K::Seg | K::Circle | K::Tick => 2, K::Inter | K::Drop | K::Cut => 4, K::Ax3 | K::Pl3c | K::Func => 1, K::Sph | K::Cbox | K::Co3 => 2, K::Cross | K::Pl3p | K::MeetPl | K::NearL | K::SphCut => 4, _ => 3 } }
+    fn arity(self) -> usize { match self { K::Free => 0, K::Grid | K::Off | K::Hatch | K::Base | K::P3 | K::Round | K::Rim => 1, K::Coord | K::Locus | K::Nhan => 2, K::Loc | K::Oxy | K::Ly => 4, K::Rot | K::Apex | K::Side | K::Mid | K::OnSeg | K::OnCirc | K::Seg | K::Circle | K::Tick => 2, K::Inter | K::Drop | K::Cut => 4, K::Ax3 | K::Pl3c | K::Func => 1, K::Sph | K::Cbox | K::Co3 => 2, K::Cross | K::Pl3p | K::MeetPl | K::NearL | K::SphCut => 4, _ => 3 } }
     pub fn is_point(self) -> bool { (self as u8) < K::Seg as u8 || matches!(self, K::Grid | K::Off | K::P3 | K::Drop | K::CutPt | K::Rim | K::Loc) || self.xyz() }
     /// Điểm dựng riêng cho Oxyz.
     fn xyz(self) -> bool { matches!(self, K::Cross | K::FootPl | K::MeetPl | K::TwoPl | K::NearL | K::Nrm | K::SphCut) }
@@ -240,7 +242,7 @@ impl Geo {
             K::Grid => { let v = self.tick(n.i[0], to, &pos); self.n[id as usize].f = v; }
             K::Loc => { if let Some(t) = crate::oxy::keo_loc(self, id, to, &pos) { self.n[id as usize].f[0] = t; } }
             K::Nhan => { m[0] += delta[0]; m[1] += delta[1]; let k = crate::oxy::ghim(self, id, &pos); self.n[id as usize].i[3] = k; }
-            K::Off => { m[0] += delta[0]; m[1] += delta[1]; }
+            K::Off => { m[0] += delta[0]; m[1] += delta[1]; if !n.vis { crate::ly::chinh(self, id); } }
             K::Apex => { let u = perp(sub(p(1), p(0))); m[0] = dot(sub(to, add(p(0), sub(p(1), p(0)), 0.5)), u) / dot(u, u).max(1e-6); }
             K::Side => { let u = perp(sub(p(1), p(0))); m[0] = dot(sub(to, p(0)), u) / dot(u, u).max(1e-6); }
             K::Par => { let u = sub(p(2), p(1)); m[0] = dot(sub(to, p(0)), u) / dot(u, u).max(1e-6); }
@@ -387,6 +389,7 @@ impl Geo {
             }
             K::Locus => for v in self.locus(n.i[0], n.i[1]) { Self::path(n.pen, &v, Self::style(n.line), out); },
             K::Conic | K::Oxy | K::Nhan => crate::oxy::build(self, id, pos, out),
+            K::Ly => crate::ly::build(self, id, pos, out),
             K::Func => dothi::dung(self, id, pos, Self::style(n.line), out),
             K::Half => { if let Some((a, b)) = clip_line(p(1), p(2), &rect_poly(self.frame(n.i[0], pos))) { Self::path(n.pen, &[a, b], Self::style(n.line), out); } }
             K::Hatch => {

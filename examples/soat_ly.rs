@@ -1,0 +1,10 @@
+//! Vẽ các hình Lý sống ra ảnh .ppm để soát, không cần Windows: cargo run --release --example soat_ly -- thu-muc
+use bangphan::{geo::*, ly, Feel, Seg};
+fn main() {
+    let d = std::env::args().nth(1).unwrap_or(".".into()); let pen = Pen { color: 0, base: 3.4, feel: Feel { contrast: 0.0, direction: false, kind: 0 } }; let (w, h) = (2700usize, 900usize);
+    // mỗi loại ba cảnh: ban đầu, và hai lần kéo
+    let keo: [[(usize, [f32; 2]); 2]; 14] = [[(1, [220.0, 0.0]), (1, [165.0, 0.0])], [(1, [220.0, 60.0]), (2, [-110.0, 0.0])], [(1, [330.0, 0.0]), (2, [-100.0, 0.0])], [(1, [165.0, 0.0]), (2, [110.0, 0.0])], [(1, [110.0, 0.0]), (1, [-110.0, 160.0])], [(1, [55.0, -55.0]), (2, [-110.0, 0.0])], [(3, [-150.0, 0.0]), (3, [-77.0, 200.0])], [(1, [80.0, 0.0]), (2, [165.0, 0.0])], [(2, [70.0, 0.0]), (2, [-50.0, -30.0])], [(2, [0.0, 27.5]), (3, [-300.0, 60.0])], [(1, [300.0, 0.0]), (2, [0.0, -40.0])], [(1, [-30.0, 0.0]), (3, [50.0, 0.0])], [(1, [50.0, 0.0]), (3, [-30.0, 0.0])], [(1, [50.0, 0.0]), (2, [-60.0, 0.0])]];
+    for l in 0..14u8 { let mut px = vec![[0u8, 110, 52]; w * h]; let mut ghi = |v: &[Seg], x0: f32| for s in v { let n = ((s.b[0] - s.a[0]).hypot(s.b[1] - s.a[1]) / 0.5).ceil().max(1.0) as i32; for i in 0..=n { let t = i as f32 / n as f32; let (x, y, r) = ((s.a[0] + (s.b[0] - s.a[0]) * t) * 0.62 + x0, (s.a[1] + (s.b[1] - s.a[1]) * t) * 0.62, (s.r[0] * 0.62).max(0.6)); for yy in (y - r) as i32..=(y + r) as i32 { for xx in (x - r) as i32..=(x + r) as i32 { if xx >= 0 && yy >= 0 && (xx as usize) < w && (yy as usize) < h { px[yy as usize * w + xx as usize] = [245, 245, 240]; } } } } };
+        for c in 0..3 { let mut g = Geo::default(); let gx = match l { 0..=4 => 700.0, 6 => 260.0, 9 => 720.0, 10 => 300.0, 11.. => 720.0, _ => 120.0 }; let id = ly::them(&mut g, l, [gx, 640.0], true, pen); if c > 0 { let (k, d) = keo[l as usize][c - 1]; let q = g.n[id as usize].i[k]; g.drag(q, [0.0; 2], d); } let mut o = vec![]; g.build(id, &g.eval(), &mut o); ghi(&o, c as f32 * 900.0); }
+        let mut f = format!("P6\n{w} {h}\n255\n").into_bytes(); f.extend(px.iter().flatten()); std::fs::write(format!("{d}/ly{l:02}.ppm"), f).unwrap(); }
+}
