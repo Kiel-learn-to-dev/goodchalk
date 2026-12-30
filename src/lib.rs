@@ -2,14 +2,15 @@
 //! Đơn vị: "đơn vị bảng", cùng thang với trang Scrble (rộng 2500).
 
 pub mod bpt; pub mod congthuc; pub mod dung;
-pub mod chu; pub mod hinhmau; pub mod hoa; pub mod huuco; pub mod mau; pub mod nguyento; pub mod lewis; pub mod oxihoa; pub mod ly; pub mod ly_ve;
-pub mod de;
+pub mod chu; pub mod hinhmau; pub mod hoa; pub mod huuco; pub mod dongphan; pub mod hopchat; pub mod phuc; pub mod mau; pub mod nguyento; pub mod lewis; pub mod oxihoa; pub mod ly; pub mod ly_ve;
+pub mod de; pub mod bieudo; pub mod lg; pub mod tichphan;
 pub mod oxy; pub mod oxy_doc; pub mod geo; pub mod khong_gian;
 pub mod dong; pub mod dothi; pub mod nan;
 pub mod oxyz; pub mod oxyz_lenh;
 pub mod mopdf; pub mod pdf; pub mod sound;
 pub mod store;
 pub mod telex; pub mod ten; pub mod tex; pub mod trucso;
+pub mod phanung; pub mod nhiethoa; pub mod tocdo; pub mod dienhoa; pub mod chuando;
 use std::rc::Rc;
 use geo::{Geo, NONE};
 
@@ -146,6 +147,15 @@ pub fn giua_hai_diem(truoc: (i32, i32, u32), nay: (i32, i32, u32), v: &[(i32, i3
     let mut d = vec![truoc]; d.extend(&o); d.push(nay); let nguoc = |w: &[(i32, i32, u32)]| { let (a, b) = (((w[1].0 - w[0].0) as f32, (w[1].1 - w[0].1) as f32), ((w[2].0 - w[1].0) as f32, (w[2].1 - w[1].1) as f32)); let (m, n) = (a.0.hypot(a.1), b.0.hypot(b.1)); let l = m * n; m.min(n) > 2.0 && a.0 * b.0 + a.1 * b.1 < -0.2 * l };
     if d.windows(3).any(nguoc) || d.windows(2).any(|w| (w[1].2.wrapping_sub(w[0].2) as i32) < 0) { return vec![]; } o
 }
+
+/// Độ đậm nhạt nằm trong 3 bit cao của số màu, 0 là đậm hẳn nên bài cũ không đổi. Hình, thước, compa, chữ chép đề đều tự theo.
+pub const DAM: [f32; 8] = [1.0, 0.85, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2];
+/// Số màu, bỏ phần đậm nhạt.
+pub const fn mau_so(c: u8) -> u8 { c & 31 }
+/// Mức nhạt, 0 là đậm hẳn.
+pub const fn muc(c: u8) -> u8 { c >> 5 }
+pub const fn dam(c: u8) -> f32 { DAM[muc(c) as usize] }
+pub const fn tron(mau: u8, muc: u8) -> u8 { mau & 31 | muc << 5 }
 
 /// Loại riêng cho ảnh dán, không phải đầu bút.
 pub const IMAGE: u8 = 100;
@@ -321,7 +331,9 @@ pub fn layers(b: &Board, ids: &[u32], pad: f32) -> Vec<Vec<u32>> {
     for i in 0..ids.len() {
         let s = &b.strokes[ids[i] as usize];
         let r = Rect { x0: s.bbox.x0 - pad, y0: s.bbox.y0 - pad, x1: s.bbox.x1 + pad, y1: s.bbox.y1 + pad };
-        lv[i] = (0..i).filter(|&j| b.strokes[ids[j] as usize].bbox.hits(&r)).map(|j| lv[j] + 1).max().unwrap_or(0);
+        // nét nhạt cùng bút vẽ chung một lượt, chỗ cắt nhau không bị đậm lên
+        let cung = |j: usize| { let q = &b.strokes[ids[j] as usize]; muc(s.color) > 0 && q.color == s.color && q.kind == s.kind && q.img == NONE && s.img == NONE };
+        lv[i] = (0..i).filter(|&j| b.strokes[ids[j] as usize].bbox.hits(&r)).map(|j| if cung(j) { lv[j] } else { lv[j] + 1 }).max().unwrap_or(0);
         if out.len() <= lv[i] { out.push(vec![]); }
         let (l, k) = (&mut out[lv[i]], (s.color, s.kind)); if s.img != NONE { l.push((k, vec![ids[i]])); continue; }
         match l.iter_mut().find(|g| g.0 == k) { Some(g) => g.1.push(ids[i]), None => l.push((k, vec![ids[i]])) }
@@ -542,6 +554,12 @@ mod tests {
         let f = Feel { contrast: 0.0, direction: false, kind: CHISEL };
         let s = |x: f32, y: f32| stroke_from(&(0..20).map(|i| Pt { x: x * i as f32 * 6.0, y: y * i as f32 * 6.0, p: 0.5 }).collect::<Vec<_>>(), 5.0, f).last().unwrap().r[0];
         assert!(s(1.0, 1.0) > 4.0 * s(1.0, -1.0));
+    }
+    #[test] fn net_nhat_khong_chong_dam() {
+        let g = |a: [f32; 2], b: [f32; 2]| vec![Seg { a, b, r: [3.0; 2], d: [1.0; 2] }]; let mut b = Board::default(); let c = tron(13, 3); assert_eq!((mau_so(c), muc(c), dam(c), dam(13)), (13, 3, 0.6, 1.0));
+        for (c, k) in [(c, 0), (c, 0), (13, 0), (c, 0), (c, 0)] { let n = b.strokes.len() as f32 * 5.0; b.put(c, k, &if n % 2.0 == 0.0 { g([0.0, n], [100.0, 90.0]) } else { g([100.0, n], [0.0, 90.0]) }, None); }
+        assert_eq!(layers(&b, &[0, 1, 2, 3, 4], 1.0), vec![vec![0, 1], vec![2], vec![3, 4]]); let mut l = store::Lesson::default(); l.pages[0].1 = b; let (l, _, _) = store::Lesson::parse(&l.full()).unwrap(); assert!(!l.hurt); assert_eq!(l.pages[0].1.strokes[1].color, c);
+        let d = pdf::export(&[&l.pages[0].1], pdf::Paper::White, &[[1.0; 4]; 30], |_| None); let t = String::from_utf8_lossy(&d); assert_eq!(t.matches("/S/Transparency").count(), 2); assert!(t.contains("/A3 "));
     }
     #[test] fn diem_chuot_bi_gop() {
         let v = [(50, 9, 108), (40, 8, 106), (30, 6, 104), (20, 3, 102), (10, 0, 100), (0, 0, 98)];

@@ -3,18 +3,30 @@
 use crate::{geo::{Pen, P}, hinhmau::*, Rng, Seg};
 use std::f32::consts::{PI, TAU};
 
-/// Tên hiện trên bảng chọn, các tên gọi khác, SMILES, thuộc nhóm mạch hở hay có vòng.
+/// Tên hiện trên bảng chọn, các tên gọi khác, SMILES. Nhóm chất do `lop` xét từ SMILES.
 pub const CHAT: &[(&str, &str, &str)] = &[
     ("Benzene", "benzen", "c1ccccc1"), ("Toluene", "toluen methylbenzene metylbenzen", "Cc1ccccc1"), ("Phenol", "", "Oc1ccccc1"), ("Aniline", "anilin", "Nc1ccccc1"), ("Styrene", "stiren", "C=Cc1ccccc1"), ("Benzoic acid", "axit benzoic", "OC(=O)c1ccccc1"),
     ("Benzaldehyde", "andehit benzoic benzandehit", "O=Cc1ccccc1"), ("Benzyl alcohol", "ancol benzylic", "OCc1ccccc1"), ("Nitrobenzene", "nitrobenzen", "O=N(=O)c1ccccc1"), ("Bromobenzene", "brombenzen", "Brc1ccccc1"), ("Chlorobenzene", "clobenzen", "Clc1ccccc1"), ("o-Xylene", "oxilen o-xilen", "Cc1ccccc1C"), ("m-Xylene", "m-xilen", "Cc1cccc(C)c1"), ("p-Xylene", "p-xilen", "Cc1ccc(C)cc1"),
     ("o-Cresol", "o-crezol", "Oc1ccccc1C"), ("p-Cresol", "p-crezol", "Oc1ccc(C)cc1"), ("Hydroquinone", "hidroquinon", "Oc1ccc(O)cc1"), ("Terephthalic acid", "axit terephtalic", "OC(=O)c1ccc(C(=O)O)cc1"), ("Salicylic acid", "axit salixylic", "OC(=O)c1ccccc1O"), ("Aspirin", "", "CC(=O)Oc1ccccc1C(=O)O"), ("Paracetamol", "", "CC(=O)Nc1ccc(O)cc1"),
     ("2,4,6-Tribromophenol", "tribromphenol", "Oc1c(Br)cc(Br)cc1Br"), ("Picric acid", "axit picric", "Oc1c(N(=O)=O)cc(N(=O)=O)cc1N(=O)=O"), ("TNT", "trinitrotoluen", "Cc1c(N(=O)=O)cc(N(=O)=O)cc1N(=O)=O"), ("Naphthalene", "naphtalen", "c1ccc2ccccc2c1"), ("Anthracene", "anthracen", "c1ccc2cc3ccccc3cc2c1"), ("Biphenyl", "", "c1ccccc1c1ccccc1"), ("Cumene", "cumen", "CC(C)c1ccccc1"),
-    ("Cyclopropane", "xiclopropan", "C1CC1"), ("Cyclobutane", "xiclobutan", "C1CCC1"), ("Cyclopentane", "xiclopentan", "C1CCCC1"), ("Cyclohexane", "xiclohexan", "C1CCCCC1"), ("Cyclohexene", "xiclohexen", "C1CCC=CC1"), ("Pyridine", "piridin", "c1ccncc1"), ("Pyrrole", "pirol", "c1cc[nH]c1"), ("Furan", "", "c1ccoc1"), ("Thiophene", "thiophen", "c1ccsc1"), ("Limonene", "limonen", "CC1=CCC(C(C)=C)CC1"), ("Menthol", "mentol", "CC1CCC(C(C)C)C(O)C1"), ("Caffeine", "cafein", "Cn1cnc2c1c(=O)n(C)c(=O)n2C"), ("α-Glucose", "glucozo mach vong", "OCC1OC(O)C(O)C(O)C1O"),
+    ("Cyclopropane", "xiclopropan", "C1CC1"), ("Cyclobutane", "xiclobutan", "C1CCC1"), ("Cyclopentane", "xiclopentan", "C1CCCC1"), ("Cyclohexane", "xiclohexan", "C1CCCCC1"), ("Cyclohexene", "xiclohexen", "C1CCC=CC1"), ("Pyridine", "piridin", "c1ccncc1"), ("Pyrrole", "pirol pyrole", "c1cc[nH]c1"), ("Furan", "", "c1ccoc1"), ("Thiophene", "thiophen", "c1ccsc1"), ("Limonene", "limonen", "CC1=CCC(C(C)=C)CC1"), ("Menthol", "mentol", "CC1CCC(C(C)C)C(O)C1"), ("Caffeine", "cafein cafeine", "Cn1cnc2c1c(=O)n(C)c(=O)n2C"), 
     ("Methane", "metan", "C"), ("Ethane", "etan", "CC"), ("Propane", "propan", "CCC"), ("Butane", "butan", "CCCC"), ("Isobutane", "isobutan 2-metylpropan", "CC(C)C"), ("Neopentane", "neopentan", "CC(C)(C)C"), ("Isopentane", "isopentan 2-metylbutan", "CCC(C)C"), ("Ethylene", "etilen eten ethene", "C=C"), ("Propene", "propen propilen propylene", "C=CC"), ("But-1-ene", "but-1-en", "C=CCC"), ("But-2-ene", "but-2-en", "CC=CC"), ("Isobutylene", "isobutilen", "C=C(C)C"), ("Buta-1,3-diene", "butadien buta-1,3-dien", "C=CC=C"), ("Isoprene", "isopren", "C=C(C)C=C"), ("Acetylene", "axetilen etin ethyne", "C#C"), ("Propyne", "propin", "CC#C"),
-    ("Methanol", "metanol ancol metylic", "CO"), ("Ethanol", "etanol ancol etylic", "CCO"), ("Propan-1-ol", "", "CCCO"), ("Propan-2-ol", "ancol isopropylic", "CC(C)O"), ("tert-Butyl alcohol", "", "CC(C)(C)O"), ("Ethylene glycol", "etilen glicol", "OCCO"), ("Glycerol", "glixerol glixerin", "OCC(O)CO"), ("Diethyl ether", "dietyl ete", "CCOCC"), ("Chloroform", "clorofom", "ClC(Cl)Cl"), ("Ethyl bromide", "etyl bromua", "CCBr"),
+    ("Methanol", "metanol ancol metylic", "CO"), ("Ethanol", "etanol ancol etylic ruou etylic", "CCO"), ("Propan-1-ol", "", "CCCO"), ("Propan-2-ol", "ancol isopropylic", "CC(C)O"), ("tert-Butyl alcohol", "", "CC(C)(C)O"), ("Ethylene glycol", "etilen glicol", "OCCO"), ("Glycerol", "glixerol glixerin", "OCC(O)CO"), ("Diethyl ether", "dietyl ete", "CCOCC"), ("Chloroform", "clorofom", "ClC(Cl)Cl"), ("Ethyl bromide", "etyl bromua", "CCBr"),
     ("Formaldehyde", "fomandehit andehit fomic methanal metanal", "C=O"), ("Acetaldehyde", "axetandehit andehit axetic ethanal etanal", "CC=O"), ("Acetone", "axeton propanone", "CC(C)=O"), ("Formic acid", "axit fomic methanoic acid", "OC=O"), ("Acetic acid", "axit axetic ethanoic acid", "CC(=O)O"), ("Propionic acid", "axit propionic", "CCC(=O)O"), ("Acrylic acid", "axit acrylic", "C=CC(=O)O"), ("Methacrylic acid", "axit metacrylic", "C=C(C)C(=O)O"), ("Oxalic acid", "axit oxalic", "OC(=O)C(=O)O"), ("Adipic acid", "axit adipic", "OC(=O)CCCCC(=O)O"), ("Lactic acid", "axit lactic", "CC(O)C(=O)O"), ("Citric acid", "axit xitric", "OC(=O)CC(O)(CC(=O)O)C(=O)O"),
     ("Ethyl acetate", "etyl axetat", "CC(=O)OCC"), ("Methyl formate", "metyl fomat", "COC=O"), ("Vinyl acetate", "vinyl axetat", "CC(=O)OC=C"), ("Isoamyl acetate", "isoamyl axetat dau chuoi", "CC(=O)OCCC(C)C"), ("Methyl methacrylate", "metyl metacrylat", "C=C(C)C(=O)OC"), ("Methylamine", "metylamin", "CN"), ("Dimethylamine", "dimetylamin", "CNC"), ("Trimethylamine", "trimetylamin", "CN(C)C"), ("Ethylamine", "etylamin", "CCN"),
     ("Glycine", "glyxin", "NCC(=O)O"), ("Alanine", "alanin", "CC(N)C(=O)O"), ("Valine", "valin", "CC(C)C(N)C(=O)O"), ("Lysine", "lysin", "NCCCCC(N)C(=O)O"), ("Glutamic acid", "axit glutamic", "OC(=O)CCC(N)C(=O)O"), ("Gly-Ala", "glyala dipeptit", "NCC(=O)NC(C)C(=O)O"), ("Urea", "ure", "NC(=O)N"), ("Vinyl chloride", "vinyl clorua", "C=CCl"), ("Acrylonitrile", "acrilonitrin", "C=CC#N"), ("Glucose mạch hở", "glucozo glucose", "O=CC(O)C(O)C(O)C(O)CO"), ("Fructose mạch hở", "fructozo fructose", "OCC(=O)C(O)C(O)C(O)CO"),
+    // hydrocarbon
+    ("Pentane", "pentan", "CCCCC"), ("Hexane", "hexan", "CCCCCC"), ("Heptane", "heptan", "CCCCCCC"), ("Octane", "octan", "CCCCCCCC"), ("Isooctane", "isooctan 2,2,4-trimethylpentane", "CC(C)CC(C)(C)C"), ("cis-But-2-ene", "cis-but-2-en", "C/C=C\\C"), ("trans-But-2-ene", "trans-but-2-en", "C/C=C/C"), ("Pent-1-ene", "pent-1-en", "C=CCCC"), ("Hex-1-ene", "hex-1-en", "C=CCCCC"), ("But-1-yne", "but-1-in", "C#CCC"), ("But-2-yne", "but-2-in", "CC#CC"), ("Vinylacetylene", "vinylaxetilen", "C#CC=C"), ("Ethylbenzene", "etylbenzen", "CCc1ccccc1"), ("Mesitylene", "mesitilen 1,3,5-trimethylbenzene", "Cc1cc(C)cc(C)c1"),
+    // dẫn xuất halogen, alcohol, phenol, ether
+    ("Chloromethane", "methyl chloride metyl clorua", "CCl"), ("Dichloromethane", "diclometan", "ClCCl"), ("Tetrachloromethane", "carbon tetrachloride cacbon tetraclorua", "ClC(Cl)(Cl)Cl"), ("Chloroethane", "ethyl chloride etyl clorua", "CCCl"), ("Iodoform", "", "IC(I)I"), ("1,2-Dibromoethane", "1,2-dibrometan", "BrCCBr"), ("Dichlorodifluoromethane", "cfc-12 freon-12", "FC(F)(Cl)Cl"), ("Allyl chloride", "anlyl clorua 3-chloropropene", "C=CCCl"), ("Benzyl chloride", "benzyl clorua", "ClCc1ccccc1"), ("Lindane", "666 hexachlorane hexachlorocyclohexane", "ClC1C(Cl)C(Cl)C(Cl)C(Cl)C1Cl"), ("DDT", "", "ClC(Cl)(Cl)C(c1ccc(Cl)cc1)c1ccc(Cl)cc1"),
+    ("Butan-1-ol", "ancol butylic", "CCCCO"), ("Butan-2-ol", "ancol sec-butylic", "CCC(C)O"), ("Isobutyl alcohol", "ancol isobutylic 2-methylpropan-1-ol", "CC(C)CO"), ("Isoamyl alcohol", "ancol isoamylic 3-methylbutan-1-ol", "CC(C)CCO"), ("Allyl alcohol", "ancol anlylic prop-2-en-1-ol", "C=CCO"), ("Propane-1,2-diol", "propylene glycol propan-1,2-diol", "CC(O)CO"), ("Propane-1,3-diol", "propan-1,3-diol", "OCCCO"), ("Sorbitol", "sobitol", "OCC(O)C(O)C(O)C(O)CO"), ("Cyclohexanol", "xiclohexanol", "OC1CCCCC1"), ("m-Cresol", "m-crezol", "Oc1cccc(C)c1"), ("Catechol", "", "Oc1ccccc1O"), ("Resorcinol", "rezoxinol", "Oc1cccc(O)c1"), ("1-Naphthol", "alpha-naphthol", "Oc1cccc2ccccc12"), ("2-Naphthol", "beta-naphthol", "Oc1ccc2ccccc2c1"), ("Dimethyl ether", "dimetyl ete", "COC"), ("Ethyl methyl ether", "etyl metyl ete", "CCOC"), ("Anisole", "anisol methyl phenyl ether", "COc1ccccc1"), ("Geraniol", "", "CC(C)=CCC\\C(C)=C\\CO"),
+    // aldehyde, ketone, carboxylic acid
+    ("Propanal", "propionaldehyde andehit propionic", "CCC=O"), ("Butanal", "butyraldehyde andehit butiric", "CCCC=O"), ("Acrolein", "propenal andehit acrylic", "C=CC=O"), ("Glyoxal", "ethanedial andehit oxalic", "O=CC=O"), ("Cinnamaldehyde", "andehit cinamic", "O=C/C=C/c1ccccc1"), ("Vanillin", "vanilin", "O=Cc1ccc(O)c(OC)c1"), ("Citral", "geranial", "CC(C)=CCC\\C(C)=C\\C=O"), ("Butanone", "butan-2-one metyl etyl xeton", "CCC(C)=O"), ("Acetophenone", "axetophenon metyl phenyl xeton", "CC(=O)c1ccccc1"), ("Menthone", "menton", "CC1CCC(C(C)C)C(=O)C1"),
+    ("Butanoic acid", "butyric acid axit butiric", "CCCC(=O)O"), ("Isobutyric acid", "axit isobutiric 2-methylpropanoic acid", "CC(C)C(=O)O"), ("Pentanoic acid", "valeric acid axit valeric", "CCCCC(=O)O"), ("Malonic acid", "axit malonic", "OC(=O)CC(=O)O"), ("Succinic acid", "axit sucxinic", "OC(=O)CCC(=O)O"), ("Maleic acid", "axit maleic", "OC(=O)/C=C\\C(=O)O"), ("Fumaric acid", "axit fumaric", "OC(=O)/C=C/C(=O)O"), ("Tartaric acid", "axit tactric", "OC(=O)C(O)C(O)C(=O)O"), ("Malic acid", "axit malic", "OC(=O)CC(O)C(=O)O"), ("Phthalic acid", "axit phtalic", "OC(=O)c1ccccc1C(=O)O"), ("Cinnamic acid", "axit xinamic", "OC(=O)/C=C/c1ccccc1"), ("Palmitic acid", "axit panmitic", "CCCCCCCCCCCCCCCC(=O)O"), ("Stearic acid", "axit stearic", "CCCCCCCCCCCCCCCCCC(=O)O"), ("Oleic acid", "axit oleic", "CCCCCCCC/C=C\\CCCCCCCC(=O)O"), ("Linoleic acid", "axit linoleic", "CCCCC/C=C\\C/C=C\\CCCCCCCC(=O)O"),
+    // ester
+    ("Methyl acetate", "metyl axetat", "CC(=O)OC"), ("Ethyl formate", "etyl fomat", "O=COCC"), ("Propyl acetate", "propyl axetat", "CC(=O)OCCC"), ("Butyl acetate", "butyl axetat", "CC(=O)OCCCC"), ("Methyl propionate", "metyl propionat methyl propanoate", "CCC(=O)OC"), ("Ethyl butyrate", "etyl butirat ethyl butanoate", "CCCC(=O)OCC"), ("Methyl acrylate", "metyl acrylat", "C=CC(=O)OC"), ("Benzyl acetate", "benzyl axetat", "CC(=O)OCc1ccccc1"), ("Phenyl acetate", "phenyl axetat", "CC(=O)Oc1ccccc1"), ("Methyl benzoate", "metyl benzoat", "COC(=O)c1ccccc1"), ("Methyl salicylate", "metyl salixylat", "COC(=O)c1ccccc1O"), ("Geranyl acetate", "geranyl axetat", "CC(C)=CCC\\C(C)=C\\COC(C)=O"),
+    // amine, amino acid
+    ("Diethylamine", "dietylamin", "CCNCC"), ("Triethylamine", "trietylamin", "CCN(CC)CC"), ("Ethylmethylamine", "etylmetylamin N-methylethanamine", "CCNC"), ("Propylamine", "propylamin", "CCCN"), ("Isopropylamine", "isopropylamin propan-2-amine", "CC(C)N"), ("Hexamethylenediamine", "hexametylendiamin", "NCCCCCCN"), ("Benzylamine", "benzylamin", "NCc1ccccc1"), ("N-Methylaniline", "N-metylanilin", "CNc1ccccc1"), ("p-Toluidine", "p-toluidin", "Cc1ccc(N)cc1"), ("2,4,6-Tribromoaniline", "2,4,6-tribromanilin", "Nc1c(Br)cc(Br)cc1Br"), ("Leucine", "leuxin", "CC(C)CC(N)C(=O)O"), ("Serine", "serin", "OCC(N)C(=O)O"), ("Phenylalanine", "phenylalanin", "OC(=O)C(N)Cc1ccccc1"), ("Tyrosine", "tyrosin", "OC(=O)C(N)Cc1ccc(O)cc1"), ("ε-Aminocaproic acid", "epsilon-aminocaproic acid axit aminocaproic 6-aminohexanoic acid", "NCCCCCC(=O)O"), ("ω-Aminoenanthic acid", "omega-aminoenanthic acid axit aminoenantoic 7-aminoheptanoic acid", "NCCCCCCC(=O)O"), ("Caprolactam", "", "O=C1CCCCCN1"), ("Nicotine", "nicotin", "CN1CCCC1c1cccnc1"),
 ];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -22,9 +34,10 @@ pub enum Kieu { Khung, Gon, Du }
 #[derive(Clone, Debug)]
 struct Nt { ten: String, h: i32, q: i32, thom: bool, moc: bool, nb: Vec<(usize, u8)> }
 #[derive(Clone, Debug, Default)]
-pub struct Pt { a: Vec<Nt>, vong: Vec<Vec<usize>> }
+/// `hinh`: liên kết đôi có dạng hình học, [x, a, b, y] với x–a=b–y, kèm cùng phía hay khác phía.
+pub struct Pt { a: Vec<Nt>, vong: Vec<Vec<usize>>, hinh: Vec<([usize; 4], bool)> }
 
-fn gon(s: &str) -> String {
+pub fn gon(s: &str) -> String {
     s.to_lowercase().chars().filter_map(|c| { for (b, v) in [('a', "áàảãạăắằẳẵặâấầẩẫậ"), ('e', "éèẻẽẹêếềểễệ"), ('i', "íìỉĩị"), ('o', "óòỏõọôốồổỗộơớờởỡợ"), ('u', "úùủũụưứừửữự"), ('y', "ýỳỷỹỵ"), ('d', "đ")] { if v.contains(c) { return Some(b); } } if matches!(c, ' ' | '-' | ',') { None } else { Some(c) } }).collect()
 }
 /// Tìm theo tên, không phân biệt dấu, hoa thường, khoảng trắng.
@@ -32,22 +45,29 @@ pub fn tim(s: &str) -> Option<&'static str> {
     let q = gon(&crate::chu::compose(s)); if q.is_empty() { return None; } if let Some(c) = CHAT.iter().find(|c| gon(c.0) == q) { return Some(c.2); }
     CHAT.iter().find(|c| { let w: Vec<&str> = c.1.split(' ').collect(); (0..w.len()).any(|i| (i + 1..=w.len()).any(|j| gon(&w[i..j].join("")) == q && !["axit", "ancol", "andehit", "mach", "vong"].contains(&q.as_str()))) }).map(|c| c.2)
 }
+/// Nhóm chất hữu cơ theo nhóm chức, đánh số như `hopchat::LOP`.
+pub fn lop(sm: &str) -> usize {
+    let Ok(p) = Pt::doc(sm) else { return 6 }; let co = |t: &str| p.a.iter().any(|a| a.ten == t); let oxo = |i: usize| p.a[i].ten == "C" && p.a[i].nb.iter().any(|b| b.1 == 2 && p.a[b.0].ten == "O"); let c = |t: &str| (0..p.a.len()).filter(|&i| p.a[i].ten == t).collect::<Vec<_>>();
+    if co("S") || c("N").iter().any(|&i| p.a[i].nb.iter().any(|b| p.a[b.0].ten == "O" || b.1 > 1) || p.trong_vong(i)) { return 6; } if co("N") { return 5; }
+    if c("O").iter().any(|&o| p.a[o].nb.len() == 2 && p.a[o].nb.iter().any(|b| oxo(b.0))) { return 3; } if (0..p.a.len()).any(oxo) { return 2; } if p.a.iter().all(|a| a.ten == "C") { 0 } else { 1 }
+}
 impl Pt {
     pub fn doc(s: &str) -> Result<Pt, String> {
-        let sai = || format!("Không có chất \"{s}\". Nhập tên khác hoặc mã SMILES, ví dụ CC(=O)O"); let c: Vec<char> = s.trim().chars().collect(); let mut p = Pt::default(); let mut st: Vec<usize> = vec![]; let mut last: Option<usize> = None; let mut bond = 0u8; let mut mo: std::collections::HashMap<u32, (usize, u8)> = Default::default(); let mut i = 0;
+        let sai = || format!("Không có chất \"{s}\". Nhập tên khác hoặc mã SMILES, ví dụ CC(=O)O"); let c: Vec<char> = s.trim().chars().collect(); let mut p = Pt::default(); let mut st: Vec<usize> = vec![]; let mut last: Option<usize> = None; let mut bond = 0u8; let mut nghieng = 0i8; let mut dx: Vec<(usize, usize, i8)> = vec![]; let mut mo: std::collections::HashMap<u32, (usize, u8)> = Default::default(); let mut i = 0;
         while i < c.len() {
             let q = c[i]; i += 1; let mut nt: Option<Nt> = None;
             match q {
-                '(' => { st.push(last.ok_or_else(sai)?); } ')' => last = Some(st.pop().ok_or_else(sai)?), '-' => bond = 1, '=' => bond = 2, '#' | '≡' => bond = 3, ':' | '/' | '\\' => {}
+                '(' => { st.push(last.ok_or_else(sai)?); } ')' => last = Some(st.pop().ok_or_else(sai)?), '-' => bond = 1, '=' => bond = 2, '#' | '≡' => bond = 3, ':' => {} '/' => nghieng = 1, '\\' => nghieng = -1, '*' => nt = Some(Nt { ten: "*".into(), h: 0, q: 0, thom: false, moc: true, nb: vec![] }),
                 '0'..='9' | '%' => { let n = if q == '%' { let n = c.get(i..i + 2).and_then(|v| v.iter().collect::<String>().parse().ok()).ok_or_else(sai)?; i += 2; n } else { q as u32 - 48 }; let a = last.ok_or_else(sai)?; if let Some((b, o)) = mo.remove(&n) { if a == b || p.a[a].nb.iter().any(|x| x.0 == b) { return Err(sai()); } let o = bond.max(o); p.noi(a, b, o); } else { mo.insert(n, (a, bond)); } bond = 0; }
                 '[' => { let j = c[i..].iter().position(|q| *q == ']').ok_or_else(sai)? + i; let v: Vec<char> = c[i..j].iter().copied().filter(|q| *q != '@').collect(); i = j + 1; let mut k = 0; while k < v.len() && v[k].is_ascii_digit() { k += 1; } let f = *v.get(k).ok_or_else(sai)?; k += 1; let mut t = f.to_ascii_uppercase().to_string(); if f.is_ascii_uppercase() && v.get(k).is_some_and(|q| q.is_ascii_lowercase()) { t.push(v[k]); k += 1; }
                     let mut h = 0; if v.get(k) == Some(&'H') { k += 1; h = 1; if let Some(d) = v.get(k).and_then(|q| q.to_digit(10)) { h = d as i32; k += 1; } } let mut e = 0; if let Some(g) = v.get(k).filter(|q| matches!(q, '+' | '-')) { let m = v.get(k + 1).and_then(|q| q.to_digit(10)).unwrap_or(1) as i32; e = if *g == '+' { m } else { -m }; } nt = Some(Nt { ten: t, h, q: e, thom: f.is_ascii_lowercase(), moc: true, nb: vec![] }); }
                 'C' if c.get(i) == Some(&'l') => { i += 1; nt = Some(moi("Cl", false)); } 'B' if c.get(i) == Some(&'r') => { i += 1; nt = Some(moi("Br", false)); }
                 'C' | 'N' | 'O' | 'S' | 'P' | 'F' | 'I' | 'B' | 'R' | 'X' => nt = Some(moi(&q.to_string(), false)), 'c' | 'n' | 'o' | 's' => nt = Some(moi(&q.to_ascii_uppercase().to_string(), true)), _ => return Err(sai()),
             }
-            if let Some(n) = nt { p.a.push(n); let b = p.a.len() - 1; if let Some(a) = last { p.noi(a, b, bond); } last = Some(b); bond = 0; if p.a.len() > 80 { return Err("Phân tử quá lớn".into()); } }
+            if let Some(n) = nt { p.a.push(n); let b = p.a.len() - 1; if let Some(a) = last { p.noi(a, b, bond); if nghieng != 0 { dx.push((a, b, nghieng)); } } last = Some(b); bond = 0; nghieng = 0; if p.a.len() > 80 { return Err("Phân tử quá lớn".into()); } }
         }
         if p.a.is_empty() || !st.is_empty() || !mo.is_empty() { return Err(sai()); } p.tim_vong(); if !p.kekule() { return Err(sai()); }
+        for a in 0..p.a.len() { for &(b, o) in &p.a[a].nb { if o != 2 || b < a || p.cong_vong(a, b) { continue; } let phia = |i: usize| dx.iter().find_map(|d| if d.0 == i { Some((d.1, d.2)) } else if d.1 == i { Some((d.0, -d.2)) } else { None }); if let (Some(x), Some(y)) = (phia(a), phia(b)) { p.hinh.push(([x.0, a, b, y.0], x.1 == y.1)); } } }
         for i in 0..p.a.len() { let v: i32 = p.a[i].nb.iter().map(|b| b.1 as i32).sum(); if p.a[i].moc { continue; } let hoa: &[i32] = match p.a[i].ten.as_str() { "C" => &[4], "N" => &[3, 5], "O" => &[2], "S" => &[2, 4, 6], "P" => &[3, 5], "B" => &[3], _ => &[1] }; p.a[i].h = hoa.iter().find(|h| **h >= v).map(|h| h - v).ok_or_else(|| format!("{} có quá nhiều liên kết", p.a[i].ten))?; }
         Ok(p)
     }
@@ -71,7 +91,10 @@ impl Pt {
     fn trong_vong(&self, i: usize) -> bool { self.vong.iter().any(|r| r.contains(&i)) }
     fn cong_vong(&self, a: usize, b: usize) -> bool { self.vong.iter().any(|r| r.contains(&a) && r.contains(&b)) }
     /// Thêm mọi H thành nguyên tử riêng.
-    fn them_h(&mut self) { for i in 0..self.a.len() { for _ in 0..self.a[i].h { self.a.push(Nt { ten: "H".into(), h: 0, q: 0, thom: false, moc: true, nb: vec![] }); let b = self.a.len() - 1; self.noi(i, b, 1); } self.a[i].h = 0; } }
+    fn them_h(&mut self) { for i in 0..self.a.len() { self.tach_h(i); } }
+    /// H ở hai đầu liên kết đôi viết riêng để thấy dạng cis, trans.
+    fn them_h_hinh(&mut self) { let v: Vec<usize> = self.hinh.iter().flat_map(|q| [q.0[1], q.0[2]]).collect(); for i in v { self.tach_h(i); } }
+    fn tach_h(&mut self, i: usize) { { for _ in 0..self.a[i].h { self.a.push(Nt { ten: "H".into(), h: 0, q: 0, thom: false, moc: true, nb: vec![] }); let b = self.a.len() - 1; self.noi(i, b, 1); } self.a[i].h = 0; } }
 }
 fn moi(t: &str, thom: bool) -> Nt { Nt { ten: t.into(), h: 0, q: 0, thom, moc: false, nb: vec![] } }
 
@@ -99,18 +122,22 @@ impl Xep<'_> {
     }
     fn nhanh(&mut self, tu: usize, i: usize, t: f32, len: bool) -> bool {
         self.at[i] = Some(cong(self.at[tu].unwrap(), huong(t), DAI)); if self.p.trong_vong(i) { return self.vong(i, t); }
-        let mut con: Vec<(usize, u8)> = self.p.a[i].nb.iter().copied().filter(|b| b.0 != tu).collect(); if con.is_empty() { return true; } con.sort_by_key(|b| std::cmp::Reverse(self.co(b.0, i))); let ba = self.p.a[i].nb.iter().any(|b| b.1 == 3) || self.p.a[i].nb.iter().filter(|b| b.1 == 2).count() == 2 && con.len() == 1; let mut s = if len { 1.0 } else { -1.0 }; if self.thu && self.rng.f() < 0.4 { s = -s; } let g = PI / 3.0;
+        let mut con: Vec<(usize, u8)> = self.p.a[i].nb.iter().copied().filter(|b| b.0 != tu).collect(); if con.is_empty() { return true; } con.sort_by_key(|b| std::cmp::Reverse(self.co(b.0, i))); let ba = self.p.a[i].nb.iter().any(|b| b.1 == 3) || self.p.a[i].nb.iter().filter(|b| b.1 == 2).count() == 2 && con.len() == 1; let mut s = if len { 1.0 } else { -1.0 }; if self.thu && self.rng.f() < 0.4 && (self.p.hinh.is_empty() || self.p.hinh.iter().any(|q| q.0[1] == i || q.0[2] == i)) { s = -s; } let g = PI / 3.0;
         let v: Vec<f32> = match con.len() { 1 if ba => vec![0.0], 1 => vec![s * g], 2 => vec![s * g, -s * g], 3 => vec![s * g, -s * g * 0.5 - s * 0.35, -s * g * 1.6], _ => (0..con.len()).map(|k| -2.0 + 4.0 * k as f32 / (con.len() - 1) as f32).collect() };
         let mut ok = true; for (k, (b, _)) in con.iter().enumerate() { if self.at[*b].is_some() { return false; } let a = if con.len() == 3 { match k { 0 => t + s * g, 1 => t - s * PI / 6.0, _ => t - s * 2.0 * PI / 3.0 } } else { t + v[k] }; ok &= self.nhanh(i, *b, a, s < 0.0); } ok
     }
 }
 fn va(p: &Pt, at: &[P]) -> f32 { let mut c = 0.0; for i in 0..at.len() { for j in i + 1..at.len() { if p.a[i].nb.iter().any(|b| b.0 == j) { continue; } let d = crate::geo::dist(at[i], at[j]); if d < DAI * 0.72 { c += (DAI * 0.72 - d) / DAI; } } } c }
+/// Số liên kết đôi vẽ sai phía cis, trans.
+fn sai_phia(p: &Pt, at: &[P]) -> usize { p.hinh.iter().filter(|(q, cung)| { let [x, a, b, y] = q.map(|i| at[i]); let u = [b[0] - a[0], b[1] - a[1]]; let f = |p: P, o: P| u[0] * (p[1] - o[1]) - u[1] * (p[0] - o[0]); (f(x, a) * f(y, b) > 0.0) != *cung }).count() }
 fn dau_mach(p: &Pt) -> (usize, Vec<usize>) {
     // đường dài nhất theo nguyên tử nặng, ưu tiên nhiều C
     let xa = |s: usize| { let mut d: Vec<Option<(i32, usize)>> = vec![None; p.a.len()]; d[s] = Some((0, s)); let mut st = vec![s]; let mut best = (0, s); while let Some(x) = st.pop() { let dx = d[x].unwrap().0; if dx > best.0 { best = (dx, x); } for b in &p.a[x].nb { if d[b.0].is_none() && p.a[b.0].ten != "H" { d[b.0] = Some((dx + if p.a[b.0].ten == "C" { 20 } else if b.1 == 1 { 19 } else { 12 }, x)); st.push(b.0); } } } let mut v = vec![best.1]; while *v.last().unwrap() != s { v.push(d[*v.last().unwrap()].unwrap().1); } v };
     let s = (0..p.a.len()).find(|&i| p.a[i].ten != "H").unwrap_or(0); let a = xa(s); let b = xa(a[0]); (b[0], b)
 }
-fn xep(p: &Pt) -> Result<Vec<P>, String> {
+fn xep(p: &Pt) -> Result<Vec<P>, String> { xep_chon(p, &|_| 0.0) }
+/// `phat`: điểm trừ thêm cho mỗi cách xếp, như chữ đè lên nhau.
+fn xep_chon(p: &Pt, phat: &dyn Fn(&[P]) -> f32) -> Result<Vec<P>, String> {
     let mut best: Option<(f32, Vec<P>)> = None;
     for t in 0..60u32 {
         let mut x = Xep { p, at: vec![None; p.a.len()], rng: Rng(977 + t * 7919), thu: t > 0 };
@@ -120,9 +147,9 @@ fn xep(p: &Pt) -> Result<Vec<P>, String> {
         } else {
             let (s, _) = dau_mach(p); x.at[s] = Some([0.0; 2]); let con: Vec<usize> = p.a[s].nb.iter().map(|b| b.0).collect(); let mut ok = true; let heavy = con.iter().position(|b| p.a[*b].ten != "H"); if let Some(k) = heavy { let ba = p.a[s].nb[k].1 == 3; ok &= x.nhanh(s, con[k], if ba { 0.0 } else { -PI / 6.0 }, true); } let rest: Vec<usize> = con.iter().copied().filter(|b| x.at[*b].is_none()).collect(); let m = rest.len(); for (j, b) in rest.iter().enumerate() { let a = if heavy.is_some() { PI - PI / 6.0 + (j as f32 - (m as f32 - 1.0) / 2.0) * if m == 3 { PI / 2.0 } else { 2.0 * PI / 3.0 } } else { TAU * j as f32 / m as f32 }; ok &= x.nhanh(s, *b, a, j % 2 == 0); } ok
         };
-        if x.at.iter().any(|a| a.is_none()) { if ok { return Err("Vẽ riêng từng phân tử".into()); } continue; } let v: Vec<P> = x.at.iter().map(|a| a.unwrap()).collect(); let c = va(p, &v) + if ok { 0.0 } else { 100.0 }; if best.as_ref().is_none_or(|b| c < b.0 - 1e-3) { best = Some((c, v)); } if c < 1e-3 { break; }
+        if x.at.iter().any(|a| a.is_none()) { if ok { return Err("Vẽ riêng từng phân tử".into()); } continue; } let v: Vec<P> = x.at.iter().map(|a| a.unwrap()).collect(); let c = va(p, &v) + if ok { 0.0 } else { 100.0 } + 20.0 * sai_phia(p, &v) as f32 + phat(&v); if best.as_ref().is_none_or(|b| c < b.0 - 1e-3) { best = Some((c, v)); } if c < 1e-3 { break; }
     }
-    match best { Some((c, v)) if c < 50.0 => Ok(v), _ => Err("Chưa vẽ được loại vòng này".into()) }
+    match best { Some((c, v)) if c < 20.0 => Ok(v), _ => Err("Chưa vẽ được loại vòng này".into()) }
 }
 
 /// Nhãn một nhóm: các mảnh ký tự, mảnh nào là nguyên tử mang liên kết.
@@ -135,7 +162,7 @@ impl Nhom {
     /// Chữ, bề rộng, và tâm của nguyên tử mang liên kết tính từ mép trái.
     fn chu(&self) -> (Chu, f32, f32, f32) {
         let mut v: Chu = vec![]; let n = self.xuoi.len(); let mut tam = 0.0; let mut day = 0.0; let ord: Vec<usize> = if self.nguoc { (0..n).rev().collect() } else { (0..n).collect() };
-        for i in ord { let (t, k) = &self.xuoi[i]; let x0 = viet(&v, CHU).1; if let Some(e) = t.strip_prefix('^') { v.extend(e.chars().map(|c| (c, 0.6, -0.5))); continue; } v.extend(t.chars().map(|c| (c, 1.0, 0.0))); if i == self.neo { let x1 = viet(&v, CHU).1; tam = (x0 + x1) / 2.0; day = (x1 - x0) / 2.0; } if *k > 1 { v.extend(k.to_string().chars().map(|c| (c, 0.62, 0.22))); } }
+        for i in ord { let (t, k) = &self.xuoi[i]; let x0 = viet(&v, CHU).1; if let Some(e) = t.strip_prefix('^') { v.extend(e.chars().map(|c| (c, 0.6, -0.5))); continue; } v.extend(t.chars().map(|c| if c.is_ascii_digit() { (c, 0.62, 0.22) } else { (c, 1.0, 0.0) })); if i == self.neo { let x1 = viet(&v, CHU).1; tam = (x0 + x1) / 2.0; day = (x1 - x0) / 2.0; } if *k > 1 { v.extend(k.to_string().chars().map(|c| (c, 0.62, 0.22))); } }
         let w = viet(&v, CHU).1; (v, w, tam, day)
     }
 }
@@ -158,13 +185,35 @@ fn gop(p: &Pt, cc: bool) -> (Pt, Vec<Nhom>) {
         let neo = v.iter().position(|q| q.0 == "C").unwrap(); bo[o] = true; a[i].nb.retain(|b| b.0 != o); nh[i] = Nhom { xuoi: v, neo, nguoc: false, goc };
     }
     let mut idx = vec![usize::MAX; n]; let mut k = 0; for i in 0..n { if !bo[i] { idx[i] = k; k += 1; } } let a2: Vec<Nt> = (0..n).filter(|i| !bo[*i]).map(|i| { let mut q = a[i].clone(); q.nb.retain(|b| !bo[b.0]); for b in &mut q.nb { b.0 = idx[b.0]; } q }).collect();
-    (Pt { a: a2, vong: p.vong.iter().map(|r| r.iter().map(|x| idx[*x]).collect()).collect() }, (0..n).filter(|i| !bo[*i]).map(|i| { let mut q = nh[i].clone(); if q.goc != usize::MAX { q.goc = idx[q.goc]; } q }).collect())
+    (Pt { a: a2, vong: p.vong.iter().map(|r| r.iter().map(|x| idx[*x]).collect()).collect(), hinh: p.hinh.iter().map(|q| (q.0.map(|x| if idx[x] == usize::MAX { p.a[x].nb.iter().map(|b| idx[b.0]).find(|b| *b != usize::MAX && *b != idx[q.0[1]] && *b != idx[q.0[2]]).unwrap_or(0) } else { idx[x] }), q.1)).collect() }, (0..n).filter(|i| !bo[*i]).map(|i| { let mut q = nh[i].clone(); if q.goc != usize::MAX { q.goc = idx[q.goc]; } q }).collect())
+}
+/// Bỏ các nút đã gộp vào nút khác.
+fn bot(p: Pt, nh: Vec<Nhom>, bo: &[bool]) -> (Pt, Vec<Nhom>) {
+    let mut idx = vec![usize::MAX; p.a.len()]; let mut k = 0; for i in 0..p.a.len() { if !bo[i] { idx[i] = k; k += 1; } } let giu = |i: &usize| !bo[*i];
+    let a = (0..p.a.len()).filter(giu).map(|i| { let mut q = p.a[i].clone(); q.nb.retain(|b| !bo[b.0]); for b in &mut q.nb { b.0 = idx[b.0]; } q }).collect(); let n2 = (0..p.a.len()).filter(giu).map(|i| { let mut q = nh[i].clone(); if q.goc != usize::MAX { q.goc = idx[q.goc]; } q }).collect();
+    (Pt { a, vong: p.vong.iter().map(|r| r.iter().map(|i| idx[*i]).collect()).collect(), hinh: p.hinh.iter().map(|q| (q.0.map(|i| idx[i]), q.1)).collect() }, n2)
+}
+/// Kiểu thu gọn: dãy CH2 dài ở mạch hở viết thành [CH2]n; nhánh cạnh vòng hoặc cạnh liên kết đôi cis, trans viết liền một cụm như CH2OH, [CH2]7COOH, CH(CH3)2.
+fn rut_ch2((mut p, mut nh): (Pt, Vec<Nhom>)) -> (Pt, Vec<Nhom>) {
+    let n = p.a.len(); let mut bo = vec![false; n]; let ch2 = |nh: &[Nhom], i: usize| nh[i].xuoi.len() == 2 && nh[i].xuoi[0].0 == "C" && nh[i].xuoi[1] == ("H".to_string(), 2); let tru = p.hinh.iter().flat_map(|q| q.0).collect::<Vec<_>>();
+    if tru.is_empty() && p.vong.is_empty() {
+        for s in 0..n { if bo[s] || !ch2(&nh, s) || p.a[s].nb.len() != 2 || p.a[s].nb.iter().any(|b| b.1 != 1) { continue; } let mut v = vec![s]; let mut dau = [usize::MAX; 2];
+            for (k, b) in p.a[s].nb.clone().into_iter().enumerate() { let (mut truoc, mut x) = (s, b.0); while ch2(&nh, x) && p.a[x].nb.len() == 2 && p.a[x].nb.iter().all(|b| b.1 == 1) { v.push(x); let y = p.a[x].nb.iter().map(|b| b.0).find(|b| *b != truoc).unwrap(); truoc = x; x = y; } dau[k] = x; if k == 0 { v.reverse(); } }
+            if v.len() < 5 { continue; } let cuoi = [v[0], v[v.len() - 1]]; for &x in &v { bo[x] = x != s; } p.a[s].nb = vec![(dau[0], 1), (dau[1], 1)]; for k in 0..2 { for b in &mut p.a[dau[k]].nb { if cuoi.contains(&b.0) { b.0 = s; } } } nh[s] = Nhom { xuoi: vec![("[CH2]".into(), v.len() as i32)], neo: 0, nguoc: false, goc: usize::MAX }; }
+        return bot(p, nh, &bo);
+    }
+    let mut dau: Vec<usize> = p.hinh.iter().flat_map(|q| [q.0[1], q.0[2]]).collect(); dau.extend((0..n).filter(|i| p.trong_vong(*i))); let ch3 = |nh: &[Nhom], i: usize| nh[i].xuoi.len() == 2 && nh[i].xuoi[0].0 == "C" && nh[i].xuoi[1] == ("H".to_string(), 3);
+    for &c in &dau { for (s, _) in p.a[c].nb.clone() { if dau.contains(&s) || p.a[s].ten == "H" || p.a[s].ten == "*" || p.a[c].nb.iter().any(|b| b.0 == s && b.1 != 1) || nh[s].goc != usize::MAX { continue; } let mut metyl = vec![]; let mut v = vec![s]; let mut truoc = c; let mut thang = true;
+        loop { let x = v[v.len() - 1]; let con: Vec<(usize, u8)> = p.a[x].nb.iter().copied().filter(|b| b.0 != truoc).collect(); match con.as_slice() { [] => break, [_, _, ..] if con.iter().all(|b| b.1 == 1 && ch3(&nh, b.0) && p.a[b.0].nb.len() == 1) => { metyl = con.iter().map(|b| b.0).collect(); break; } [(y, 1)] if !dau.contains(y) && p.a[*y].ten != "*" && nh[*y].goc == usize::MAX && nh[x].goc == usize::MAX => { truoc = x; v.push(*y); } _ => { thang = false; break; } } }
+        if !thang || v.len() + metyl.len() < 2 { continue; } let mut x: Vec<(String, i32)> = vec![]; let mut i = 0; while i < v.len() { let mut k = i; while k < v.len() && ch2(&nh, v[k]) { k += 1; } if k - i >= 3 { x.push(("[CH2]".into(), (k - i) as i32)); i = k; } else { x.extend(nh[v[i]].xuoi.clone()); i += 1; } }
+        if !metyl.is_empty() { x.push(("(CH3)".into(), metyl.len() as i32)); } for q in v[1..].iter().chain(&metyl) { bo[*q] = true; } nh[s] = Nhom { xuoi: x, neo: 0, nguoc: false, goc: usize::MAX }; } }
+    bot(p, nh, &bo)
 }
 /// Mạch hở viết trên dòng: mạch chính nằm ngang, nhánh lên xuống.
 fn ngang(p: &Pt, nh: &[Nhom], b: &mut But) -> bool {
     let n = p.a.len(); let tinh: Vec<(Chu, f32, f32, f32)> = nh.iter().map(|q| q.chu()).collect(); let (_, mut m) = dau_mach(p); if p.a[m[0]].ten == "O" && p.a[*m.last().unwrap()].ten != "O" { m.reverse(); } let phai = |v: &[usize]| { let z = &p.a[v[v.len() - 1]]; (nh[v[v.len() - 1]].xuoi.len() > 2) as i32 * 2 + (z.ten != "C") as i32 }; let mut r = m.clone(); r.reverse(); if phai(&r) > phai(&m) || phai(&r) == phai(&m) && r[0] < m[0] { m = r; }
     let fo = |i: usize| nh[i].xuoi.len() > 2 && nh[i].xuoi[0].0 == "H" && nh[i].xuoi[1].0 == "C"; if fo(*m.last().unwrap()) && !fo(m[0]) { m.reverse(); }
-    let mut nh = nh.to_vec(); let k = m.len(); let mut tinh = tinh; if k > 1 && nh[m[0]].xuoi.len() > 1 && (p.a[m[0]].ten != "C" || nh[m[0]].xuoi.len() > 2 && nh[m[0]].goc == usize::MAX) { let q = &mut nh[m[0]]; if q.xuoi[0].0 != "H" || q.xuoi.len() > 3 { q.nguoc = true; } if q.xuoi.len() == 3 && q.xuoi[1].0 == "H" && q.xuoi[0].0 == "C" { *q = Nhom { xuoi: vec![("O".into(), 1), ("H".into(), 1), ("C".into(), 1)], neo: 2, nguoc: false, goc: usize::MAX }; } tinh[m[0]] = q.chu(); }
+    let mut nh = nh.to_vec(); let k = m.len(); let mut tinh = tinh; if k > 1 && nh[m[0]].xuoi.len() > 1 && (p.a[m[0]].ten != "C" || nh[m[0]].xuoi.len() > 2 && nh[m[0]].goc == usize::MAX) { let q = &mut nh[m[0]]; if q.xuoi[0].0 != "H" || q.xuoi.len() > 3 { q.nguoc = true; } if q.xuoi.len() == 3 && q.xuoi[1].0 == "H" && q.xuoi[0].0 == "C" && q.xuoi[2].0 == "O" { *q = Nhom { xuoi: vec![("O".into(), 1), ("H".into(), 1), ("C".into(), 1)], neo: 2, nguoc: false, goc: usize::MAX }; } tinh[m[0]] = q.chu(); }
     for i in 1..k { if nh[m[i]].goc == m[i - 1] { nh[m[i]].nguoc = true; tinh[m[i]] = nh[m[i]].chu(); } }
     'thu: for bond in [34.0f32, 62.0, 92.0, 130.0, 175.0] {
         let mut at = vec![[f32::NAN; 2]; n]; let mut x = 0.0; let mut noi: Vec<(P, P, u8)> = vec![]; let o = |a: usize, b: usize| p.a[a].nb.iter().find(|q| q.0 == b).map_or(1, |q| q.1);
@@ -187,13 +236,21 @@ fn chu(b: &mut But, t: &Chu, at: P) { let m = 0.85f32.min(CHU * 0.082 / b.pen.ba
 
 /// Vẽ công thức, góc trên trái ở gốc toạ độ.
 pub fn ve(s: &str, kieu: Kieu, vong_tron: bool, pen: Pen) -> Result<Vec<Seg>, String> {
-    let sm = tim(s).unwrap_or(s); let goc0 = Pt::doc(sm)?; let mut b = But::new(Pen { base: pen.base.min(6.0), ..pen }, true); let ho = goc0.vong.is_empty();
+    let sm = tim(s).unwrap_or(s); let mut goc0 = Pt::doc(sm)?; if kieu == Kieu::Gon { goc0.them_h_hinh(); } let goc0 = goc0; let mut b = But::new(Pen { base: pen.base.min(6.0), ..pen }, true); let ho = goc0.vong.is_empty();
     let khung1 = kieu == Kieu::Khung && goc0.a.iter().filter(|a| a.ten == "C").count() > 1;
-    let (p, nh) = if kieu == Kieu::Du { let mut q = goc0.clone(); q.them_h(); let nh = q.a.iter().map(|a| nhom(&a.ten, 0, a.q)).collect::<Vec<_>>(); (q, nh) } else if khung1 { if ho { (goc0.clone(), goc0.a.iter().map(|a| nhom(&a.ten, a.h, a.q)).collect()) } else { let mut q = gop(&goc0, false); let co: Vec<bool> = q.0.a.iter().map(|_| true).collect(); let _ = co; q.1.iter_mut().zip(&q.0.a).for_each(|(n, a)| if a.ten == "C" && a.nb.len() > 1 && n.xuoi.len() <= 2 { n.neo = 0; }); q } } else { gop(&goc0, true) };
-    if ho && !khung1 && ngang(&p, &nh, &mut b) { return Ok(don(b.out)); }
-    let at = xep(&p)?; let an = |i: usize| { let a = &p.a[i]; a.ten == "C" && a.q == 0 && kieu != Kieu::Du && (p.trong_vong(i) || (khung1 && nh[i].xuoi.len() <= 2 && !(a.nb.len() == 1 && !ho && nh[i].xuoi.len() > 1) && !nh[i].xuoi.iter().any(|q| q.0 == "O"))) };
+    let (p, nh) = if kieu == Kieu::Du { let mut q = goc0.clone(); q.them_h(); let nh = q.a.iter().map(|a| nhom(&a.ten, 0, a.q)).collect::<Vec<_>>(); (q, nh) } else if khung1 { if ho { (goc0.clone(), goc0.a.iter().map(|a| nhom(&a.ten, a.h, a.q)).collect()) } else { let mut q = gop(&goc0, false); let co: Vec<bool> = q.0.a.iter().map(|_| true).collect(); let _ = co; q.1.iter_mut().zip(&q.0.a).for_each(|(n, a)| if a.ten == "C" && a.nb.len() > 1 && n.xuoi.len() <= 2 { n.neo = 0; }); q } } else { rut_ch2(gop(&goc0, true)) };
+    if ho && !khung1 && goc0.hinh.is_empty() && ngang(&p, &nh, &mut b) { return Ok(don(b.out)); }
+    // liên kết đôi cis, trans đặt nằm ngang, liên kết dài hơn cho đủ chỗ chữ
+    let at = if let (Some((q, _)), true) = (p.hinh.first(), ho && !khung1) {
+        let k = if kieu == Kieu::Gon { 1.25 } else { 1.0 }; let xoay = |at: &[P]| -> Vec<P> { let t = -goc(at[q[1]], at[q[2]]); let t = if t.cos() < 0.0 { t + PI } else { t }; let (s, c) = t.sin_cos(); at.iter().map(|a| [(a[0] * c - a[1] * s) * k, (a[0] * s + a[1] * c) * k]).collect() };
+        // khung chữ của từng nút, chữ quay về phía không có liên kết
+        let hop = |at: &[P], i: usize| { let u = p.a[i].nb.iter().map(|b| at[b.0][0] - at[i][0]).sum::<f32>(); let mut q = nh[i].clone(); q.nguoc = u > 0.3 * DAI && q.xuoi.len() > 1; let (_, w, m, _) = q.chu(); [at[i][0] - m, at[i][1] - CHU / 2.0, at[i][0] - m + w, at[i][1] + CHU / 2.0] };
+        let de = |at: &[P]| { let at = xoay(at); let h: Vec<[f32; 4]> = (0..at.len()).map(|i| hop(&at, i)).collect(); let mut n = 0; for i in 0..h.len() { for j in i + 1..h.len() { if h[i][0] < h[j][2] && h[j][0] < h[i][2] && h[i][1] < h[j][3] && h[j][1] < h[i][3] { n += 1; } } } n as f32 * 0.5 };
+        xoay(&if kieu == Kieu::Gon { xep_chon(&p, &de)? } else { xep(&p)? })
+    } else { xep(&p)? };
+    let an = |i: usize| { let a = &p.a[i]; a.ten == "*" || a.ten == "C" && a.q == 0 && kieu != Kieu::Du && (p.trong_vong(i) || (khung1 && nh[i].xuoi.len() <= 2 && !(a.nb.len() == 1 && !ho && nh[i].xuoi.len() > 1) && !nh[i].xuoi.iter().any(|q| q.0 == "O"))) };
     // hướng chữ: chìa ra phía không có liên kết
-    let mut nhan: Vec<Option<(Chu, f32, f32, f32)>> = vec![]; for i in 0..p.a.len() { if an(i) { nhan.push(None); continue; } let mut q = nh[i].clone(); let u = p.a[i].nb.iter().fold(0.0, |s, b| s + (at[b.0][0] - at[i][0]) / DAI); if u > 0.3 && q.xuoi.len() > 1 { q.nguoc = true; if q.xuoi.len() == 3 && q.xuoi[1].0 == "H" { q = Nhom { xuoi: vec![("O".into(), 1), ("H".into(), 1), ("C".into(), 1)], neo: 2, nguoc: false, goc: usize::MAX }; } } nhan.push(Some(q.chu())); }
+    let mut nhan: Vec<Option<(Chu, f32, f32, f32)>> = vec![]; for i in 0..p.a.len() { if an(i) { nhan.push(None); continue; } let mut q = nh[i].clone(); let u = p.a[i].nb.iter().fold(0.0, |s, b| s + (at[b.0][0] - at[i][0]) / DAI); if u > 0.3 && q.xuoi.len() > 1 { q.nguoc = true; if q.xuoi.len() == 3 && q.xuoi[1].0 == "H" && q.xuoi[2].0 == "O" { q = Nhom { xuoi: vec![("O".into(), 1), ("H".into(), 1), ("C".into(), 1)], neo: 2, nguoc: false, goc: usize::MAX }; } } nhan.push(Some(q.chu())); }
     let thom: Vec<&Vec<usize>> = p.vong.iter().filter(|r| vong_tron && r.len() == 6 && r.iter().all(|a| p.a[*a].thom && p.a[*a].ten == "C" || p.a[*a].thom && p.a[*a].ten == "N") && r.iter().all(|a| p.a[*a].nb.iter().any(|b| b.1 == 2 && p.a[b.0].thom))).collect(); let tam = |r: &Vec<usize>| r.iter().fold([0.0; 2], |s, x| cong(s, at[*x], 1.0 / r.len() as f32));
     for i in 0..p.a.len() { for &(j, o) in &p.a[i].nb { if j < i { continue; }
         let cat = |i: usize, t: f32| match &nhan[i] { None => 0.0, Some(n) => { let (c, s) = (t.cos().abs(), t.sin().abs()); ((if t.cos() > 0.0 { n.1 - n.2 } else { n.2 }.max(n.3) + 6.0) / c.max(1e-3)).min((CHU / 2.0 + 7.0) / s.max(1e-3)) } }; let t = goc(at[i], at[j]); let u = huong(t); let (a, c) = (cong(at[i], u, cat(i, t)), cong(at[j], u, -cat(j, t + PI)));
@@ -213,7 +270,7 @@ mod tests {
     /// Công thức phân tử C, H, O, N.
     fn cthh(s: &str) -> (i32, i32, i32, i32) { let p = Pt::doc(tim(s).unwrap_or(s)).unwrap(); let d = |t: &str| p.a.iter().filter(|a| a.ten == t).count() as i32; (d("C"), p.a.iter().map(|a| a.h).sum(), d("O"), d("N")) }
     #[test] fn dung_cong_thuc_phan_tu() {
-        for (t, k) in [("benzen", (6, 6, 0, 0)), ("Axit axetic", (2, 4, 2, 0)), ("anilin", (6, 7, 0, 1)), ("naphtalen", (10, 8, 0, 0)), ("Caffeine", (8, 10, 2, 4)), ("aspirin", (9, 8, 4, 0)), ("glucozơ", (6, 12, 6, 0)), ("fructozơ", (6, 12, 6, 0)), ("α-Glucose", (6, 12, 6, 0)), ("isopren", (5, 8, 0, 0)), ("axit xitric", (6, 8, 7, 0)), ("lysin", (6, 14, 2, 2)), ("etyl axetat", (4, 8, 2, 0)), ("TNT", (7, 5, 6, 3)), ("Pyrrole", (4, 5, 0, 1)), ("Menthol", (10, 20, 1, 0)), ("Limonene", (10, 16, 0, 0)), ("ancol etylic", (2, 6, 1, 0)), ("Gly-Ala", (5, 10, 3, 2)), ("Paracetamol", (8, 9, 2, 1)), ("Anthracene", (14, 10, 0, 0))] { assert_eq!(cthh(t), k, "{t}"); }
+        for (t, k) in [("benzen", (6, 6, 0, 0)), ("Axit axetic", (2, 4, 2, 0)), ("anilin", (6, 7, 0, 1)), ("naphtalen", (10, 8, 0, 0)), ("Caffeine", (8, 10, 2, 4)), ("aspirin", (9, 8, 4, 0)), ("glucozơ", (6, 12, 6, 0)), ("fructozơ", (6, 12, 6, 0)), ("isopren", (5, 8, 0, 0)), ("axit xitric", (6, 8, 7, 0)), ("lysin", (6, 14, 2, 2)), ("etyl axetat", (4, 8, 2, 0)), ("TNT", (7, 5, 6, 3)), ("Pyrrole", (4, 5, 0, 1)), ("Menthol", (10, 20, 1, 0)), ("Limonene", (10, 16, 0, 0)), ("ancol etylic", (2, 6, 1, 0)), ("Gly-Ala", (5, 10, 3, 2)), ("Paracetamol", (8, 9, 2, 1)), ("Anthracene", (14, 10, 0, 0))] { assert_eq!(cthh(t), k, "{t}"); }
     }
     #[test] fn moi_chat_ve_duoc_ca_ba_kieu() {
         for c in CHAT { for k in [Kieu::Khung, Kieu::Gon, Kieu::Du] { let s = ve(c.0, k, true, PEN).unwrap_or_else(|e| panic!("{} {k:?}: {e}", c.0)); let r = khung(&s); assert!(!s.is_empty() && s.iter().all(|g| g.a[0].is_finite() && g.b[1].is_finite()), "{}", c.0); assert!(r.x1 < 1500.0 && r.y1 < 900.0, "{} {k:?} {r:?}", c.0); } }

@@ -10,14 +10,15 @@ pub struct Tu { /// chữ bộ gõ đang thấy, và các phím đã bấm
     v: Vec<char>, r: Vec<char>, /// như trên, lúc bắt đầu đợt sửa gần nhất
     v0: Vec<char>, r0: Vec<char>, xoa: usize, luc: u32, /// vừa bấm một chữ số hai lần, và lúc chữ gần nhất tới
     doi: bool, lc: u32, /// kiểu VNI: dấu là chữ số
-    pub vni: bool }
+    pub vni: bool, /// ô tên chất: chữ thường là tên, từ có nhiều chữ hoa hay chữ số là công thức
+    pub ten: bool }
 
 /// Chữ gốc, dấu mũ và dấu thanh của cả từ (lấy dấu sau cùng).
 fn tach(v: &[char]) -> (Vec<char>, Vec<char>, usize) { let mut b = vec![]; let (mut m, mut t) = (vec![], 0); for &c in v { match if c.is_ascii() { None } else { split(c) } { Some((g, k, n)) => { b.push(g); if k != ' ' { m.push(k); } if n > 0 { t = n; } } None => b.push(c) } } (b, m, t) }
 
 impl Tu {
     pub fn moi(vni: bool) -> Tu { Tu { vni, ..Default::default() } }
-    pub fn het(&mut self) { *self = Tu { vni: self.vni, ..Default::default() }; }
+    pub fn het(&mut self) { *self = Tu { vni: self.vni, ten: self.ten, ..Default::default() }; }
     /// Chữ như bộ gõ đang thấy, dùng cho ô có cả chữ tiếng Việt.
     pub fn chu(&self) -> String { self.v.iter().collect() }
     /// Ô có cả chữ: "góc", "chiếu" giữ dấu; AS, SA, A1 là tên điểm và ax, y1 là biểu thức nên lấy lại phím đã bấm.
@@ -28,6 +29,8 @@ impl Tu {
     pub fn dang(&self) -> bool { !self.v.is_empty() }
     /// Phím đã sinh ra dấu này. Kiểu gõ không báo ra ngoài, nên nhận theo chữ: trong công thức không ai bấm f, r, j để bỏ dấu.
     fn phim_dau(&mut self, b: &[char], t: usize, hoa: bool) -> char {
+        // sau dấu ngoặc vuông chắc chắn là Telex; tên chất có đủ f, r, x, j: glycerol, axit. Riêng O2, O3 là chữ số
+        if self.r0.first().is_some_and(|c| matches!(c, '[' | ']')) || (self.ten && !hoa && !(b == ['O'] && matches!(t, 2 | 3))) { return ['s', 'f', 'r', 'x', 'j'][t.clamp(1, 5) - 1]; }
         let w: String = b.iter().collect::<String>().to_ascii_lowercase(); let co = |v: &[&str]| v.iter().any(|q| w.ends_with(q));
         if matches!(t, 2 | 3 | 5) || (hoa && t == 4) || (!hoa && t == 1 && co(&["sin", "tan", "cot"]) && w.len() == self.r0.len()) { self.vni = true; }
         // cos, abs, max, FeS chỉ có nghĩa ở kiểu Telex: người dùng vừa đổi kiểu gõ
@@ -37,6 +40,7 @@ impl Tu {
     }
     fn phim_mu(&self, b: &[char], m: char, hoa: bool) -> char { if self.vni { return match m { '^' => '6', '+' => '7', '˘' => '8', _ => '9' }; } match m { '^' => { let c = b.iter().rev().find(|c| matches!(c.to_ascii_lowercase(), 'a' | 'e' | 'o')).copied().unwrap_or('o'); if hoa { c.to_ascii_uppercase() } else { c.to_ascii_lowercase() } } '+' | '˘' => 'w', _ => b.iter().copied().find(|c| c.eq_ignore_ascii_case(&'d')).unwrap_or('d') } }
     fn suy(&mut self, hoa: bool) -> Vec<char> {
+        let hoa = if self.ten { let v = tach(&self.v).0; v.iter().any(|c| c.is_ascii_digit()) || v.iter().filter(|c| c.is_uppercase()).count() > 1 } else { hoa };
         let (b0, m0, t0) = tach(&self.v0); let (b, m, t) = tach(&self.v); let r0 = self.r0.clone(); let co = |k: Option<char>, n: usize| { let mut r = r0.clone(); r.extend(k); r.extend(b[n.min(b.len())..].iter()); r };
         if t == 0 && m.is_empty() && !self.v0.is_empty() && self.v.starts_with(&self.v0) { return co(None, b0.len()); }
         if self.v0.is_empty() || (t == 0 && m.is_empty() && t0 == 0 && m0.is_empty()) {
@@ -62,6 +66,8 @@ impl Tu {
             self.xoa += 1; self.luc = ms; self.v.pop(); self.r.pop(); if self.v.is_empty() { self.r.clear(); } return Some(self.r.iter().collect());
         }
         let roi = matches!(c, '\u{300}' | '\u{301}' | '\u{303}' | '\u{309}' | '\u{323}' | '\u{302}' | '\u{306}' | '\u{31b}'); if !(c.is_alphanumeric() || (roi && self.dang())) { self.het(); return None; }
+        // Telex đổi phím [ ] thành ơ ư mà không gửi phím xóa trước
+        if (hoa || self.ten) && matches!(c, 'ơ' | 'ư') && (self.xoa == 0 || ms.wrapping_sub(self.luc) > LIEN) { self.xoa = 0; self.v.push(c); self.r.push(if c == 'ơ' { '[' } else { ']' }); self.v0 = self.v.clone(); self.r0 = self.r.clone(); return Some(self.r.iter().collect()); }
         // người dùng tự xóa rồi nhập tiếp: phần còn lại là gốc mới
         if self.xoa > 0 && ms.wrapping_sub(self.luc) > LIEN { self.v0 = self.v.clone(); self.r0 = self.r.clone(); } self.xoa = 0;
         if std::mem::take(&mut self.doi) && ms.wrapping_sub(self.lc) > LIEN / 2 { self.v0 = self.v.clone(); self.r0 = self.r.clone(); } self.lc = ms;
@@ -105,6 +111,14 @@ mod tests {
     #[test] fn words_keep_their_marks_but_names_do_not() {
         let q = |k: &str, vni: bool| { let mut n = Tu::moi(vni); let mut o = String::new(); let mut cu = String::new(); let mut ms = 0; for i in 1..=k.len() { ms += 120; let m = hien(&k[..i], vni, false); let g = m.chars().zip(cu.chars()).take_while(|(a, b)| a == b).count(); for _ in g..cu.chars().count() { n.nhan('\u{8}', ms, false); } for c in m.chars().skip(g) { n.nhan(c, ms, false); } cu = m; o = n.chu_toan(); } o };
         for (k, v, w) in [("gosc", false, "góc"), ("go1c", true, "góc"), ("AS", false, "AS"), ("SAX", false, "SAX"), ("A1", true, "A1"), ("ax", false, "ax"), ("y2", true, "y2"), ("asp", false, "áp"), ("AB", false, "AB")] { assert_eq!(q(k, v), w, "{k}"); }
+    }
+    #[test] fn ten_chat_qua_bo_go() {
+        let ds = crate::huuco::CHAT.iter().flat_map(|c| [c.0, c.1]).chain(crate::hopchat::POLYMER.iter().flat_map(|c| [c.0, c.1])).filter(|t| t.is_ascii()).flat_map(|t| [t.to_string(), t.to_lowercase()]).chain(["C4H8O2", "CH3COOH", "C2H5OH", "CC(=O)O", "Gly-Ala-Val"].map(String::from));
+        let mut sai = vec![]; for k in ds { for (vni, kiem) in [(false, false), (false, true), (true, false)] { let q = qua(&k, vni, kiem, &mut Tu { ten: true, ..Default::default() }, false); if q != k && (crate::hopchat::ten(&q) != crate::hopchat::ten(&k) || crate::hopchat::ten(&k).is_none()) { sai.push(format!("{k} -> {q} vni {vni} {kiem}")); } } } assert!(sai.is_empty(), "{} {:#?}", sai.len(), sai);
+    }
+    #[test] fn ngoac_vuong_qua_telex() {
+        let m = |v: &str| { let mut t = Tu::default(); let mut o = String::new(); for (i, c) in v.chars().enumerate() { if let Some(r) = t.nhan(c, i as u32 * 100, true) { o = r; } } o }; assert_eq!(m("ơCu"), "[Cu");
+        let mut t = Tu::default(); let mut o = None; for (c, ms) in [('ơ', 0), ('C', 100), ('\u{8}', 200), ('\u{8}', 201), ('ở', 202), ('C', 203)] { o = t.nhan(c, ms, true); } assert_eq!(o.unwrap(), "[Cr");
     }
     /// Đổi kiểu gõ giữa chừng.
     #[test] fn switching_between_vni_and_telex() {
