@@ -166,10 +166,18 @@ impl Nhom {
         let w = viet(&v, CHU).1; (v, w, tam, day)
     }
 }
+/// Bậc liên kết i - j để vẽ. N có hai nối đôi với O thì một nối là mũi tên cho - nhận; S, P, Cl theo cách vẽ đang chọn ở phần Lewis. 5: mũi tên chỉ vào j, 6: chỉ vào i.
+fn bac_ve(p: &Pt, i: usize, j: usize, o: u8) -> u8 {
+    if o != 2 { return o; } let mut_o = |k: usize| p.a[k].ten == "O" && p.a[k].nb.len() == 1 && p.a[k].h == 0;
+    for (x, k, ma) in [(i, j, 5), (j, i, 6)] { if !mut_o(k) { continue; } let q = &p.a[x]; let thuong = match q.ten.as_str() { "N" => 3, "P" if !crate::lewis::noi_doi() => 3, "S" if !crate::lewis::noi_doi() => 2, "Cl" if !crate::lewis::noi_doi() => 1, _ => continue };
+        let tong = q.h + q.nb.iter().map(|b| b.1 as i32).sum::<i32>(); let ds: Vec<usize> = q.nb.iter().filter(|b| b.1 == 2 && mut_o(b.0)).map(|b| b.0).collect(); let mui = ((tong - thuong - q.q) / 2).max(0) as usize; if ds.iter().rev().take(mui).any(|b| *b == k) { return ma; } }
+    o
+}
 fn noi_net(b: &mut But, p: P, q: P, o: u8, lech: Option<P>) {
     let l = crate::geo::dist(p, q).max(1e-3); let u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; let n = [-u[1], u[0]]; let e = 9.0;
     match (o, lech) { (2, Some(c)) => { b.net(&[p, q], 1.0, 0); let m = [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0]; let s = if (c[0] - m[0]) * n[0] + (c[1] - m[1]) * n[1] > 0.0 { e + 1.0 } else { -e - 1.0 }; b.net(&[cong(cong(p, n, s), u, l * 0.14), cong(cong(q, n, s), u, -l * 0.14)], 0.9, 0); }
-        (2, None) => for s in [-e / 2.0, e / 2.0] { b.net(&[cong(p, n, s), cong(q, n, s)], 0.9, 0); }, (3, _) => for s in [-e * 0.85, 0.0, e * 0.85] { b.net(&[cong(p, n, s), cong(q, n, s)], 0.85, 0); }, _ => b.net(&[p, q], 1.0, 0) }
+        (2, None) => for s in [-e / 2.0, e / 2.0] { b.net(&[cong(p, n, s), cong(q, n, s)], 0.9, 0); }, (3, _) => for s in [-e * 0.85, 0.0, e * 0.85] { b.net(&[cong(p, n, s), cong(q, n, s)], 0.85, 0); }, (5 | 6, _) => { b.net(&[p, q], 1.0, 0); let (m, s) = if o == 5 { (q, -1.0) } else { (p, 1.0) }; let k = (l * 0.5).min(11.0); let g = cong(m, u, k * s); b.net(&[cong(g, n, k * 0.55), m, cong(g, n, -k * 0.55)], 0.9, 0); }
+        _ => b.net(&[p, q], 1.0, 0) }
 }
 /// Gộp nhóm chức cho kiểu thu gọn. Trả về đồ thị mới cùng nhãn từng nút.
 fn gop(p: &Pt, cc: bool) -> (Pt, Vec<Nhom>) {
@@ -216,14 +224,14 @@ fn ngang(p: &Pt, nh: &[Nhom], b: &mut But) -> bool {
     let mut nh = nh.to_vec(); let k = m.len(); let mut tinh = tinh; if k > 1 && nh[m[0]].xuoi.len() > 1 && (p.a[m[0]].ten != "C" || nh[m[0]].xuoi.len() > 2 && nh[m[0]].goc == usize::MAX) { let q = &mut nh[m[0]]; if q.xuoi[0].0 != "H" || q.xuoi.len() > 3 { q.nguoc = true; } if q.xuoi.len() == 3 && q.xuoi[1].0 == "H" && q.xuoi[0].0 == "C" && q.xuoi[2].0 == "O" { *q = Nhom { xuoi: vec![("O".into(), 1), ("H".into(), 1), ("C".into(), 1)], neo: 2, nguoc: false, goc: usize::MAX }; } tinh[m[0]] = q.chu(); }
     for i in 1..k { if nh[m[i]].goc == m[i - 1] { nh[m[i]].nguoc = true; tinh[m[i]] = nh[m[i]].chu(); } }
     'thu: for bond in [34.0f32, 62.0, 92.0, 130.0, 175.0] {
-        let mut at = vec![[f32::NAN; 2]; n]; let mut x = 0.0; let mut noi: Vec<(P, P, u8)> = vec![]; let o = |a: usize, b: usize| p.a[a].nb.iter().find(|q| q.0 == b).map_or(1, |q| q.1);
+        let mut at = vec![[f32::NAN; 2]; n]; let mut x = 0.0; let mut noi: Vec<(P, P, u8)> = vec![]; let o = |a: usize, b: usize| p.a[a].nb.iter().find(|q| q.0 == b).map_or(1, |q| q.1); let net = |a: usize, b: usize| bac_ve(p, a, b, o(a, b));
         let (cao, half) = (DAI + 6.0, CHU / 2.0 + 7.0);
-        for (i, &a) in m.iter().enumerate() { if i > 0 { let c = m[i - 1]; let x0 = at[c][0] + tinh[c].1 - tinh[c].2 + 6.0; noi.push(([x0, 0.0], [x0 + bond, 0.0], o(c, a))); x = x0 + bond + 6.0 + tinh[a].2; } at[a] = [x, 0.0]; }
+        for (i, &a) in m.iter().enumerate() { if i > 0 { let c = m[i - 1]; let x0 = at[c][0] + tinh[c].1 - tinh[c].2 + 6.0; noi.push(([x0, 0.0], [x0 + bond, 0.0], net(c, a))); x = x0 + bond + 6.0 + tinh[a].2; } at[a] = [x, 0.0]; }
         for &a in &m { let mut con: Vec<usize> = p.a[a].nb.iter().map(|b| b.0).filter(|b| !m.contains(b)).collect(); con.sort_by_key(|b| (o(a, *b) != 2, p.a[*b].ten == "H", p.a[*b].nb.len())); let mut dx = vec![(0.0f32, -1.0f32), (0.0, 1.0)]; if a == m[0] { dx.push((-1.0, 0.0)); } if a == m[k - 1] { dx.push((1.0, 0.0)); }
             if con.len() == 1 && (p.a[a].ten != "C" || p.a[a].nb.iter().any(|b| b.1 == 3)) && (a == m[0] || a == m[k - 1]) && k > 1 { dx = vec![if a == m[0] { (-1.0, 0.0) } else { (1.0, 0.0) }]; }
             if con.len() > dx.len() { return false; } let mut st: Vec<(usize, usize, (f32, f32))> = con.into_iter().zip(dx).map(|(b, d)| (a, b, d)).collect();
             while let Some((a, c, d)) = st.pop() { let bond = if m.contains(&a) && d.0 != 0.0 { bond.min(62.0) } else { 26.0 }; let e = if d.0 == 0.0 { cao } else { bond + 12.0 + tinh[a].1 - tinh[a].2 + tinh[c].2 }; let e = if d.0 < 0.0 { bond + 12.0 + tinh[a].2 + tinh[c].1 - tinh[c].2 } else { e }; at[c] = [at[a][0] + d.0 * e, at[a][1] + d.1 * e];
-                noi.push(if d.0 == 0.0 { ([at[a][0], at[a][1] + d.1 * half], [at[c][0], at[c][1] - d.1 * half], o(a, c)) } else if d.0 > 0.0 { let x0 = at[a][0] + tinh[a].1 - tinh[a].2 + 6.0; ([x0, at[a][1]], [x0 + bond, at[a][1]], o(a, c)) } else { let x0 = at[a][0] - tinh[a].2 - 6.0; ([x0, at[a][1]], [x0 - bond, at[a][1]], o(a, c)) });
+                noi.push(if d.0 == 0.0 { ([at[a][0], at[a][1] + d.1 * half], [at[c][0], at[c][1] - d.1 * half], net(a, c)) } else if d.0 > 0.0 { let x0 = at[a][0] + tinh[a].1 - tinh[a].2 + 6.0; ([x0, at[a][1]], [x0 + bond, at[a][1]], net(a, c)) } else { let x0 = at[a][0] - tinh[a].2 - 6.0; ([x0, at[a][1]], [x0 - bond, at[a][1]], net(a, c)) });
                 let mut con: Vec<usize> = p.a[c].nb.iter().map(|b| b.0).filter(|b| *b != a).collect(); con.sort_by_key(|b| p.a[*b].ten == "H"); let t = [d, (d.1, d.0), (-d.1, -d.0)]; if con.len() > 3 { return false; } for (q, e) in con.into_iter().zip(t) { st.push((c, q, e)); } }
         }
         let hop = |i: usize| [at[i][0] - tinh[i].2 - 9.0, at[i][1] - half + 3.0, at[i][0] - tinh[i].2 + tinh[i].1 + 9.0, at[i][1] + half - 3.0];
@@ -255,7 +263,7 @@ pub fn ve(s: &str, kieu: Kieu, vong_tron: bool, pen: Pen) -> Result<Vec<Seg>, St
     for i in 0..p.a.len() { for &(j, o) in &p.a[i].nb { if j < i { continue; }
         let cat = |i: usize, t: f32| match &nhan[i] { None => 0.0, Some(n) => { let (c, s) = (t.cos().abs(), t.sin().abs()); ((if t.cos() > 0.0 { n.1 - n.2 } else { n.2 }.max(n.3) + 6.0) / c.max(1e-3)).min((CHU / 2.0 + 7.0) / s.max(1e-3)) } }; let t = goc(at[i], at[j]); let u = huong(t); let (a, c) = (cong(at[i], u, cat(i, t)), cong(at[j], u, -cat(j, t + PI)));
         let r = p.vong.iter().filter(|r| r.contains(&i) && r.contains(&j)).min_by_key(|r| (r.iter().filter(|a| p.a[**a].nb.iter().any(|b| b.1 == 2 && r.contains(&b.0))).count() as i32 * -1, r.len())); let o = if thom.iter().any(|r| r.contains(&i) && r.contains(&j)) { 1 } else { o };
-        let lech = r.map(&tam).or_else(|| if an(i) && an(j) && p.a[i].nb.len() + p.a[j].nb.len() > 2 { let v: Vec<P> = [i, j].iter().flat_map(|&x| p.a[x].nb.iter().map(|b| b.0).filter(|b| *b != i && *b != j).map(|b| at[b])).collect(); let n = v.len() as f32; let l: Vec<P> = v; let m = [(at[i][0] + at[j][0]) / 2.0, (at[i][1] + at[j][1]) / 2.0]; let q = l.iter().fold([0.0; 2], |s, x| cong(s, *x, 1.0 / n)); if ((q[0] - m[0]) * -u[1] + (q[1] - m[1]) * u[0]).abs() < 4.0 { Some(l[0]) } else { Some(q) } } else { None }); noi_net(&mut b, a, c, o, lech); } }
+        let lech = r.map(&tam).or_else(|| if an(i) && an(j) && p.a[i].nb.len() + p.a[j].nb.len() > 2 { let v: Vec<P> = [i, j].iter().flat_map(|&x| p.a[x].nb.iter().map(|b| b.0).filter(|b| *b != i && *b != j).map(|b| at[b])).collect(); let n = v.len() as f32; let l: Vec<P> = v; let m = [(at[i][0] + at[j][0]) / 2.0, (at[i][1] + at[j][1]) / 2.0]; let q = l.iter().fold([0.0; 2], |s, x| cong(s, *x, 1.0 / n)); if ((q[0] - m[0]) * -u[1] + (q[1] - m[1]) * u[0]).abs() < 4.0 { Some(l[0]) } else { Some(q) } } else { None }); noi_net(&mut b, a, c, bac_ve(&p, i, j, o), lech); } }
     for r in thom { let c = tam(r); b.net(&cung(c[0], c[1], DAI * 0.58, DAI * 0.58, -90.0, 270.0), 0.9, 0); }
     for (i, n) in nhan.iter().enumerate() { if let Some((t, _, m, _)) = n { chu(&mut b, t, [at[i][0] - m, at[i][1] - CHU / 2.0]); } }
     Ok(don(b.out))
@@ -274,6 +282,11 @@ mod tests {
     }
     #[test] fn moi_chat_ve_duoc_ca_ba_kieu() {
         for c in CHAT { for k in [Kieu::Khung, Kieu::Gon, Kieu::Du] { let s = ve(c.0, k, true, PEN).unwrap_or_else(|e| panic!("{} {k:?}: {e}", c.0)); let r = khung(&s); assert!(!s.is_empty() && s.iter().all(|g| g.a[0].is_finite() && g.b[1].is_finite()), "{}", c.0); assert!(r.x1 < 1500.0 && r.y1 < 900.0, "{} {k:?} {r:?}", c.0); } }
+    }
+    #[test] fn cho_nhan() {
+        let f = |s: &str| { let p = Pt::doc(s).unwrap(); let mut v = [0; 2]; for i in 0..p.a.len() { for &(j, o) in &p.a[i].nb { if j > i { match bac_ve(&p, i, j, o) { 2 => v[0] += 1, 5 | 6 => v[1] += 1, _ => {} } } } } v };
+        // số nối đôi, số mũi tên
+        for (s, mui, doi) in [("CN(=O)=O", [1, 1], [1, 1]), ("O=N(=O)C", [1, 1], [1, 1]), ("CS(=O)(=O)O", [0, 2], [2, 0]), ("CS(=O)C", [0, 1], [1, 0]), ("O=S=O", [1, 1], [2, 0]), ("COP(=O)(OC)OC", [0, 1], [1, 0]), ("CC(=O)O", [1, 0], [1, 0]), ("C[N+](=O)[O-]", [1, 0], [1, 0]), ("CC(=S)C", [1, 0], [1, 0])] { assert_eq!(f(s), mui, "{s}"); crate::lewis::dat_noi_doi(true); assert_eq!(f(s), doi, "{s}"); crate::lewis::dat_noi_doi(false); }
     }
     #[test] fn khong_de_nguyen_tu_len_nhau() { for c in CHAT { let p = Pt::doc(c.2).unwrap(); let at = xep(&p).unwrap(); assert!(va(&p, &at) < 0.02, "{} {}", c.0, va(&p, &at)); for i in 0..p.a.len() { for b in &p.a[i].nb { assert!((crate::geo::dist(at[i], at[b.0]) - DAI).abs() < 1.0, "{}", c.0); } } } }
     #[test] fn go_sai_khong_sap() { for s in ["", "(", ")", "C(", "C1", "1", "c", "cc", "C=", "[", "[]", "[N", "C(C)(C)(C)(C)C", "xyz", "C%", "C%1", "C11", "=C", "C.C", "C1CC1C1", "[NH4+]", "[Na+]", "C1CC2CCC1C2", "#", "CCCCCCCCCCCCCCCCCCCC", "O=C=O", "C%12CC%12", "é"] { for k in [Kieu::Khung, Kieu::Gon, Kieu::Du] { let _ = ve(s, k, true, PEN); } } assert!(ve("O=C=O", Kieu::Du, true, PEN).is_ok()); assert!(ve("axit", Kieu::Gon, true, PEN).is_err()); }
