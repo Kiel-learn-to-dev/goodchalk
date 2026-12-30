@@ -56,6 +56,13 @@ float4 ps_ink(float4 pos:SV_Position):SV_Target {
   } else if(kind<1.5) {
     float g=gt.Sample(smp,p/(512*1.05)).r*0.80;
     a*=lerp(1,smoothstep(g-0.22,g+0.14,m.g),0.8)*0.97;
+  } else if(kind>4.5) {
+    // tô màu: phấn miết nghiêng, mỏng, lộ hạt; đủ nhạt để đọc được nét bên trên
+    float g=gt.Sample(smp,p/(512*1.05)).r, u=gt.Sample(smp,p/(512*3.1)).r;
+    // hồng, đỏ, tím phủ mỏng lên bảng xanh thì ngả xám, nên tô tươi hơn, dày hơn và che bớt màu bảng
+    float k=saturate((max(c.r,c.b)-c.g-0.12)*2.5), l=dot(c,float3(0.3,0.59,0.11)); c=saturate(l+(c-l)*(1.6+0.6*k));
+    a*=lerp(0.47,0.60,k)*(0.66+0.34*smoothstep(g*0.7-0.10,g*0.7+0.40,m.g))*(0.90+0.10*u)*color.a;
+    return float4(c*a,a*(1+0.22*k));
   } else if(kind>3.5) { a*=0.36*color.a; return float4(c*a,a*0.35); }  // sáng lên trên nền bảng thay vì xỉn đi
   a*=color.a; return float4(c*a,a);
 }

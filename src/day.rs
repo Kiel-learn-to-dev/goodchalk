@@ -68,7 +68,7 @@ impl App {
         let ids = std::mem::take(&mut self.sel); let b = &self.b;
         let (m, no) = match k { 0 => (dong::can(b, &ids, true, None), "Chữ đã thẳng hàng"), 1 => (dong::thang_bang(b, &ids), "Cần ít nhất hai dòng có dấu ="), 2 => (dong::thang_le(b, &ids), "Các dòng đã thẳng lề"), _ => (vec![], "Không có hình cần nắn") };
         let (new, r, off) = if k < 3 { let off: Vec<u32> = m.iter().map(|q| q.0).collect(); let (n, r) = self.b.doi(&m); (n, r, off) } else {
-            let v: Vec<u32> = ids.iter().copied().filter(|&i| { let s = &b.strokes[i as usize]; s.alive && s.img == NONE && b.node_of(i).is_none() }).collect(); let h = nan::gon(&v.iter().map(|&i| nan::duong(b.net(i))).collect::<Vec<_>>());
+            let v: Vec<u32> = ids.iter().copied().filter(|&i| { let s = &b.strokes[i as usize]; s.alive && s.img == NONE && s.kind != TO && b.node_of(i).is_none() }).collect(); let h = nan::gon(&v.iter().map(|&i| nan::duong(b.net(i))).collect::<Vec<_>>());
             let q: Vec<(u32, Vec<Seg>)> = v.iter().zip(h).filter_map(|(&i, h)| h.map(|h| (i, nan::khoac(b.net(i), &h.path())))).collect(); let off: Vec<u32> = q.iter().map(|q| q.0).collect(); let (n, r) = self.b.thay(q); (n, r, off) };
         self.note = if new.is_empty() { no.into() } else { "Đã chỉnh. Ctrl+Z: như cũ".into() };
         self.sel = ids.into_iter().filter(|i| !off.contains(i)).chain(new).collect(); self.redraw(&r); self.open_strip()
@@ -96,7 +96,7 @@ impl App {
     pub(super) unsafe fn khoanh(&mut self, a: P, b: P) -> Result<()> {
         let (mut c, mut r) = (b, [25.0, 23.0]);
         if dist(a, b) > self.px(18.0) { c = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]; r = [((a[0] - b[0]).abs() / 2.0).max(16.0), ((a[1] - b[1]).abs() / 2.0).max(16.0)]; }
-        else { let mut o = vec![]; self.b.query(&Rect { x0: b[0] - 22.0, y0: b[1] - 22.0, x1: b[0] + 22.0, y1: b[1] + 22.0 }, &mut o); let mut k = Rect::EMPTY; for i in o { let s = &self.b.strokes[i as usize]; let q = s.bbox; if s.alive && s.img == NONE && q.x1 - q.x0 < 75.0 && q.y1 - q.y0 < 80.0 { k.join(&q); } }
+        else { let mut o = vec![]; self.b.query(&Rect { x0: b[0] - 22.0, y0: b[1] - 22.0, x1: b[0] + 22.0, y1: b[1] + 22.0 }, &mut o); let mut k = Rect::EMPTY; for i in o { let s = &self.b.strokes[i as usize]; let q = s.bbox; if s.alive && s.img == NONE && s.kind != TO && q.x1 - q.x0 < 75.0 && q.y1 - q.y0 < 80.0 { k.join(&q); } }
             if !k.is_empty() && k.x1 - k.x0 < 130.0 { c = [(k.x0 + k.x1) / 2.0, (k.y0 + k.y1) / 2.0]; r = [((k.x1 - k.x0) * 0.62 + 6.0).max(23.0), ((k.y1 - k.y0) * 0.62 + 6.0).max(23.0)]; } }
         let q = self.pen(); let n = ((r[0] + r[1]) * 0.55) as i32 + 24; let pt = |i: i32| { let t = i as f32 / n as f32; let a = -2.1 + t * (std::f32::consts::TAU + 0.45); let k = 0.97 + 0.07 * t + 0.012 * (a * 2.0 + 0.6).sin(); Pt { x: c[0] + r[0] * k * a.cos(), y: c[1] + r[1] * k * a.sin(), p: 0.45 + 0.2 * (t * 3.1).sin() } };
         let mut bd = Builder::new(q.base, q.feel, pt(0)); let mut s = vec![]; for i in 1..=n { bd.push(pt(i), &mut s); } s.push(bd.tail());
