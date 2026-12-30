@@ -76,7 +76,20 @@ pub struct KhaoSat { pub moc: Vec<(f64, Moc)>, pub nghiem: Vec<f64>, lo: f64, hi
 const FAR: f64 = 60.0;
 fn round(v: f64) -> f64 { let r = (v * 12.0).round() / 12.0; if (v - r).abs() < 1e-7 { r } else { v } }
 
+/// Biểu thức viết bằng LaTeX, kèm độ ưu tiên: 1 tổng, 2 tích, 3 lũy thừa, 4 thừa số.
+fn tex_ex(e: &Ex) -> (String, u8) {
+    let ng = |e: &Ex, k: u8| { let (s, p) = tex_ex(e); if p < k { format!("\\left({s}\\right)") } else { s } };
+    match e {
+        X => ("x".into(), 4), N(v) => if (v - PI).abs() < 1e-12 { ("\\pi ".into(), 4) } else if (v - EU).abs() < 1e-12 { ("e".into(), 4) } else { (format!("{v}").replace('.', "{,}"), if *v < 0.0 { 1 } else { 4 }) },
+        Add(a, b) => (format!("{}+{}", ng(a, 1), ng(b, if matches!(**b, Neg(_)) { 2 } else { 1 })), 1), Sub(a, b) => (format!("{}-{}", ng(a, 1), ng(b, 2)), 1), Neg(a) => (format!("-{}", ng(a, 2)), 1),
+        Mul(a, b) => { let (l, r) = (ng(a, 2), ng(b, 2)); let so = r.starts_with(|c: char| c.is_ascii_digit()) || r.starts_with("\\dfrac") && l.ends_with(|c: char| c.is_ascii_digit()); (format!("{l}{}{r}", if so { "\\cdot " } else { "" }), 2) }
+        Div(a, b) => if let (F("ln", a), F("ln", b)) = (&**a, &**b) { (format!("\\log_{{{}}}{}", tex_ex(b).0, ng(a, 4)), 2) } else { (format!("\\dfrac{{{}}}{{{}}}", tex_ex(a).0, tex_ex(b).0), 2) },
+        Pow(a, b) => { let m = tex_ex(b).0; if let F(f, x) = &**a { if matches!(*f, "sin" | "cos" | "tan" | "cot" | "ln" | "log") { return (format!("\\{f}^{{{m}}}{}", ng(x, 2)), 2); } } (format!("{}^{{{m}}}", ng(a, 4)), 3) }
+        Can(n, a) => (format!("\\sqrt[{n}]{{{}}}", tex_ex(a).0), 4), F("sqrt", a) => (format!("\\sqrt{{{}}}", tex_ex(a).0), 4), F("abs", a) => (format!("\\left|{}\\right|", tex_ex(a).0), 4), F("exp", a) => (format!("e^{{{}}}", tex_ex(a).0), 3), F(f, a) => (format!("\\{f} {}", ng(a, 2)), 2),
+    }
+}
 impl Ham {
+    pub fn tex(&self) -> String { tex_ex(&self.e).0 }
     pub fn tai(&self, x: f64) -> f64 { let v = run(&self.e, x).0; if v.is_finite() { v } else { f64::NAN } }
     fn dao(&self, x: f64) -> f64 { let v = run(&self.e, x).1; if v.is_finite() { v } else { f64::NAN } }
     /// Giới hạn khi x tiến về `a` từ một phía: số, hoặc vô cực kèm dấu.
@@ -91,7 +104,7 @@ impl Ham {
             let q = x(i); let (fq, dq) = (self.tai(q), self.dao(q));
             if fp.is_nan() != fq.is_nan() { let (a, b) = if fp.is_nan() { cut(q, p, &|c| !self.tai(c).is_nan()) } else { cut(p, q, &|c| !self.tai(c).is_nan()) }; let e = round((a + b) / 2.0); let s = if fp.is_nan() { 1.0 } else { -1.0 }; let v = self.tai(e); let g = self.gan(e, s); if g.is_infinite() { dung.push(e); } add(&mut m, e, if v.is_nan() { Moc::Ho } else { Moc::Mut }); }
             else if !fp.is_nan() {
-                if fp * fq <= 0.0 && fp != fq { let s = fp.signum(); let (a, b) = cut(p, q, &|c| self.tai(c).signum() == s); if self.tai(a).abs().min(self.tai(b).abs()) < 1e-3 { let r = round((a + b) / 2.0); if !nghiem.iter().any(|q: &f64| (q - r).abs() < 1e-5) { nghiem.push(r); } } else { let e = round((a + b) / 2.0); if self.gan(e, -1.0).is_infinite() || self.gan(e, 1.0).is_infinite() { dung.push(e); } add(&mut m, e, Moc::Ho); } }
+                if fp * fq <= 0.0 && fp != fq { let s = fp.signum(); let (a, b) = if fp == 0.0 { (p, p) } else if fq == 0.0 { (q, q) } else { cut(p, q, &|c| self.tai(c).signum() == s) }; if self.tai(a).abs().min(self.tai(b).abs()) < 1e-3 { let r = round((a + b) / 2.0); if !nghiem.iter().any(|q: &f64| (q - r).abs() < 1e-5) { nghiem.push(r); } } else { let e = round((a + b) / 2.0); if self.gan(e, -1.0).is_infinite() || self.gan(e, 1.0).is_infinite() { dung.push(e); } add(&mut m, e, Moc::Ho); } }
                 if !dp.is_nan() && !dq.is_nan() && dp * dq <= 0.0 && dp != dq { let s = dp.signum(); let (a, b) = cut(p, q, &|c| self.dao(c).signum() == s); let e = round((a + b) / 2.0); let v = self.tai(e); if v.is_nan() || v.abs() > 1e9 || self.gan(e, 1.0).is_infinite() { dung.push(e); add(&mut m, e, Moc::Ho); } else { let d = self.dao(e); add(&mut m, e, if d.is_nan() || d.abs() > 1e-3 { Moc::Gay } else { Moc::Dung }); if v.abs() < 1e-9 && !nghiem.iter().any(|q| (q - e).abs() < 1e-5) { nghiem.push(e); } } }
                 else if i > 1 && i < n { let r = self.dao(x(i + 1)); // y' chạm 0 mà không đổi dấu, như x³ tại 0
                     if dq.abs() <= dp.abs() && dq.abs() < r.abs() && dq.abs() < 0.2 && dp * r > 0.0 { let (mut a, mut b) = (p, x(i + 1)); for _ in 0..80 { let (c, d) = (a + (b - a) * 0.382, a + (b - a) * 0.618); if self.dao(c).abs() < self.dao(d).abs() { b = d; } else { a = c; } } let e = round((a + b) / 2.0); if self.dao(e).abs() < 1e-9 && !self.tai(e).is_nan() { add(&mut m, e, Moc::Dung); } } }
