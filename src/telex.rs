@@ -45,6 +45,13 @@ impl Tu {
     fn phim_dau(&mut self, b: &[char], t: usize, hoa: bool) -> char {
         // sau dấu ngoặc vuông chắc chắn là Telex; tên chất có đủ f, r, x, j: glycerol, axit. Riêng O2, O3 là chữ số
         if self.r0.first().is_some_and(|c| matches!(c, '[' | ']')) || (self.ten && !hoa && !(b == ['O'] && matches!(t, 2 | 3))) { return ['s', 'f', 'r', 'x', 'j'][t.clamp(1, 5) - 1]; }
+        if hoa && !self.ten {
+            // dấu huyền là F hay số 2: theo sau là chữ hoa thì là số 2 (Na2O), là chữ số thì là F (CaF2). Na2, Li2 không đứng một mình nên là NaF, LiF
+            let c = b.iter().rev().take(2).rev().collect::<String>(); let f = match tach(&self.v).0.get(b.len()) { Some('2'..='7') => true, None => matches!(c.as_str(), "Na" | "Li" | "Rb"), _ => false };
+            if t == 2 && f { self.vni = false; return 'F'; }
+            // không có B3
+            if t == 3 && b.len() > 1 && b.last() == Some(&'B') { return 'r'; }
+        }
         let w: String = b.iter().collect::<String>().to_ascii_lowercase(); let co = |v: &[&str]| v.iter().any(|q| w.ends_with(q));
         if matches!(t, 2 | 3 | 5) || (hoa && t == 4) || (!hoa && t == 1 && co(&["sin", "tan", "cot"]) && w.len() == self.r0.len()) { self.vni = true; }
         // cos, abs, max, FeS chỉ có nghĩa ở kiểu Telex: người dùng vừa đổi kiểu gõ
@@ -66,6 +73,8 @@ impl Tu {
             // bộ gõ trả lại nguyên phím (từ không có trong tiếng Việt), hoặc bấm dấu hai lần để bỏ dấu
             // sin22, O11: bấm số hai lần thì bộ gõ chỉ để lại một số, nhưng người dùng cần cả hai
             if self.v == r0 && r0.last().is_some_and(|k| k.is_ascii_digit()) { let mut r = r0; r.extend(self.v.last()); self.doi = true; return r; }
+            // đoán F hay số 2 mà bộ gõ trả lại phím thật thì theo phím thật
+            if hoa && t0 == 2 && r0.len() == b0.len() + 1 && matches!(r0.last(), Some('F' | '2')) && self.v.starts_with(&b0) && matches!(self.v.get(b0.len()), Some('F' | '2')) { self.vni = self.v[b0.len()] == '2'; return self.v.clone(); }
             if self.v.starts_with(&r0) || r0.starts_with(&self.v) { return self.v.clone(); }
             if b.starts_with(&b0) && b.len() > b0.len() { let k = b[b0.len()]; return if r0.last() == Some(&k) { co(None, b0.len() + 1) } else { co(None, b0.len()) }; } return b;
         }
@@ -151,6 +160,11 @@ mod tests {
         for kiem in [false, true] { let mut n = Tu::moi(true);
             for (k, vni) in [("y=cosx+sinx", false), ("y=sin2x+tan4x", true), ("y=max(x)+tanx", false), ("y=tan3x", true), ("y=abs(x)-sinx", false), ("y=sin1+a4", true), ("y=sin2x+tanx", false), ("y=cosxsinx", false)] { assert_eq!(qua(k, vni, kiem, &mut n, false), k, "VNI {vni}"); n.het(); }
             for (k, vni) in [("Fe2O3+CO2", true), ("FeS+CuSO4", false), ("CO2+C12H22O11", true), ("CaS+O2", false)] { assert_eq!(qua(k, vni, false, &mut n, true), k, "VNI {vni}"); n.het(); } }
+    }
+    #[test] fn florua_va_bromua() {
+        for cu in [false, true] { for kiem in [false, true] {
+            for k in ["NaF", "LiF", "CaF2", "XeF2", "FeF3", "BaF2", "SiF4", "AlF3", "NaBr", "LiBr", "CaBr2", "FeBr3", "NaF+AgNO3", "NaCl", "FeS", "CaSO4"] { assert_eq!(qua(k, false, kiem, &mut Tu::moi(cu), true), k, "Telex {cu} {kiem}"); }
+            for k in ["Na2O", "Na2SO4", "Li2O", "Na2CO3", "Ca2+", "Fe2O3", "CO2", "Al2O3", "Al2(SO4)3", "NaBr", "Fe2+", "O2", "O3"] { assert_eq!(qua(k, true, kiem, &mut Tu::moi(cu), true), k, "VNI {cu} {kiem}"); } } }
     }
     /// Quen bấm hai lần để bỏ dấu, tự xóa rồi nhập lại, và bộ gõ gửi trọn từ một lần.
     #[test] fn other_habits() {
