@@ -180,7 +180,10 @@ pub fn to_vung(b: &Board, w: P, r: Rect, pen: Pen) -> Option<Them> {
     let g0 = &*b.geo; let pos = g0.eval();
     if g0.has_space() { if let Some(v) = mat_khoi(g0, &pos, w) { let mut g = g0.clone(); let k = v.nut()[0]; let q = Geo::deps(&g.n[k as usize])[0]; ghi(&mut g, &v, [q; 3], [0.0; 2], pen); return Some(Them::Hinh(g)); } }
     let mut kq = None; for nho in [false, true] {
-        let mut t = Tuong::bang(b, &r, &pos, nho); kq = loang(&t.v, w, r).filter(|k| k.s > 900.0 || nho).map(|k| (k, vec![])); if kq.is_none() { let khe = t.khe(); let n = t.v.len();
+        let mut t = Tuong::bang(b, &r, &pos, nho); kq = loang(&t.v, w, r).filter(|k| k.s > 900.0 || nho).map(|k| (k, vec![])); let n = t.v.len();
+        // nét kẻ ngang hình mà đầu nét hở một chút vẫn coi là đã chia đôi hình
+        if let Some((k, _)) = &kq { t.v.extend(t.khe().iter().filter(|k| k.2 < 20.0).map(|k| (k.0, k.1, NOI))); if t.v.len() > n { if let Some(q) = loang(&t.v, w, r).filter(|q| q.s > 900.0 && q.s < k.s * 0.9) { kq = Some((q, vec![])); } } if kq.as_ref().is_some_and(|k| !k.0.cham.contains(&NOI)) { t.v.truncate(n); } }
+        if kq.is_none() { let khe = t.khe();
             for m in [10.0, 20.0, 40.0] { t.v.truncate(n); t.v.extend(khe.iter().filter(|k| k.2 < m).map(|k| (k.0, k.1, NOI))); if let Some(k) = loang(&t.v, w, r) { let k = if k.ho.is_empty() { k } else { let h = k.ho.clone(); t.v.retain(|s| s.2 != NOI || !h.contains(&(s.0, s.1))); loang(&t.v, w, r).unwrap_or(k) }; kq = Some((k, vec![])); break; } } }
         if let Some(k) = &mut kq { k.1 = std::mem::take(&mut t.ng); break; }
     }
@@ -311,6 +314,10 @@ mod tests {
     }
     #[test] fn rounded_handwritten_corner_uses_both_edges() {
         let mut b = Board::default(); let mut v = vec![[700.0, 200.0]]; for i in 0..=8 { let t = (180.0 - 11.25 * i as f32).to_radians(); v.push([735.0 + 35.0 * t.cos(), 665.0 + 35.0 * t.sin()]); } v.push([1150.0, 700.0]); muc(&mut b, &v); let k = goc(&mut b, [750.0, 650.0]).unwrap(); let o = b.geo.eval()[b.geo.n[k as usize].i[1] as usize]; assert!(dist(o, [700.0, 700.0]) < 20.0, "{o:?}"); gan(s_nut(&b, k), 66.0 * 66.0 * std::f32::consts::FRAC_PI_4, 0.2);
+    }
+    #[test] fn chord_with_a_small_gap_still_splits_the_region() {
+        let mut b = hinh(&[[400.0, 400.0], [1000.0, 400.0], [1000.0, 1000.0], [400.0, 1000.0]], &[(0, 1), (1, 2), (2, 3), (3, 0)]); let k = vung(&mut b, [700.0, 500.0]).unwrap(); gan(s_nut(&b, k), 360000.0, 0.05);
+        let mut b = hinh(&[[400.0, 400.0], [1000.0, 400.0], [1000.0, 1000.0], [400.0, 1000.0]], &[(0, 1), (1, 2), (2, 3), (3, 0)]); muc(&mut b, &[[402.0, 700.0], [984.0, 700.0]]); let n = b.segs.len(); assert!(vung(&mut b, [700.0, 500.0]).is_none()); gan(phu_kin(&b.segs[n..]), 180000.0, 0.08);
     }
     #[test] fn crossing_lines_give_four_angles() {
         let mut b = hinh(&[[300.0, 300.0], [900.0, 900.0], [300.0, 900.0], [900.0, 300.0]], &[(0, 1), (2, 3)]); let v: Vec<u32> = [[600.0, 540.0], [660.0, 600.0], [600.0, 660.0], [540.0, 600.0]].iter().map(|w| goc(&mut b, *w).unwrap()).collect(); for k in &v { assert_eq!(b.geo.n[b.geo.n[*k as usize].i[1] as usize].k, K::Inter); } assert_eq!(b.strokes.iter().filter(|s| s.alive && s.kind == TO).count(), 4);
