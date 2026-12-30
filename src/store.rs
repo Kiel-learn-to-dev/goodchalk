@@ -54,7 +54,7 @@ fn read_geo(r: &mut Rd) -> Option<Geo> {
     for me in 0..n {
         let k = K::from_code(r.u8()?)?; let i = [r.u32()?, r.u32()?, r.u32()?, r.u32()?]; let f = [r.f()?, r.f()?]; let color = r.u8()?; let base = r.f()?; let feel = Feel { contrast: r.f()?, direction: r.u8()? != 0, kind: r.u8()? };
         let nd = Node { k, i, f, pen: Pen { color, base, feel }, line: r.u8()?, name: r.u8()?, vis: r.u8()? != 0, item: r.u32()? };
-        if Geo::deps(&nd).iter().any(|d| *d >= me) || color >= 30 || feel.kind > 4 { return None; } g.n.push(nd);
+        if Geo::deps(&nd).iter().any(|d| *d >= me) || mau_so(color) >= 30 || feel.kind > 4 { return None; } g.n.push(nd);
     }
     // bản cũ không có bảng công thức
     if let Some(n) = r.u32() { for _ in 0..n { let k = r.u32()?; let mut t = vec![]; for _ in 0..k { t.push(r.u8()?); } g.tx.push(String::from_utf8(t).ok()?); } }
@@ -109,7 +109,7 @@ impl Lesson {
         match r.u8()? {
             PAGES => { let n = r.u32()?; let mut v = vec![]; for _ in 0..n { v.push(r.u32()?); } *order = v; }
             ITEM => {
-                let b = st.entry(r.u32()?).or_default(); let id = r.u32()?; if (id as usize) < b.strokes.len() || id as usize > b.strokes.len() + 1_000_000 { return None; } while b.strokes.len() < id as usize { let k = b.put(0, 0, &[], None); b.hide(k); } let (c, k, img) = (r.u8()?, r.u8()?, r.u32()?); if c >= 30 { return None; }
+                let b = st.entry(r.u32()?).or_default(); let id = r.u32()?; if (id as usize) < b.strokes.len() || id as usize > b.strokes.len() + 1_000_000 { return None; } while b.strokes.len() < id as usize { let k = b.put(0, 0, &[], None); b.hide(k); } let (c, k, img) = (r.u8()?, r.u8()?, r.u32()?); if mau_so(c) >= 30 { return None; }
                 let im = if img != NONE { if img as usize >= l.images.len() { return None; } Some((img, Rect { x0: r.f()?, y0: r.f()?, x1: r.f()?, y1: r.f()? })) } else { None };
                 let n = r.u32()?; let mut v: Vec<Seg> = Vec::with_capacity(n.min(1 << 20) as usize);
                 for _ in 0..n { let (a, ra, da) = if r.u8()? != 0 { let q = v.last()?; (q.b, q.r[1], q.d[1]) } else { let a = [r.f()?, r.f()?]; (a, r.f()?, r.f()?) }; let e = [r.f()?, r.f()?]; v.push(Seg { a, b: e, r: [ra, r.f()?], d: [da, r.f()?] }); }

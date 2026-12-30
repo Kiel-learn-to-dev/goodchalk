@@ -17,7 +17,7 @@ impl Style {
     /// Lấy đúng cây bút đang chọn; đầu bút không hợp để chép chữ thì thay bằng phấn mịn.
     pub fn of(pen: Pen0, size: f32, blank: u32) -> Style {
         let odd = matches!(pen.2.kind, MARKER | CHISEL); let color = if odd { WHITE } else { pen.0 }; let feel = Feel { contrast: pen.2.contrast.min(0.8), direction: false, kind: if odd { FINE } else { pen.2.kind } };
-        Style { size, color, accent: if color == YELLOW { WHITE } else { YELLOW }, base: if odd { 2.4 } else { pen.1 }.clamp(1.5, size * 0.052), feel, blank }
+        Style { size, color, accent: crate::tron(if crate::mau_so(color) == YELLOW { WHITE } else { YELLOW }, crate::muc(color)), base: if odd { 2.4 } else { pen.1 }.clamp(1.5, size * 0.052), feel, blank }
     }
 }
 /// (màu, nửa bề rộng nét, cảm giác bút)
