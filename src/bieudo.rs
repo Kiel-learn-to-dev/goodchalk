@@ -271,16 +271,19 @@ pub fn loi(loai: u32, t: &str) -> Vec<String> {
     match loai { NHOM => doc_nhom(t).map(|c| loi_dac(&c.dac(), true)).unwrap_or_default(), CAY => doc_cay(t).map(|c| c.loi()).unwrap_or_default(), VEN => doc_ven(t).map(|c| c.loi()).unwrap_or_default(),
         HOP => doc_hop(t).map(|m| if m.len() == 1 { let mut l = loi_dac(&m[0].dac(), true); let b = m[0].la(); if !b.is_empty() { l.push(format!("Giá trị bất thường: ${}$", b.iter().map(|x| lam_tron(*x, 2).0).collect::<Vec<_>>().join(";\\ "))); } l } else { m.iter().map(|q| { let d = q.dac(); format!("{}: $\\overline{{x}}{},\\ \\Delta_Q{},\\ s{}$", if q.ten.is_empty() { "Mẫu".into() } else { thuong(&q.ten) }, bang(d.tb), bang(d.q[2] - d.q[0]), bang(d.s2.sqrt())) }).collect() }).unwrap_or_default(), _ => vec![] }
 }
-const Z: f32 = 30.0;
+const Z: f32 = 26.0;
 /// Khổ của hình và của phần kết quả.
 pub fn kho(loai: u32, t: &str, pen: Pen) -> (P, P) { let mut v = Ve::new(pen, 1.0, [0.0; 2]); let a = ve(loai, t, 0, &mut v); let l = loi(loai, t); (a, if l.is_empty() { [0.0; 2] } else { crate::oxyz_lenh::viet(&l, Z, pen).1 }) }
 /// Chỗ viết kết quả, tính từ điểm neo: bên phải hình, hết chỗ thì xuống dưới.
 fn cho_loi(x: f32, a: P, b: P, k: f32) -> P { if x + a[0] * k + 50.0 + b[0] > PAGE_W - 15.0 { [0.0, a[1] * k + 26.0] } else { [a[0] * k + 50.0, ((a[1] * k - b[1]) / 2.0).max(0.0)] } }
-/// Khổ cả hình lẫn kết quả khi đặt mới, và chỗ của góc trên trái so với tâm.
-pub fn kho_ca(loai: u32, t: &str, pen: Pen) -> P { let (a, b) = kho(loai, t, pen); if b[0] == 0.0 { return a; } let c = cho_loi(if a[0] + 50.0 + b[0] > PAGE_W - 80.0 { PAGE_W } else { 0.0 }, a, b, 1.0); [a[0].max(c[0] + b[0]), a[1].max(c[1] + b[1])] }
+fn kho_k(loai: u32, t: &str, pen: Pen, k: f32) -> P { let (a, _) = kho(loai, t, pen); let l = loi(loai, t); if l.is_empty() { return [a[0] * k, a[1] * k]; } let b = crate::oxyz_lenh::viet(&l, Z * k, pen).1; let c = cho_loi(if a[0] * k + 50.0 + b[0] > PAGE_W - 80.0 { PAGE_W } else { 0.0 }, a, b, k); [(a[0] * k).max(c[0] + b[0]), (a[1] * k).max(c[1] + b[1])] }
+/// Độ phóng khi đặt mới: chữ to bằng chữ viết trên bảng, hình dài quá thì để nhỏ.
+fn phong(loai: u32, t: &str, pen: Pen) -> f32 { if loai == VEN { 1.1 } else if kho_k(loai, t, pen, 1.25)[0] < PAGE_W - 300.0 { 1.25 } else { 1.0 } }
+/// Khổ cả hình lẫn kết quả khi đặt mới.
+pub fn kho_ca(loai: u32, t: &str, pen: Pen) -> P { kho_k(loai, t, pen, phong(loai, t, pen)) }
 fn chep(g: &mut Geo, t: &str) -> u32 { g.tx.iter().position(|q| q == t).unwrap_or_else(|| { g.tx.push(t.into()); g.tx.len() - 1 }) as u32 }
 /// Đặt một hình mới, góc trên trái ở `at`.
-pub fn dat(g: &mut Geo, loai: u32, t: &str, at: P, pen: Pen) -> u32 { let x = chep(g, t); let a = g.push(K::Free, [0; 4], at, pen); g.n[a as usize].vis = false; let i = g.push(K::Bd, [a, x, loai, 0], [1.0, 0.0], pen); if !loi(loai, t).is_empty() { g.push(K::Bd, [a, x, loai | LOI, 0], [1.0, 0.0], pen); } i }
+pub fn dat(g: &mut Geo, loai: u32, t: &str, at: P, pen: Pen) -> u32 { let x = chep(g, t); let k = phong(loai, t, pen); let a = g.push(K::Free, [0; 4], at, pen); g.n[a as usize].vis = false; let i = g.push(K::Bd, [a, x, loai, 0], [k, 0.0], pen); if !loi(loai, t).is_empty() { g.push(K::Bd, [a, x, loai | LOI, 0], [k, 0.0], pen); } i }
 /// Đổi số liệu của hình có sẵn.
 pub fn sua(g: &mut Geo, id: u32, t: &str) { let x = chep(g, t); let n = g.n[id as usize].clone(); let co = !loi(n.i[2], t).is_empty(); let phu = phan_loi(g, id); g.n[id as usize].i[1] = x; g.n[id as usize].i[3] = 0; match phu { Some(p) => { g.n[p as usize].i[1] = x; if !co { g.n[p as usize].vis = false; } } None => if co { let k = g.push(K::Bd, [n.i[0], x, n.i[2] | LOI, 0], n.f, n.pen); g.n[k as usize].vis = true; } } }
 /// Phần kết quả của một hình.
@@ -315,7 +318,7 @@ mod tests {
     }
     #[test] fn grouped_data_matches_the_formulas() {
         // tính tay: n = 20, trung vị trong [40; 60) với 5 + 5 đứng trước... kiểm từng công thức
-        let d = doc_nhom("[0; 20): 5\n[20; 40): 9\n[40; 60): 12\n[60; 80): 10\n80-100: 6").unwrap().dac(); assert_eq!(d.n, 42.0); gan(d.tb, (10.0 * 5.0 + 30.0 * 9.0 + 50.0 * 12.0 + 70.0 * 10.0 + 90.0 * 6.0) / 42.0); gan(d.q[1], 40.0 + (24.0 - 14.0) / 12.0 * 20.0); gan(d.q[0], 20.0 + (10.5 - 5.0) / 9.0 * 20.0); gan(d.q[2], 60.0 + (31.5 - 26.0) / 10.0 * 20.0); gan(d.mo[0], 40.0 + 3.0 / 5.0 * 20.0); assert_eq!(d.r, 100.0);
+        let d = doc_nhom("[0; 20): 5\n[20; 40): 9\n[40; 60): 12\n[60; 80): 10\n80-100: 6").unwrap().dac(); assert_eq!(d.n, 42.0); gan(d.tb, (10.0 * 5.0 + 30.0 * 9.0 + 50.0 * 12.0 + 70.0 * 10.0 + 90.0 * 6.0) / 42.0); gan(d.q[1], 40.0 + (21.0 - 14.0) / 12.0 * 20.0); gan(d.q[0], 20.0 + (10.5 - 5.0) / 9.0 * 20.0); gan(d.q[2], 60.0 + (31.5 - 26.0) / 10.0 * 20.0); gan(d.mo[0], 40.0 + 3.0 / 5.0 * 20.0); assert_eq!(d.r, 100.0);
         assert!(doc_nhom("[0; 10): 5\n[20; 30): 4").unwrap_err().contains("liền nhau")); assert!(doc_nhom("[0; 10): 5\n[10; 30): 4").unwrap_err().contains("bằng nhau")); assert!(doc_nhom("[0; 10)").is_err());
     }
     #[test] fn trees_multiply_and_complete() {
@@ -334,5 +337,5 @@ mod tests {
             let mut g = Geo::default(); let i = dat(&mut g, l, t, [100.0, 100.0], PEN); let e = g.eval(); let mut o = vec![]; for k in 0..g.n.len() { g.build(k as u32, &e, &mut o); } assert!(o.iter().all(|s| s.a[0].is_finite())); let r = g.drag(i, [0.0; 2], [50.0, 30.0]); assert!(g.affected(&r)[i as usize]); assert_eq!(g.eval()[i as usize], [150.0, 130.0]);
         }
     }
-    #[test] fn a_tap_strikes_one_region() { let mut g = Geo::default(); let i = dat(&mut g, VEN, "A; B", [0.0; 2], PEN); let e = g.eval(); let n = |g: &Geo| { let mut o = vec![]; g.build(i, &g.eval(), &mut o); o.len() }; let a = n(&g); assert!(cham_ven(&mut g, i, &e, [230.0, 170.0])); assert_eq!(g.n[i as usize].i[3], 1 << 3); assert!(n(&g) > a + 40); assert!(cham_ven(&mut g, i, &e, [230.0, 170.0])); assert_eq!(n(&g), a); }
+    #[test] fn a_tap_strikes_one_region() { let mut g = Geo::default(); let i = dat(&mut g, VEN, "A; B", [0.0; 2], PEN); g.n[i as usize].f[0] = 1.0; let e = g.eval(); let n = |g: &Geo| { let mut o = vec![]; g.build(i, &g.eval(), &mut o); o.len() }; let a = n(&g); assert!(cham_ven(&mut g, i, &e, [230.0, 170.0])); assert_eq!(g.n[i as usize].i[3], 1 << 3); assert!(n(&g) > a + 40); assert!(cham_ven(&mut g, i, &e, [230.0, 170.0])); assert_eq!(n(&g), a); }
 }

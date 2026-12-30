@@ -16,7 +16,7 @@ pub fn goc(g: &Geo, id: u32) -> f32 { let n = &g.n[id as usize]; match n.i[2] { 
 fn nguyen(d: f32) -> Option<i32> { let r = d.round(); ((d - r).abs() < 2e-3 && r.abs() < 1e5).then_some(r as i32) }
 fn phan(p: i32, q: i32, x: &str, lon: bool) -> String { let mut a = (p.abs(), q); while a.1 != 0 { a = (a.1, a.0 % a.1); } let (p, q) = (p / a.0.max(1), q / a.0.max(1)); if p == 0 { return "0".into(); } let s = if p < 0 { "-" } else { "" }; let p = p.abs(); let t = if p == 1 && !x.is_empty() { x.to_string() } else { format!("{p}{x}") }; if q == 1 { format!("{s}{t}") } else { format!("{s}\\{}{{{t}}}{{{q}}}", if lon { "dfrac" } else { "frac" }) } }
 /// Số đo theo rađian, viết theo π nếu viết gọn được.
-fn rad(d: f32, lon: bool) -> Option<String> { let k = nguyen(d * 2.0)?; let mut a = (k.abs(), 360); while a.1 != 0 { a = (a.1, a.0 % a.1); } (360 / a.0.max(1) <= 24 || k == 0).then(|| phan(k, 360, "\\pi", lon)) }
+pub fn rad(d: f32, lon: bool) -> Option<String> { let k = nguyen(d * 2.0)?; let mut a = (k.abs(), 360); while a.1 != 0 { a = (a.1, a.0 % a.1); } (360 / a.0.max(1) <= 24 || k == 0).then(|| phan(k, 360, "\\pi", lon)) }
 fn tp(v: f32) -> String { let r = (v * 100.0).round() / 100.0; format!("{}", if r == 0.0 { 0.0 } else { r }).replace('.', "{,}") }
 /// Giá trị lượng giác đúng ở các góc bội của 15°, chỗ khác làm tròn hai chữ số. `None` khi không xác định.
 fn gia_tri(d: f32, h: usize, lon: bool) -> Option<(String, bool)> {

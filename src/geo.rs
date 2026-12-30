@@ -390,9 +390,9 @@ impl Geo {
                 let h = 19.0; let num = Pen { base: w.base * 0.8, ..w }; let show = |v: f32| fmt(v); Self::write(w, "x", [f[2] - 14.0, o[1] + 10.0], 26.0, out); Self::write(w, "y", [o[0] - 30.0, f[1] - 8.0], 26.0, out);
                 for ax in 0..2 {
                     let (lo, hi) = if ax == 0 { ((f[0] - o[0]) / u, (f[2] - o[0]) / u) } else { ((o[1] - f[3]) / u, (o[1] - f[1]) / u) }; let (lo, hi) = ((lo + 0.3).ceil() as i32, (hi - 0.72).floor() as i32);
-                    let wide = (lo..=hi).map(|k| width(&show(k as f32 * st[ax]))).fold(0.0, f32::max) * h + 10.0; let every = if ax == 0 { (wide / u).ceil().max(1.0) as i32 } else { (26.0 / u).ceil().max(1.0) as i32 };
+                    let pi = if ax == 0 { dothi::theo_pi(st[0]) } else { None }; let wide = if pi.is_some() { 40.0 } else { (lo..=hi).map(|k| width(&show(k as f32 * st[ax]))).fold(0.0, f32::max) * h + 10.0 }; let every = if ax == 0 { (wide / u).ceil().max(1.0) as i32 } else { (26.0 / u).ceil().max(1.0) as i32 };
                     for k in lo..=hi { if k == 0 { continue; } let t = k as f32 * u; let q = if ax == 0 { [o[0] + t, o[1]] } else { [o[0], o[1] - t] }; let d = if ax == 0 { [0.0, 6.0] } else { [6.0, 0.0] }; Self::path(num, &[add(q, d, 1.0), add(q, d, -1.0)], 0, out);
-                        if k % every == 0 { let s = show(k as f32 * st[ax]); let l = width(&s) * h; Self::write(num, &s, if ax == 0 { [q[0] - l / 2.0 - if k < 0 { 4.0 } else { 0.0 }, q[1] + 12.0] } else { [q[0] - l - 13.0, q[1] - h / 2.0] }, h, out); } }
+                        if let (true, Some(c)) = (k % every == 0, pi) { let t = crate::lg::rad((k * c) as f32 * 15.0, true).unwrap_or_default(); let mut v = crate::bieudo::Ve::new(num, 1.0, [0.0; 2]); v.chu(&format!("${t}$"), [q[0], q[1] + if t.contains("frac") { 34.0 } else { 22.0 }], 21.0, 0.5); out.extend(v.o); } else if k % every == 0 { let s = show(k as f32 * st[ax]); let l = width(&s) * h; Self::write(num, &s, if ax == 0 { [q[0] - l / 2.0 - if k < 0 { 4.0 } else { 0.0 }, q[1] + 12.0] } else { [q[0] - l - 13.0, q[1] - h / 2.0] }, h, out); } }
                 }
             }
             K::Locus => for v in self.locus(n.i[0], n.i[1]) { Self::path(n.pen, &v, Self::style(n.line), out); },

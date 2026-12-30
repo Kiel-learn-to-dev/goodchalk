@@ -88,6 +88,12 @@ fn tex_ex(e: &Ex) -> (String, u8) {
         Can(n, a) => (format!("\\sqrt[{n}]{{{}}}", tex_ex(a).0), 4), F("sqrt", a) => (format!("\\sqrt{{{}}}", tex_ex(a).0), 4), F("abs", a) => (format!("\\left|{}\\right|", tex_ex(a).0), 4), F("exp", a) => (format!("e^{{{}}}", tex_ex(a).0), 3), F(f, a) => (format!("\\{f} {}", ng(a, 2)), 2),
     }
 }
+/// Bước chia tính theo π, như π/2: trả về số phần mười hai của π.
+pub fn theo_pi(st: f32) -> Option<i32> { let k = st as f64 / (PI / 12.0); let r = k.round(); (r >= 1.0 && r < 1e4 && (k - r).abs() < 1e-4 * r).then_some(r as i32) }
+/// Viết `k` phần mười hai của π trên một dòng, như -3π/2.
+pub fn viet_pi(k: i32) -> String { if k == 0 { return "0".into(); } let (mut a, mut b) = (k.abs(), 12); while b != 0 { (a, b) = (b, a % b); } let (p, q) = (k.abs() / a, 12 / a); format!("{}{}π{}", if k < 0 { "-" } else { "" }, if p == 1 { String::new() } else { p.to_string() }, if q == 1 { String::new() } else { format!("/{q}") }) }
+/// x chỉ đứng trong sin, cos, tan, cot: trục hoành nên chia theo π.
+fn chi_luong_giac(e: &Ex) -> bool { fn di(e: &Ex, co: &mut bool) -> bool { match e { X => false, N(_) => true, F(f, _) if matches!(*f, "sin" | "cos" | "tan" | "cot") => { *co = true; true } F(_, a) | Neg(a) | Can(_, a) => di(a, co), Add(a, b) | Sub(a, b) | Mul(a, b) | Div(a, b) | Pow(a, b) => di(a, co) && di(b, co) } } let mut co = false; di(e, &mut co) && co }
 impl Ham {
     pub fn tex(&self) -> String { tex_ex(&self.e).0 }
     pub fn tai(&self, x: f64) -> f64 { let v = run(&self.e, x).0; if v.is_finite() { v } else { f64::NAN } }
@@ -162,7 +168,7 @@ pub fn khung(v: &[(Ham, KhaoSat)]) -> ([f64; 4], [f64; 2]) {
         if let Some((a, b)) = h.doan { for x in [a, b] { xs.push(x); let y = h.tai(x); if y.is_finite() { ys.push(y); } } } for (x, m) in &k.moc { if x.abs() > 40.0 { continue; } xs.push(*x); let y = h.tai(*x); if *m != Moc::Ho && y.is_finite() { ys.push(y); } } xs.extend(k.nghiem.iter().filter(|x| x.abs() < 40.0)); let y0 = h.tai(0.0); if y0.is_finite() && y0.abs() < 60.0 { ys.push(y0); } for (a, b) in &k.xien { if *a == 0.0 { ys.push(*b); } } if let ([d, ..], Some(q)) = (&k.dung[..], k.xien.first()) { let c = q.0 * d + q.1; ys.extend([c - 3.0, c + 3.0]); xs.extend([d - 3.0, d + 3.0]); } // thấy đủ hai nhánh quanh tâm đối xứng
         }
     let fit = |v: &[f64], least: f64, n: f64| { let (a, b) = v.iter().fold((0.0f64, 0.0f64), |s, x| (s.0.min(*x), s.1.max(*x))); let st = if b - a <= n { 1.0 } else { dep(b - a, n) }; let (mut a, mut b) = ((a / st - 1.6).floor(), (b / st + 1.6).ceil()); while b - a < least { a -= 1.0; if b - a < least { b += 1.0; } } (a, b, st) };
-    let (x0, x1, sx) = fit(&xs, 8.0, 14.0); let (y0, y1, sy) = fit(&ys, 8.0, 12.0); ([x0, x1, y0, y1], [sx, sy])
+    let pi = !v.is_empty() && v.iter().all(|(h, _)| chi_luong_giac(&h.e)); let (x0, x1, sx) = if pi { let h = PI / 2.0; let q: Vec<f64> = xs.iter().map(|x| x / h).collect(); let (a, b, s) = fit(&q, 8.0, 14.0); (a, b, s * h) } else { fit(&xs, 8.0, 14.0) }; let (y0, y1, sy) = fit(&ys, 8.0, 12.0); ([x0, x1, y0, y1], [sx, sy])
 }
 /// Đồ thị trong hệ trục `ax`: đường cong, tiệm cận nét đứt, cực trị kèm đường gióng. `phan` như f[0] của `K::Func`.
 pub fn ve(g: &Geo, ax: u32, pos: &[P], h: &Ham, k: &KhaoSat, pen: Pen, dash: u8, phan: u8) -> Vec<Vec<Seg>> {
@@ -241,6 +247,7 @@ pub fn bang(h: &Ham, k: &KhaoSat, at: P, pen: Pen) -> Result<(Vec<Vec<Seg>>, P),
 mod tests {
     use super::*;
     fn f(s: &str) -> Ham { doc(s).unwrap_or_else(|e| panic!("{s}: {e}")) }
+    #[test] fn pi_axes() { assert_eq!(viet_pi(-18), "-3π/2"); assert_eq!(viet_pi(12), "π"); assert_eq!(theo_pi(std::f32::consts::FRAC_PI_2), Some(6)); assert_eq!(theo_pi(1.0), None); let k = |t: &str| { let h = doc(t).unwrap(); let k = h.khao_sat(); khung(&[(h, k)]).1[0] }; assert!((k("2sin(x-π/3)+1") - PI / 2.0).abs() < 1e-9); assert_eq!(k("x+sin x"), 1.0); assert_eq!(k("x^2"), 1.0); assert!(theo_pi(doc_khung("x: -2π; 2π; π/2\ny: -2; 2").unwrap().1[0] as f32).is_some()); }
     #[test] fn reads_formulas() {
         for (s, x, y) in [("y = x^3 - 3x + 2", 2.0, 4.0), ("f(x)=(2x+1)/(x-1)", 3.0, 3.5), ("-x²+4", 3.0, -5.0), ("sin2x", 0.5, 1f64.sin()), ("2sin x + 1", 0.5, 2.0 * 0.5f64.sin() + 1.0), ("sin²x", 0.7, 0.7f64.sin().powi(2)), ("√(x+1)", 3.0, 2.0), ("sqrt(4-x^2)", 0.0, 2.0), ("|x-2|", 0.0, 2.0), ("2|x|-1", -3.0, 5.0), ("e^-x", 1.0, (-1f64).exp()), ("x·e^x", 1.0, EU), ("ln x", EU, 1.0), ("2^x", 3.0, 8.0), ("0,5x", 4.0, 2.0), ("1/2x^2", 4.0, 8.0), ("x(x-1)(x+2)", 2.0, 8.0), ("cos(pi x)", 1.0, -1.0), ("xsinx", 1.0, 1f64.sin()), ("√x", 9.0, 3.0), ("2√x", 9.0, 6.0), ("log100x", 1.0, 2.0), ("log_(2)(x)", 8.0, 3.0), ("log_2 x + 1", 8.0, 4.0), ("log_(1/2)(x)", 4.0, -2.0), ("√[3](x)", -8.0, -2.0), ("2√[4](x)-1", 16.0, 3.0), ("abs(x-3)", 1.0, 2.0), ("((x^(2)+1)/(x-1))", 3.0, 5.0), ("lg x", 100.0, 2.0)] { let v = f(s).tai(x); assert!((v - y).abs() < 1e-9, "{s} tại {x}: {v} chứ không phải {y}"); }
         assert_eq!(f("y = sin x [0; 2π]").doan, Some((0.0, 2.0 * PI))); assert_eq!(f("y=sinx[0;((π)/(2))]").doan, Some((0.0, PI / 2.0))); assert_eq!(f("y=x^2 x∈[-1;3]").doan, Some((-1.0, 3.0))); for bad in ["", "y=", "x+", "2x+3y", "x = 3", "sin", "(x+1", "|x", "x^2 [3;1]", "√[1](x)", "((x)/(□))", "log_()x"] { assert!(doc(bad).is_err(), "{bad}"); }
@@ -260,7 +267,7 @@ mod tests {
         for s in ["x^3-3x+2", "(2x+1)/(x-1)", "√(4-x^2)", "sin x", "tan x", "ln x", "1/x^2", "e^x", "x^2 [-1;2]", "100x^2", "|x-2|"] {
             let h = f(s); let k = h.khao_sat(); let (r, st) = khung(&[(h.clone(), k.clone())]); let mut g = Geo::default(); let u = 55.0f32; let ax = crate::geo::axes_at(&mut g, crate::geo::Snap::New(crate::geo::K::Free, [0; 4], [900.0, 900.0]), [r[0] as f32 * u, -r[3] as f32 * u], [r[1] as f32 * u, -r[2] as f32 * u], u, [st[0] as f32, st[1] as f32], PEN); let pos = g.eval(); let fr = g.frame(ax, &pos);
             let v = ve(&g, ax, &pos, &h, &k, PEN, 0, 0); assert!(!v.is_empty(), "{s}"); let mut n = 0;
-            for q in v.iter().filter(|q| q.len() > 1).flatten() { assert!(q.a[0] >= fr[0] - 1.0 && q.a[0] <= fr[2] + 1.0 && q.a[1] >= fr[1] - 1.0 && q.a[1] <= fr[3] + 2.5, "{s} tràn khung {:?} {fr:?}", q.a); assert!(dist(q.a, q.b) < 40.0, "{s}: nối ngang qua chỗ gián đoạn"); let e = (-30..=30).map(|j| { let x = g.value(ax, [q.a[0] + j as f32 * 0.2, 0.0], &pos)[0] as f64; let y = h.tai(x); if y.is_nan() { 1e9 } else { dist(q.a, g.at_value(ax, [x as f32, y as f32], &pos)) } }).fold(1e9f32, f32::min); assert!(e < 8.0, "{s}: lệch {e} tại {:?}", q.a); n += 1; } assert!(n > 20, "{s}"); assert!(ve(&g, ax, &pos, &h, &k, PEN, 1, 0).len() < 160);
+            for q in v.iter().filter(|q| q.len() > 1).flatten() { assert!(q.a[0] >= fr[0] - 1.0 && q.a[0] <= fr[2] + 1.0 && q.a[1] >= fr[1] - 1.0 && q.a[1] <= fr[3] + 2.5, "{s} tràn khung {:?} {fr:?}", q.a); assert!(dist(q.a, q.b) < 40.0, "{s}: nối ngang qua chỗ gián đoạn"); let e = (-300..=300).map(|j| { let x = g.value(ax, [q.a[0] + j as f32 * 0.02, 0.0], &pos)[0] as f64; let y = h.tai(x); if y.is_nan() { 1e9 } else { dist(q.a, g.at_value(ax, [x as f32, y as f32], &pos)) } }).fold(1e9f32, f32::min); assert!(e < 8.0, "{s}: lệch {e} tại {:?}", q.a); n += 1; } assert!(n > 20, "{s}"); assert!(ve(&g, ax, &pos, &h, &k, PEN, 1, 0).len() < 160);
         }
     }
     /// Dời gốc O, đổi khung, đổi vạch: đồ thị vẫn đi qua đúng các điểm của hàm số và không tràn khung. Xóa hệ trục thì đồ thị mất theo.

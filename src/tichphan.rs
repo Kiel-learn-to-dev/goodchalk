@@ -64,6 +64,8 @@ impl Tp {
         let Some(v) = self.v else { return vec![] }; let bp = |t: &str| if t == "x" { "x^2".to_string() } else { format!("\\left({t}\\right)^2") }; let d = match &g { None => bp(&f), Some(g) => { let s = self.tren(&|x| self.f.tai(x).powi(2) - self.gx(x).powi(2)); let (a, b) = if s < 0 { (bp(g), bp(&f)) } else { (bp(&f), bp(g)) }; if s == 0 { format!("\\left|{a}-{b}\\right|") } else { format!("\\left[{a}-{b}\\right]") } } };
         let r = v / std::f64::consts::PI; let kq = match dung_so(v) { Some(s) => format!("={s}"), None => match dung_so(r) { Some(s) => format!("=\\pi\\left({s}\\right)\\approx {}", format!("{}", (v * 100.0).round() / 100.0).replace('.', "{,}")), None => bang(v) } }; vec![format!("$V=\\pi {tp}{d}\\,dx$"), format!("$V{kq}$")]
     }
+    /// Vùng nhỏ nhất chứa hình: x từ, x đến, y từ, y đến; có cả trục hoành.
+    pub fn vung(&self, loai: u32) -> [f32; 4] { let (mut a, mut b) = (0.0f64, 0.0f64); for i in 0..=200 { let x = self.a + (self.b - self.a) * (i as f64 / 200.0).clamp(1e-7, 1.0 - 1e-7); for y in [self.f.tai(x), self.gx(x)] { a = a.min(y); b = b.max(y); if loai == XOAY { a = a.min(-y); b = b.max(-y); } } } [self.a as f32, self.b as f32, a as f32, b as f32] }
     /// Các hàm số để chọn khung hệ trục vừa hình; khối tròn xoay thì tính cả phần đối xứng.
     pub fn khung(&self, loai: u32) -> Vec<(Ham, dothi::KhaoSat)> { let mut o = vec![]; for s in &self.chuoi { let t = s.split_once('=').map_or(&s[..], |q| q.1); for d in if loai == XOAY { &["", "-"][..] } else { &[""][..] } { if let Ok(h) = dothi::doc(&format!("{d}({t})[{:.9};{:.9}]", self.a, self.b)) { let k = h.khao_sat(); o.push((h, k)); } } } o }
 }
@@ -71,7 +73,7 @@ impl Tp {
 /// Khung hệ trục vừa với hình: trái, phải, dưới, trên theo đơn vị bảng, bước chia hai trục, cỡ một vạch.
 pub fn truc(q: &Tp, loai: u32) -> ([f32; 4], [f32; 2], f32) { let (f, s) = dothi::khung(&q.khung(loai));
     // miền hẹp thì phóng to gấp đôi cho dễ nhìn
-    let (xa, xb) = (q.a.min(0.0), q.b.max(0.0)); let (mut ya, mut yb) = (0.0f64, 0.0f64); for i in 0..=200 { let x = q.a + (q.b - q.a) * (i as f64 / 200.0).clamp(1e-7, 1.0 - 1e-7); for y in [q.f.tai(x), q.gx(x)] { ya = ya.min(y); yb = yb.max(y); if loai == XOAY { ya = ya.min(-y); yb = yb.max(-y); } } }
+    let r = q.vung(loai).map(|v| v as f64); let (xa, xb, ya, yb) = (r[0].min(0.0), r[1].max(0.0), r[2], r[3]);
     if xb - xa <= 2.5 && yb - ya <= 4.0 { return ([xa - 1.0, xb + 1.0, ya - 0.8, yb + 1.0].map(|x| (x * 110.0) as f32), [1.0; 2], 110.0); } let k = 55.0f64.min(1000.0 / (f[1] - f[0])).min(880.0 / (f[3] - f[2])); (f.map(|x| (x * k) as f32), [s[0] as f32, s[1] as f32], k as f32) }
 
 // ---- dựng ----
