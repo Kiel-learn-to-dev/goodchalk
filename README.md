@@ -46,7 +46,7 @@ Nghe thử tiếng phấn: `cargo run --release --example nghe_thu -- thu-muc` g
 Bài lưu ở Documents\Bảng phấn. Cài đặt bút và tiếng: %LOCALAPPDATA%\BangPhan-but.txt, BangPhan-tieng.txt.
 
 ## Các bản
-- 0.8.1: nét phấn mịn hơn; công cụ đang chọn được giữ nguyên, có nút Viết tay; kéo đỉnh để mở rộng khối; hướng dẫn nhanh cho từng công cụ; thanh trượt âm lượng.
+- 0.8.1: nét phấn mịn hơn; công cụ đang chọn được giữ nguyên, có nút Viết tay; kéo đỉnh để mở rộng khối; hình phẳng kéo theo khung, luôn ngay ngắn; hướng dẫn nhanh cho từng công cụ; thanh trượt âm lượng.
 - 0.8: lượng giác, tích phân, tròn xoay, thống kê, sơ đồ cây, biểu đồ Ven; hình Lý kéo được; bảng tuần hoàn, Lewis, thăng bằng electron, đồng phân, phức chất, điện hóa, orbital, phân tử xoay; tô góc, tô vùng; độ đậm nhạt của nét; tên viết tay đi theo hình; mở lại đúng bài khi gặp lỗi
 - 0.7: phương pháp tọa độ Oxy và Oxyz, ô nhập công thức dùng chung (nhận cả khi bật UniKey), hệ bất phương trình một ẩn trên trục số, mặt phẳng trong hình khối, hướng dẫn sử dụng PDF (`huong-dan/`)
 - 0.6.1: con trỏ nhỏ, tự đặt tên điểm, màu bảng, bắt điểm bật tắt, nét mịn hơn, chỉnh hệ trục

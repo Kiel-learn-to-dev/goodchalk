@@ -521,6 +521,29 @@ pub fn make(g: &mut Geo, t: T, a: Snap, b: Snap, line: u8, pen: Pen) {
     }
 }
 
+/// Hình khép kín kéo theo khung, luôn ngay ngắn. Riêng tam giác cân, đều và hình vuông kéo từ điểm có sẵn đến điểm có sẵn thì đó là một cạnh, và đường tròn bắt đầu tại điểm có sẵn thì điểm ấy là tâm.
+pub fn theo_khung(t: T, a: Snap, b: Snap) -> bool { let co = |s: Snap| matches!(s, Snap::At(_)); match t { T::Circle => !co(a), T::Iso | T::Equi | T::Square => !(co(a) && co(b)), T::Tri | T::RightTri | T::Rect | T::Rhomb | T::Para | T::Trap | T::Hexa => true, _ => false } }
+/// Vẽ hình nằm gọn trong khung kéo từ `a` tới `b`. Kéo gần ngang hoặc gần dọc thì chiều kia lấy theo tỉ lệ thường gặp, hình mọc xuống dưới và sang phải.
+pub fn ve_khung(g: &mut Geo, t: T, a: Snap, b: Snap, line: u8, pen: Pen) {
+    if !theo_khung(t, a, b) { return make(g, t, a, b, line, pen); } let (p, q) = { let pos = g.eval(); (g.snap_pos(&pos, a), g.snap_pos(&pos, b)) }; let r3 = 3f32.sqrt();
+    let ti = match t { T::Tri | T::RightTri => 0.75, T::Iso => 0.95, T::Equi | T::Hexa => r3 / 2.0, T::Rect | T::Para => 0.6, T::Rhomb => 0.7, T::Trap => 0.55, _ => 1.0 }; let (mut w, mut h) = ((q[0] - p[0]).abs(), (q[1] - p[1]).abs()); if w < 1.0 && h < 1.0 { return; }
+    let (det, dung) = (h < 0.2 * w, w < 0.2 * h); if det { h = w * ti; } if dung { w = h / ti; } if matches!(t, T::Circle | T::Square | T::Equi | T::Hexa) { w = w.min(h / ti); h = w * ti; }
+    let x0 = if q[0] >= p[0] || dung { p[0] } else { p[0] - w }; let y0 = if q[1] >= p[1] || det { p[1] } else { p[1] - h }; let (x1, y1) = (x0 + w, y0 + h); let f = |x: f32, y: f32| Snap::New(K::Free, [0; 4], [x, y]); let n = g.n.len();
+    // góc trên trái là một đỉnh thật: bắt đầu từ điểm có sẵn thì đỉnh gắn vào điểm ấy
+    let goc = if [x0, y0] == p { a } else { f(x0, y0) };
+    match t {
+        T::Circle => make(g, t, f(x0 + w / 2.0, y0 + h / 2.0), f(x1, y0 + h / 2.0), line, pen), T::Hexa => make(g, t, f(x0 + w / 2.0, y0 + h / 2.0), f(x1, y0 + h / 2.0), line, pen),
+        T::Square | T::Rect => { make(g, t, goc, f(x1, y0), line, pen); if let Some(m) = g.n[n..].iter_mut().find(|m| matches!(m.k, K::Rot | K::Side)) { m.f[0] = if t == T::Square { std::f32::consts::FRAC_PI_2 } else { -h / w }; } }
+        T::Rhomb => { make(g, t, f(x0, y0 + h / 2.0), f(x0 + w / 2.0, y0), line, pen); g.n[n + 2].f[0] = 2.0 * (h / w).atan(); }
+        _ => {
+            let d = if t == T::Para { (0.22 * w).min(0.6 * h) } else { 0.0 }; make(g, t, f(x0, y1), f(x1 - d, y1), line, pen); let c = &mut g.n[n + 2];
+            match t { T::Tri => c.f = [x0 + 0.32 * w, y0], T::Iso | T::RightTri => c.f[0] = h / w, T::Para => c.f = [x0 + d, y0], T::Trap => { c.f = [x0 + 0.22 * w, y0]; g.n[n + 3].f[0] = 0.56; } _ => {} }
+            // tên theo sách: tam giác có A ở trên (vuông thì tại A), tứ giác đọc từ góc trên trái theo chiều kim đồng hồ
+            let v: &[usize] = match t { T::RightTri => &[0, 2, 1], T::Para | T::Trap => &[2, 3, 1, 0], _ => &[2, 0, 1] }; let mut ten: Vec<u8> = v.iter().map(|i| g.n[n + i].name).collect(); ten.sort_unstable(); for (i, c) in v.iter().zip(ten) { g.n[n + i].name = c; }
+        }
+    }
+}
+
 /// Xử lý một lần chạm của công cụ chạm. `got` giữ các điểm đã chọn. Trả về true nếu hình thay đổi.
 pub fn tap(g: &mut Geo, t: T, p: P, rad: f32, line: u8, pen: Pen, got: &mut Vec<u32>) -> bool {
     let pos = g.eval(); let z = [0.0; 2]; let s = g.snap(&pos, p, rad);
@@ -600,6 +623,21 @@ mod tests {
     fn fr(x: f32, y: f32) -> Snap { Snap::New(K::Free, [0; 4], [x, y]) }
     fn near(a: f32, b: f32) { assert!((a - b).abs() < 0.05 * a.abs().max(1.0) * 0.1 + 0.05, "{a} {b}"); }
     fn shape(t: T) -> Geo { let mut g = Geo::default(); make(&mut g, t, fr(100.0, 400.0), fr(500.0, 420.0), 0, PEN); g }
+    #[test] fn closed_shapes_fill_the_dragged_frame_from_any_corner() {
+        let fr = |x: f32, y: f32| Snap::New(K::Free, [0; 4], [x, y]);
+        for t in [T::Circle, T::Tri, T::Iso, T::Equi, T::RightTri, T::Square, T::Rect, T::Rhomb, T::Para, T::Trap, T::Hexa] { for (a, b) in [([100.0, 200.0], [500.0, 480.0]), ([500.0, 480.0], [100.0, 200.0]), ([500.0, 200.0], [100.0, 480.0]), ([100.0, 200.0], [400.0, 205.0]), ([100.0, 200.0], [103.0, 500.0])] {
+            let mut g = Geo::default(); ve_khung(&mut g, t, fr(a[0], a[1]), fr(b[0], b[1]), 0, PEN); for n in &mut g.n { n.name = 0; } let p = g.eval(); let mut v = vec![]; for i in 0..g.n.len() { g.build(i as u32, &p, &mut v); } assert!(!v.is_empty());
+            let m = v.iter().fold([1e9f32, 1e9, -1e9, -1e9], |m, s| [m[0].min(s.a[0]).min(s.b[0]), m[1].min(s.a[1]).min(s.b[1]), m[2].max(s.a[0]).max(s.b[0]), m[3].max(s.a[1]).max(s.b[1])]); let e = 6.0; let (w, h) = (m[2] - m[0], m[3] - m[1]);
+            let (kx, ky) = ((b[0] - a[0]).abs(), (b[1] - a[1]).abs()); if kx > 50.0 && ky > 50.0 { assert!(m[0] > 100.0 - e && m[1] > 200.0 - e && m[2] < 500.0 + e && m[3] < 480.0 + e, "{t:?} {m:?}"); assert!((w - 400.0).abs() < 2.0 * e || (h - 280.0).abs() < 2.0 * e, "{t:?} {m:?}"); }
+            else { assert!((m[0] - 100.0).abs() < e && (m[1] - 200.0).abs() < e && w > 200.0 && h > 100.0, "{t:?} {m:?}"); } // mọc xuống dưới, sang phải
+        } }
+        // vẽ trên cạnh có sẵn: hai điểm có sẵn là hai đỉnh
+        let mut g = Geo::default(); make(&mut g, T::Seg, fr(0.0, 0.0), fr(200.0, 0.0), 0, PEN); let n = g.n.len(); ve_khung(&mut g, T::Equi, Snap::At(0), Snap::At(1), 0, PEN); assert_eq!(g.n[n].k, K::Rot);
+        // hình chữ nhật kéo chéo giữa hai điểm có sẵn vẫn ngay ngắn
+        let mut g = Geo::default(); make(&mut g, T::Seg, fr(0.0, 0.0), fr(200.0, 120.0), 0, PEN); let n = g.n.len(); ve_khung(&mut g, T::Rect, Snap::At(0), Snap::At(1), 0, PEN); let p = g.eval(); let mut v = vec![]; for i in n..g.n.len() { if g.n[i].k == K::Seg { g.build(i as u32, &p, &mut v); } } assert!(!v.is_empty() && v.iter().all(|s| (s.a[0] - s.b[0]).abs() < 1.0 || (s.a[1] - s.b[1]).abs() < 1.0));
+        // hình chữ nhật bắt đầu tại điểm có sẵn thì dính vào điểm đó
+        let mut g = Geo::default(); g.point(fr(50.0, 60.0), PEN, false); ve_khung(&mut g, T::Rect, Snap::At(0), fr(250.0, 160.0), 0, PEN); g.n[0].f = [80.0, 60.0]; assert!(g.n.iter().any(|n| n.k == K::Seg && n.i[0] == 0));
+    }
     #[test] fn shapes_come_without_names_or_dots_unless_asked() {
         set_auto_name(false); let pen = Pen { color: 1, base: 3.0, feel: Feel { contrast: 0.0, direction: false, kind: 0 } }; let f = |x: f32, y: f32| Snap::New(K::Free, [0; 4], [x, y]);
         for t in [T::Seg, T::Tri, T::Square, T::Hexa, T::Circle, T::Pyr4, T::Prism, T::Cyl] {

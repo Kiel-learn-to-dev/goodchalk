@@ -260,8 +260,8 @@ const SOLIDS: [(T, &str); 23] = [(T::Spin, "Xoay"), (T::Move, "Di chuyển"),
     (T::Drop, "⊥ mặt phẳng"), (T::Cut, "Thiết diện"), (T::Plane, "Mặt phẳng"), (T::Flip, "Liền/đứt"), (T::Run, "Chạy"), (T::Name, "Đặt tên")];
 fn hint(t: T, got: usize) -> &'static str {
     match (t, got) {
-        (T::Move, _) => "Kéo đỉnh: sửa hình. Kéo cạnh: dời hình", (T::Seg, _) => "Kéo từ điểm đầu đến điểm cuối", (T::Circle, _) => "Kéo từ tâm ra ngoài", (T::Circle3, _) => "Chọn 3 điểm",
-        (T::Tri | T::Iso | T::Equi | T::RightTri, _) => "Kéo để vẽ cạnh đáy", (T::Square | T::Rect | T::Rhomb | T::Para | T::Trap, _) => "Kéo để vẽ một cạnh", (T::Hexa, _) => "Kéo từ tâm đến một đỉnh",
+        (T::Move, _) => "Kéo đỉnh: sửa hình. Kéo cạnh: dời hình", (T::Seg, _) => "Kéo từ điểm đầu đến điểm cuối", (T::Circle, _) => "Kéo khung từ trên xuống. Bắt đầu tại điểm có sẵn: điểm đó là tâm", (T::Circle3, _) => "Chọn 3 điểm",
+        (T::Tri | T::Iso | T::Equi | T::RightTri | T::Square | T::Rect | T::Rhomb | T::Para | T::Trap | T::Hexa, _) => "Kéo khung từ góc trên trái xuống góc dưới phải",
         (T::Tangent, 0) => "Chọn điểm nằm ngoài hoặc trên đường tròn", (T::Tangent, _) => "Chọn đường tròn", (T::Perp | T::Parallel, 0) => "Chọn điểm", (T::Perp | T::Parallel, _) => "Chọn đường thẳng",
         (T::Mid, 0) => "Chọn đoạn thẳng hoặc hai điểm", (T::Mid, _) => "Chọn điểm thứ hai", (T::Alt | T::Med | T::Bis, _) => "Bấm trong tam giác, gần đỉnh cần kẻ", (T::InC | T::OutC, _) => "Bấm trong tam giác",
         (T::MarkR, _) => "Bấm trong góc", (T::MarkA, _) => "Bấm trong góc. Bấm lại: 1, 2, 3 cung", (T::MarkE, _) => "Bấm vào cạnh. Bấm lại: 1, 2, 3 vạch",
@@ -1128,7 +1128,7 @@ impl App {
                 else if dist(w0, now) < self.px(if self.shape.solid() { 14.0 } else { 6.0 }) { 
                     // chạm vào một đoạn đã vẽ: đổi nét liền thành nét đứt hoặc ngược lại
                     let hit = if self.shape == T::Seg { self.b.geo.seg_at(&pos, now, self.px(16.0)) } else { None };
-                    if let Some(k) = hit { let mut g = (*self.b.geo).clone(); let w = self.geo_line(); g.flip(k, w, now); self.geo_commit(g); } else if self.shape.solid() { let mut g = (*self.b.geo).clone(); let f = |p: P| Snap::New(K::Free, [0; 4], p); make(&mut g, self.shape, f([now[0] - 230.0, now[1] - 230.0]), f([now[0] + 230.0, now[1] + 230.0]), 0, self.pen()); self.vua = g.n.iter().rposition(|n| n.k == K::Base).map(|i| i as u32); self.geo_commit(g); self.hud_dirty = true; } else { self.note = format!("{}: kéo dài hơn", hint(self.shape, 0)); } } else { let mut g = (*self.b.geo).clone(); make(&mut g, self.shape, a, b, self.geo_line(), self.pen()); if self.shape.solid() { self.vua = g.n.iter().rposition(|n| n.k == K::Base).map(|i| i as u32); } self.geo_commit(g); }
+                    if let Some(k) = hit { let mut g = (*self.b.geo).clone(); let w = self.geo_line(); g.flip(k, w, now); self.geo_commit(g); } else if self.shape.solid() { let mut g = (*self.b.geo).clone(); let f = |p: P| Snap::New(K::Free, [0; 4], p); make(&mut g, self.shape, f([now[0] - 230.0, now[1] - 230.0]), f([now[0] + 230.0, now[1] + 230.0]), 0, self.pen()); self.vua = g.n.iter().rposition(|n| n.k == K::Base).map(|i| i as u32); self.geo_commit(g); self.hud_dirty = true; } else { self.note = format!("{}: kéo dài hơn", hint(self.shape, 0)); } } else { let mut g = (*self.b.geo).clone(); ve_khung(&mut g, self.shape, a, b, self.geo_line(), self.pen()); if self.shape.solid() { self.vua = g.n.iter().rposition(|n| n.k == K::Base).map(|i| i as u32); } self.geo_commit(g); }
             }
             Drag::Geo { g0, mut g, mut dirty, moved, trail, run, id: vat, whole, from, .. } => {
                 if run.is_some() && self.run_hold { self.run_hold = false; self.ten = ten; self.drag = Drag::Geo { g0, g, dirty, moved, trail, run, id: self.run_id, whole: false, from: [0.0; 2] }; return Ok(()); }
@@ -1389,7 +1389,7 @@ impl App {
         let v = self.v; let mut overs: Vec<Over> = vec![]; let mut imgs = vec![]; let shift = |x: Xf| View { ox: v.ox - x.d[0] * v.zoom, oy: v.oy - x.d[1] * v.zoom, zoom: v.zoom * x.k, page_h: v.page_h };
         let mut ring = None;
         match &self.drag {
-            Drag::Shape { w0, now, .. } => { let old = &self.b.geo; let pos = old.eval(); let (a, b) = self.ngam(&pos, *w0, *now); let mut g = (**old).clone(); let n = g.n.len(); make(&mut g, self.shape, a, b, self.geo_line(), self.pen()); Self::nodes(&g, |i| i >= n, v, &mut overs); if !matches!(b, Snap::New(K::Free, ..)) { ring = Some(old.snap_pos(&pos, b)); } }
+            Drag::Shape { w0, now, .. } => { let old = &self.b.geo; let pos = old.eval(); let (a, b) = self.ngam(&pos, *w0, *now); let mut g = (**old).clone(); let n = g.n.len(); ve_khung(&mut g, self.shape, a, b, self.geo_line(), self.pen()); Self::nodes(&g, |i| i >= n, v, &mut overs); if !matches!(b, Snap::New(K::Free, ..)) && !theo_khung(self.shape, a, b) { ring = Some(old.snap_pos(&pos, b)); } }
             Drag::Lab(a, b) => { let q = self.pen(); overs.push((self.lab_segs(*a, *b), q.color, q.feel.kind, v)); }
             Drag::Geo { g0, g, dirty, trail, .. } => { self.ten_anh(g0, g, dirty, &mut overs); let pen = self.pen(); for (_, t) in trail { if t.len() > 1 { let pts: Vec<Pt> = t.iter().map(|q| Pt { x: q[0], y: q[1], p: 0.5 }).collect(); overs.push((stroke_from(&pts, (pen.base * 0.7).max(1.0), Feel { direction: false, ..pen.feel }), pen.color, pen.feel.kind, v)); } } Self::nodes(g, |i| dirty[i], v, &mut overs) }
             Drag::SelMove { from, now, scale } => { let w = shift(self.sel_xf(*from, *now, *scale)); let (g, im) = self.groups(self.sel.iter().copied()); overs.extend(g.into_iter().map(|q| (q.0, q.1, q.2, w))); imgs.extend(im.into_iter().map(|q| (q.0, q.1, w))); }
