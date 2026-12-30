@@ -347,7 +347,7 @@ impl Lam<'_> {
     fn dat_ten(&mut self, i: u32, n: (u8, u8)) { self.g.n[i as usize].name = n.0; if n.1 > 0 { self.g.n[i as usize].f[1] = n.1 as f32; } }
     fn qua(&mut self, s: &str) -> R<u32> { if let Some(v) = bo_ba(s) { let v = v?; return Ok(self.an(v)); } match self.vat(s)? { Vat::Diem(i) => Ok(i), _ => Err(format!("{s} phải là một điểm")) } }
 
-    fn dong_duong(&mut self, s: &str) -> R<u32> {
+    fn dong_duong(&mut self, s: &str) -> R<u32> { let s = &loi_van(s);
         if s.matches('=').count() >= 2 {
             let (mut o, mut u) = ([0.0; 3], [0.0; 3]);
             if s.contains('t') { let v = if s.contains(';') { cat(s, ';') } else { let mut v: Vec<String> = vec![]; for p in cat(s, ',') { if p.contains('=') || v.is_empty() { v.push(p); } else { let l = v.last_mut().unwrap(); l.push(','); l.push_str(&p); } } v }; if v.len() != 3 { return Err("Cần đủ ba dòng x, y, z, ví dụ x=1+2t; y=t; z=3".into()); } let mut co = [false; 3];
@@ -362,7 +362,7 @@ impl Lam<'_> {
         if w.starts_with('[') { let x = self.gia(w)?; if dai(x) < E { return Err("Hai vectơ cùng phương".into()); } let e = self.v(p)?; let b = self.an(cong(e, nguyen(x), 1.0)); return self.duong(p, b); }
         let x = if cac_diem(w).is_some() { self.vat_vt(w)? } else { self.vat(w)? }; let (a, b) = match x { Vat::Vt(i) => (self.g.n[i as usize].i[0], self.g.n[i as usize].i[1]), Vat::Dt(a, b, _) => (a, b), _ => return Err(format!("{w} phải là vectơ hoặc đường thẳng")) }; let e = self.tam(K::Sum, [p, b, a, 0], [0.0; 2]); self.duong(p, e)
     }
-    fn dong_mat(&mut self, s: &str, l: &mut Loi) -> R<u32> {
+    fn dong_mat(&mut self, s: &str, l: &mut Loi) -> R<u32> { let s = &loi_van(s);
         if let Some((a, b)) = s.split_once('=').filter(|(a, _)| !a.contains(',')) { let d = bieu(a)?.cong(&bieu(b)?, -1.0); let q = |k: usize| { let mut m = [0; 4]; m[k] = 2; d.he(m) }; if d.bien(3) != 0.0 { return Err("Phương trình mặt không có t".into()); }
             if d.bac() == 2 { let a = q(0); if a.abs() < 1e-9 || (q(1) - a).abs() > 1e-9 || (q(2) - a).abs() > 1e-9 || d.0.iter().any(|(m, v)| v.abs() > 1e-9 && m.iter().sum::<u8>() == 2 && !m.contains(&2)) { return Err("Đây không phải phương trình mặt cầu: hệ số của x², y², z² phải bằng nhau".into()); } let c = [0, 1, 2].map(|k| gon(-d.bien(k) / a / 2.0)); let r = cham(c, c) - d.hang() / a; if r <= 1e-9 { return Err(format!("Không phải mặt cầu vì R² = {}", so_thuong(r))); } l.push(format!("Tâm $I{}$, bán kính $R = {}$", bo(c), so(r.sqrt()))); let i = diem(self.g, self.ax, c, self.pen); return self.mat_cau(i, r.sqrt()); }
             return self.mat_he([d.bien(0), d.bien(1), d.bien(2)], d.hang()); }
@@ -427,6 +427,12 @@ impl Lam<'_> {
     }
 }
 /// Bỏ khoảng trắng, đổi các dấu cùng nghĩa về một dạng.
+/// Đưa cách nói trong đề bài về dạng ngắn: "qua A, B" thành "AB", "qua A, vtcp u" thành "A,u", "tâm I, bán kính 3" thành "I,3".
+fn loi_van(s: &str) -> String {
+    let mut t = s.to_string(); for h in ["điqua", "qua", "tâm"] { if let Some(r) = t.strip_prefix(h) { t = r.to_string(); } }
+    for (a, b) in [("bánkínhR=", ",R="), ("bánkính", ",R="), ("tiếpxúcvới", ",tiếpxúc"), ("vuônggócvới", "⊥"), ("⊥với", "⊥"), ("//với", "//"), ("vtcp", ","), ("vtpt", ","), ("và", ","), ("⊥", ",⊥"), ("//", ",//")] { t = t.replace(a, b); } while t.contains(",,") { t = t.replace(",,", ","); }
+    let v = cat(&t, ','); if v.len() > 1 && v.iter().all(|x| cac_diem(x).is_some_and(|d| d.len() == 1)) { v.concat() } else { t }
+}
 fn sach(s: &str) -> String { crate::chu::compose(s).chars().filter(|c| !c.is_whitespace()).map(|c| match c { '−' | '–' => '-', '∆' => 'Δ', '∥' | '‖' => 'ǁ', 'Đ' => 'đ', c => c }).collect::<String>().replace('ǁ', "//").replace("_(1)", "1").replace("_(2)", "2").replace("_", "").replace("abs(", "|(").replace("sqrt", "√").replace("vuônggóc", "⊥").replace("songsong", "//").replace("mp(", "(").replace("⃗", "") }
 
 /// Chạy nhiều dòng lệnh. Chưa có hệ trục thì đặt mới ở `at`. Sai một dòng thì báo dòng đó và không giữ gì.
@@ -487,7 +493,7 @@ mod tests {
         for (n, t) in BAI { let (mut g, ax, l) = lam(t).unwrap_or_else(|e| panic!("{n}: {e}")); vua(&mut g, ax, [900.0, 800.0], true); let pos = g.eval(); let mut v = vec![]; for i in 0..g.n.len() { g.build(i as u32, &pos, &mut v); } assert!(v.len() > 40 && v.iter().all(|s| s.a[0].is_finite() && s.b[1].is_finite()), "{n}"); let r = khung(&g, ax); assert!(r[2] - r[0] < 960.0 && r[3] - r[1] < 860.0, "{n} {r:?}");
             for s in l.lines() { assert_eq!(s.matches('$').count() % 2, 0, "{s}"); let d = crate::tex::parse(s); assert!(d.unknown.is_empty(), "{s} {:?}", d.unknown); let q = crate::de::dong_tex(s, 40.0); assert!(q.1 > 10.0 && q.1 < 1500.0, "{s} {}", q.1); } }
     }
-    #[test] fn sample_lessons_survive_the_math_box() { for (n, t) in BAI { let c = crate::congthuc::Soan::new(t, 8).chuoi(); let (a, b) = (lam(t).unwrap(), lam(&c).unwrap_or_else(|e| panic!("{n}: {e}\n{c}"))); assert_eq!(a.2, b.2, "{n}"); assert_eq!(a.0.n.len(), b.0.n.len(), "{n}"); } }
+    #[test] fn sample_lessons_survive_the_math_box() { for (n, t) in BAI { let c = crate::congthuc::Soan::co_chu(t, 14).chuoi(); let (a, b) = (lam(t).unwrap(), lam(&c).unwrap_or_else(|e| panic!("{n}: {e}\n{c}"))); assert_eq!(a.2, b.2, "{n}"); assert_eq!(a.0.n.len(), b.0.n.len(), "{n}"); } }
     #[test] fn sphere_keeps_the_name_of_its_centre() {
         let (g, ax, _) = lam("A(3;0;0)\nC(1;2;4)\n(P): z=3").unwrap(); let id = |c: u8| Vat::Diem(g.n.iter().position(|n| n.vis && n.name == c).unwrap() as u32); let mut t = g.clone();
         let l = Lam { g: &mut t, ax, pen: PEN }.bam(Phep::Cau, &[id(b'C'), id(b'A')]).unwrap(); assert!(l[0].contains("C(1;"), "{l:?}"); let (s, p) = (t.n.iter().position(|n| n.k == K::Sph).unwrap() as u32, t.n.iter().position(|n| n.k == K::Pl3c).unwrap() as u32);
@@ -510,6 +516,9 @@ mod tests {
     }
     #[test] fn angles_products_and_positions() {
         co("a=(1;0;1)\nb=(0;1;1)\ngóc(a,b)", "60^\\circ"); co("(P): z=1\n(Q): y+z-3=0\ngóc((P),(Q))", "45^\\circ"); co("a=(1;2;3)\nb=(2;0;1)\n[a,b]", "(2;\\,5;\\,-4)"); co("a=(1;2;3)\nb=(3;0;-1)\na.b", "\\perp"); co("a=(1;2;1)\nb=(-2;-4;-2)\na//b", "-\\dfrac{1}{2}");
+        for (a, b) in [("d: qua A, B", "d: AB"), ("d: A, B", "d: AB"), ("d: đi qua A và B", "d: AB"), ("d: qua A, vtcp (1; 0; 2)", "d: A, (1; 0; 2)"), ("d: qua A vuông góc với (Q)", "d: A, ⊥(Q)"), ("d: qua A song song với e", "d: A, //e"), ("(P): qua A, B, C", "(P): ABC"), ("(P): qua A, vtpt (1; 2; 3)", "(P): A, (1; 2; 3)"), ("(P): qua A song song với (Q)", "(P): A, //(Q)"), ("(P): qua A vuông góc với e", "(P): A, ⊥e"), ("(S): tâm A, bán kính 3", "(S): A, R=3"), ("(S): tâm A, bán kính R = 3", "(S): A, R=3"), ("(S): tâm A tiếp xúc với (Q)", "(S): A, tiếp xúc (Q)")] {
+            let f = |t: &str| { let ten = t.split(':').next().unwrap(); lam(&format!("A(1; 2; 3)\nB(4; 1; 2)\nC(0; 5; 1)\nI(6; 1; 1)\n(Q): x + 2y - z = 1\ne: x = 1 + t; y = 2t; z = 3\n{t}{}", if ten == "(S)" { String::new() } else { format!("\nd(I, {ten})") })).unwrap_or_else(|e| panic!("{t}: {e}")) };
+            for a in [a.to_string(), crate::congthuc::Soan::co_chu(a, 3).chuoi()] { let (x, y) = (f(&a), f(b)); assert_eq!(x.2, y.2, "{a}"); assert_eq!(x.0.n.len(), y.0.n.len(), "{a}"); } }
         co("a: x=1+t; y=2-t; z=1+t\nb: x=1-t; y=2+t; z=1+t\nvị trí(a,b)", "cắt nhau"); co("a: x=t; y=0; z=0\nb: x=t; y=1; z=0\nvị trí(a,b)", "\\parallel d_2".replace("d_2", "b").as_str()); co("a: x=t; y=0; z=0\nb: x=0; y=t; z=2\nvị trí(a,b)", "chéo nhau");
         co("d: x=t; y=t; z=1\n(P): x-y+3=0\nvị trí(d,(P))", "\\parallel (P)"); co("d: x=t; y=t; z=t\n(P): x+y+z-3=0\nvị trí(d,(P))", "\\perp (P)"); co("(S): x^2+y^2+z^2-2x-4y-6z+5=0", "R = 3"); co("(S): x²+y²+z²=25\n(P): z=3\nvị trí((S),(P))", "= 4$");
     }
