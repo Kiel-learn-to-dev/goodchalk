@@ -48,7 +48,7 @@ impl App {
         if dist(self.d.yen.0, w) > self.px(5.0) { self.d.yen = (w, qpc()); self.d.thu = false; } false
     }
     fn nan_thu(&mut self) {
-        let Drag::Ink(b, s, ..) = &self.drag else { return }; let mut cu = s.clone(); cu.push(b.tail()); let raw = nan::duong(&cu); let d = nan::diag(&raw); if d < 60.0 { return; }
+        let Drag::Ink(b, s, ..) = &self.drag else { return }; let mut cu = s.clone(); cu.extend(b.tail()); let raw = nan::duong(&cu); let d = nan::diag(&raw); if d < 60.0 { return; }
         let Some(mut h) = nan::nhan(&raw) else { return }; let near = self.px(14.0);
         match &mut h { Hinh::Line(a, b) | Hinh::Arrow(a, b) => for q in [a, b] { if let Some(k) = dung::near(&self.b, *q, near) { *q = k; } }, _ => if d < 90.0 { return; } }
         self.d.nan = Some(Nan { goc: h.clone(), tai: self.d.yen.0, net: nan::khoac(&cu, &h.path()), cu, hinh: h }); self.dirty = true;

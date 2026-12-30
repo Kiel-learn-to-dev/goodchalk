@@ -49,10 +49,9 @@ float4 ps_ink(float4 pos:SV_Position):SV_Target {
   float2 p=(pos.xy+origin)/zoom;   // vân gắn vào mặt bảng, không trôi theo nét
   float a=m.r; float3 c=color.rgb;
   if(kind<0.5) {
-    // phấn mịn: thân nét đặc và đều, mép gọn; chỉ chỗ nhẹ tay mới lộ hạt rất nhỏ
-    float g=gt.Sample(smp,p/(512*0.8)).g, u=gt.Sample(smp,p/(512*3.1)).r;
-    a*=smoothstep(g*0.58-0.30,g*0.58+0.16,m.g)*(0.97+0.03*(1-g));
-    c*=0.975+0.035*u;
+    // phấn mịn: thân nét đặc, đều màu, mép gọn; không rắc hạt nên không loang lổ
+    float u=gt.Sample(smp,p/(512*3.1)).r;
+    c*=0.985+0.02*u;
   } else if(kind<1.5) {
     float g=gt.Sample(smp,p/(512*1.05)).r*0.80;
     a*=lerp(1,smoothstep(g-0.22,g+0.14,m.g),0.8)*0.97;

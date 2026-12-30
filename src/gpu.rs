@@ -381,7 +381,7 @@ impl Gpu {
         self.ctx.RSSetScissorRects(Some(&[RECT { left: 0, top: 0, right: w, bottom: h }]));
     }
     /// Vẽ một khung. Trả về true nếu còn ô chưa dựng xong.
-    pub unsafe fn frame(&mut self, b: &Board, v: &View, wet: Option<(&[Seg], Seg, u8, u8)>, overs: &[Over], imgs: &[(u32, Rect, View)], panels: &[Quad], samples: &[Over], prefetch: bool, sides: &[(u32, &Board, View)]) -> Result<bool> {
+    pub unsafe fn frame(&mut self, b: &Board, v: &View, wet: Option<(&[Seg], Vec<Seg>, u8, u8)>, overs: &[Over], imgs: &[(u32, Rect, View)], panels: &[Quad], samples: &[Over], prefetch: bool, sides: &[(u32, &Board, View)]) -> Result<bool> {
         self.frame += 1; let cur = self.sheet; let mut more = false; let mut parts = vec![];
         let (m, r) = self.ready(b, v, prefetch)?; more |= m;
         for (u, q, sv) in sides { self.select(*u)?; let (m, r) = self.ready(q, sv, false)?; more |= m; parts.push((*u, *sv, r)); } self.select(cur)?; self.begin();
@@ -398,7 +398,7 @@ impl Gpu {
         self.blit(v, r); for (u, sv, r) in parts { self.select(u)?; self.blit(&sv, r); } self.select(cur)?;
         for (i, r, iv) in imgs { self.image(&back, w, h, *i, r, iv); }
         for (l, c, k, ov) in overs { let mut bb = Rect::EMPTY; for s in l { bb.add_seg(s); } self.over(l, bb, *c, *k, ov, None); }
-        if let Some((segs, tail, color, kind)) = wet { let mut bb = Rect::EMPTY; for s in segs { bb.add_seg(s); } bb.add_seg(&tail); self.over(&[tail], bb, color, kind, v, Some(self.wet.as_ref().unwrap().srv.clone())); }
+        if let Some((segs, tail, color, kind)) = wet { let mut bb = Rect::EMPTY; for s in segs { bb.add_seg(s); } for s in &tail { bb.add_seg(s); } self.over(&tail, bb, color, kind, v, Some(self.wet.as_ref().unwrap().srv.clone())); }
         self.paste(panels, samples, v);
         Ok(more)
     }

@@ -1,6 +1,6 @@
 //! Cửa sổ, bút, nút bấm và phần tự đo.
 use crate::{go_chu::{Ask, Entry}, gpu::*, tai::{Job, Loader}};
-use bangphan::{bpt, de, dung, mopdf, pdf, tex, geo::*, sound::Cmd, store::*, *};
+use bangphan::{tay::Tay, bpt, de, dung, mopdf, pdf, tex, geo::*, sound::Cmd, store::*, *};
 use std::path::{Path, PathBuf};
 use std::cell::RefCell;
 use std::fmt::Write as _;
@@ -41,17 +41,19 @@ fn qpc() -> i64 { let mut v = 0; unsafe { let _ = QueryPerformanceCounter(&mut v
 fn lo(l: LPARAM) -> f32 { (l.0 & 0xffff) as i16 as f32 }
 fn hi(l: LPARAM) -> f32 { ((l.0 >> 16) & 0xffff) as i16 as f32 }
 
+/// Số lần tọa độ mịn lệch với tọa độ Windows báo. Lệch vài lần thì thôi dùng, nếu không điểm mịn điểm thô xen nhau làm nét giật bậc.
+static LECH: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 unsafe fn pen_in(h: HWND, i: &POINTER_PEN_INFO) -> In {
     let pi = &i.pointerInfo;
     let mut pt = pi.ptPixelLocation; let (sx, sy) = (pt.x as f32, pt.y as f32);
     let _ = ScreenToClient(h, &mut pt);
     let (mut x, mut y) = (pt.x as f32, pt.y as f32);
-    // toạ độ mịn hơn một điểm ảnh, chỉ dùng khi khớp với toạ độ Windows báo
+    // tọa độ mịn hơn một điểm ảnh, chỉ dùng khi bảng vẽ chia nhỏ hơn điểm ảnh thật và khớp với tọa độ Windows báo; bảng chia thô mà dùng thì nét giật bậc
     let (mut dr, mut sr) = (RECT::default(), RECT::default());
-    if GetPointerDeviceRects(pi.sourceDevice, &mut dr, &mut sr).is_ok() && dr.right > dr.left && dr.bottom > dr.top {
+    if GetPointerDeviceRects(pi.sourceDevice, &mut dr, &mut sr).is_ok() && dr.right - dr.left >= 2 * (sr.right - sr.left) && dr.bottom - dr.top >= 2 * (sr.bottom - sr.top) && sr.right > sr.left {
         let fx = sr.left as f32 + (pi.ptHimetricLocation.x - dr.left) as f32 * (sr.right - sr.left) as f32 / (dr.right - dr.left) as f32;
         let fy = sr.top as f32 + (pi.ptHimetricLocation.y - dr.top) as f32 * (sr.bottom - sr.top) as f32 / (dr.bottom - dr.top) as f32;
-        if (fx - sx).abs() < 1.6 && (fy - sy).abs() < 1.6 { x += fx - sx; y += fy - sy; }
+        if LECH.load(std::sync::atomic::Ordering::Relaxed) < 3 { if (fx - sx).abs() < 1.6 && (fy - sy).abs() < 1.6 { x += fx - sx; y += fy - sy; } else { LECH.fetch_add(1, std::sync::atomic::Ordering::Relaxed); } }
     }
     let has = i.penMask & PEN_MASK_PRESSURE != 0;
     let t = if pi.PerformanceCount != 0 { pi.PerformanceCount as i64 } else { qpc() };
@@ -141,7 +143,7 @@ pub enum Tool { Pen, Eraser, To, Select, Shape, Plot, Oxy, Solid, Oxyz, Stat, La
 #[derive(Clone, Copy)]
 enum Edge { Line(P, P) }
 enum Drag {
-    None, Ink(Builder, Vec<Seg>, u8, Option<Edge>), Erase { off: Vec<u32>, on: Vec<u32>, whole: bool, at: P }, /// `item`: phần tô cũ đang sửa; `trong`: bấm ngay trên phần tô
+    None, Ink(Tay, Vec<Seg>, u8, Option<Edge>), Erase { off: Vec<u32>, on: Vec<u32>, whole: bool, at: P }, /// `item`: phần tô cũ đang sửa; `trong`: bấm ngay trên phần tô
     To { g: Geo, id: u32, item: u32, trong: bool, from: P, moved: bool }, Slider(Act), Pan(f32, f32),
     Lasso(Vec<P>), SelMove { from: P, now: P, scale: bool }, Turn { c: P, a0: f32, a: f32 }, Truc { g0: Geo, g: Geo, ax: u32, h: u8, from: P, dirty: Vec<bool>, moved: bool }, Che(f32), Mark(P, P), Space(f32, f32), Laser, Lab(P, P), /// hệ trục, chỗ bấm xuống, chỗ bút đang đứng: ngang là x và y, kéo dọc là z
     Xyz(u32, P, P),
@@ -1002,7 +1004,7 @@ impl App {
         let mut edge = None;
         if matches!(self.tool, Tool::Pen | Tool::Gear) { let (d, e) = self.gear_hit(w); if let Some(d) = d { if let (Drag::Arc { a, .. }, Some(r)) = (&d, &mut self.gear.comp) { r.2 = *a; } if let Drag::Arc { .. } = d { let k = self.pen().feel.kind; self.hear(w, &i, Some(k)); } self.drag = d; return Ok(()); } edge = e; }
         match self.tool {
-            Tool::Pen | Tool::Gear => { let mut q = Self::hold(&edge, w); if edge.is_some() && self.bat { if let Some(k) = dung::near(&self.b, q, self.px(16.0)) { if dist(k, Self::hold(&edge, k)) < 2.0 { q = k; } } } let pen = self.pen(); self.hear(q, &i, Some(pen.feel.kind)); self.yen_moi(q); self.drag = Drag::Ink(Builder::new(pen.base, pen.feel, Pt { x: q[0], y: q[1], p: i.p }).dashed(self.slots[self.cur].dash), vec![], pen.color, edge); self.newest = i.t; self.last_present = 0; }
+            Tool::Pen | Tool::Gear => { let mut q = Self::hold(&edge, w); if edge.is_some() && self.bat { if let Some(k) = dung::near(&self.b, q, self.px(16.0)) { if dist(k, Self::hold(&edge, k)) < 2.0 { q = k; } } } let pen = self.pen(); self.hear(q, &i, Some(pen.feel.kind)); self.yen_moi(q); self.drag = Drag::Ink(Tay::new(pen.base, pen.feel, self.slots[self.cur].dash, 1.0 / self.v.zoom, Pt { x: q[0], y: q[1], p: i.p }), vec![], pen.color, edge); self.newest = i.t; self.last_present = 0; }
             Tool::To => self.to_down(w),
             Tool::Teach => self.drag = Drag::Mark(w, w),
             Tool::Lab | Tool::Ly => self.drag = self.lab_down(w), Tool::Oxyz => return self.xyz_down(w),
@@ -1091,7 +1093,7 @@ impl App {
         Ok(())
     }
     unsafe fn ink_done(&mut self) -> Result<()> {
-        if let Drag::Ink(b, mut segs, c, _) = std::mem::replace(&mut self.drag, Drag::None) { segs.push(b.tail()); let k = if self.bench.is_some() { FINE } else { self.pen().feel.kind }; let id = self.b.add(c, k, &segs); self.g.commit(&self.b, id, &self.v)?; if self.bench.is_none() { self.grow(); self.net_xong(id); } }
+        if let Drag::Ink(b, mut segs, c, _) = std::mem::replace(&mut self.drag, Drag::None) { segs.extend(b.end()); let k = if self.bench.is_some() { FINE } else { self.pen().feel.kind }; let id = self.b.add(c, k, &segs); self.g.commit(&self.b, id, &self.v)?; if self.bench.is_none() { self.grow(); self.net_xong(id); } }
         Ok(())
     }
     unsafe fn up(&mut self) -> Result<()> {
@@ -1288,7 +1290,7 @@ impl App {
                     let (cx, cy) = (self.g.w as f32 * (0.12 + 0.12 * (n % 6) as f32), self.g.h as f32 * 0.5);
                     let a = k as f32 * 0.22; let q = self.world(cx + k as f32 * 1.6 * self.v.zoom, cy + a.sin() * 46.0 * self.v.zoom);
                     let pt = Pt { x: q[0], y: q[1], p: 0.5 + 0.35 * a.cos() };
-                    match &mut self.drag { Drag::Ink(bd, s, ..) => bd.push(pt, s), _ => self.drag = Drag::Ink(Builder::new(SLOTS[1].base, SLOTS[1].feel, pt), vec![], [WHITE, YELLOW, CYAN][n % 3], None) }
+                    match &mut self.drag { Drag::Ink(bd, s, ..) => bd.push(pt, s), _ => self.drag = Drag::Ink(Tay::new(SLOTS[1].base, SLOTS[1].feel, 0, 1.0 / self.v.zoom, pt), vec![], [WHITE, YELLOW, CYAN][n % 3], None) }
                     b.pen += 1;
                 }
             }
@@ -1363,7 +1365,7 @@ impl App {
         }
         self.xyz_ve(v, &mut overs);
         let kind = if bench { FINE } else { self.pen().feel.kind };
-        let wet = match &self.drag { Drag::Ink(b, s, c, _) if self.d.nan.is_none() => Some((&s[..], b.tail(), *c, kind)), Drag::Arc { b, s, .. } => Some((&s[..], b.tail(), self.pen().color, kind)), _ => None };
+        let wet = match &self.drag { Drag::Ink(b, s, c, _) if self.d.nan.is_none() => Some((&s[..], b.tail(), *c, kind)), Drag::Arc { b, s, .. } => Some((&s[..], vec![b.tail()], self.pen().color, kind)), _ => None };
         let mut ps: Vec<Quad> = vec![];
         if self.ui && !bench {
             if let Some(p) = &self.side { ps.push(p.at(0.0, self.bar.h)); for (i, q) in self.l.pages.iter().enumerate() { let r = self.thumb_rect(i); if r[3] > self.bar.h && r[1] < self.g.h as f32 { if let Some(t) = self.thumbs.get(&q.0) { ps.push((t.srv.clone(), r)); } } } }

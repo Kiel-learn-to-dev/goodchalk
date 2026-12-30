@@ -9,7 +9,7 @@ pub mod dong; pub mod dothi; pub mod nan;
 pub mod oxyz; pub mod oxyz_lenh;
 pub mod mopdf; pub mod pdf; pub mod sound;
 pub mod store;
-pub mod telex; pub mod ten; pub mod tex; pub mod tomau; pub mod trucso;
+pub mod tay; pub mod telex; pub mod ten; pub mod tex; pub mod tomau; pub mod trucso;
 pub mod phanung; pub mod phantu; pub mod bankinh; pub mod orbital; pub mod lienket; pub mod nhiethoa; pub mod tocdo; pub mod dienhoa; pub mod chuando;
 use std::rc::Rc;
 use geo::{Geo, NONE};
@@ -72,6 +72,10 @@ impl Builder {
     pub fn new(base: f32, feel: Feel, p: Pt) -> Self {
         Builder { cyc: [0.0; 4], run: 0.0, dash: false, base, feel, pts: vec![p], dir: [0.0; 2], last: None, raw: p }
     }
+    /// Dựng lại từ điểm `p`, giữ đầu bút và kiểu nét.
+    fn moi(&self, p: Pt) -> Self { Builder { dash: self.dash, cyc: self.cyc, ..Builder::new(self.base, self.feel, p) } }
+    /// Bản sao để vẽ thử phần cuối; chỉ cần vài điểm gần nhất.
+    fn moi_ban(&self) -> Self { Builder { pts: self.pts[self.pts.len().saturating_sub(3)..].to_vec(), ..*self } }
     pub fn dashed(mut self, style: u8) -> Self { self.dash = style > 0; self.cyc = dash_of(style, self.base); self }
     /// Ngắt một đoạn theo kiểu nét đứt, tính theo quãng đường đã đi từ đầu nét.
     fn emit(&mut self, g: Seg, out: &mut Vec<Seg>) {
