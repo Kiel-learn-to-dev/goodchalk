@@ -58,12 +58,12 @@ impl Soan {
     }
     pub fn dau_dong(&mut self) { self.con.vao.clear(); self.con.at = 0; }
     pub fn cuoi_dong(&mut self) { self.con.vao.clear(); self.con.at = self.d[self.con.dong].len(); }
-    /// Lên, xuống: chỗ gần nhất nằm hẳn phía trên hay phía dưới.
+    /// Lên, xuống: chỗ gần nhất nằm hẳn phía trên hay phía dưới. Hình có thể cũ hơn chữ vài phím, nên chỉ nhận chỗ còn tồn tại.
     pub fn len_xuong(&mut self, h: &Hinh, xuong: bool) {
         let Some(m) = h.cho.iter().find(|s| s.con == self.con) else { return }; let y = |s: &Cho| (s.y0 + s.y1) / 2.0; let e = (m.y1 - m.y0) * 0.35;
-        if let Some(s) = h.cho.iter().filter(|s| if xuong { y(s) > y(m) + e } else { y(s) < y(m) - e }).min_by(|a, b| { let g = |s: &Cho| (s.x - m.x).abs() + 2.0 * (y(s) - y(m)).abs(); g(a).total_cmp(&g(b)) }) { self.con = s.con.clone(); }
+        let v = self.thu_tu(); if let Some(s) = h.cho.iter().filter(|s| v.contains(&s.con)).filter(|s| if xuong { y(s) > y(m) + e } else { y(s) < y(m) - e }).min_by(|a, b| { let g = |s: &Cho| (s.x - m.x).abs() + 2.0 * (y(s) - y(m)).abs(); g(a).total_cmp(&g(b)) }) { self.con = s.con.clone(); }
     }
-    pub fn cham(&mut self, h: &Hinh, p: P) { let g = |s: &Cho| (s.x - p[0]).abs() + 3.0 * (s.y0 - p[1]).max(p[1] - s.y1).max(0.0) + (s.y1 - s.y0) * 0.02; if let Some(s) = h.cho.iter().min_by(|a, b| g(a).total_cmp(&g(b))) { self.con = s.con.clone(); } }
+    pub fn cham(&mut self, h: &Hinh, p: P) { let g = |s: &Cho| (s.x - p[0]).abs() + 3.0 * (s.y0 - p[1]).max(p[1] - s.y1).max(0.0) + (s.y1 - s.y0) * 0.02; let v = self.thu_tu(); if let Some(s) = h.cho.iter().filter(|s| v.contains(&s.con)).min_by(|a, b| g(a).total_cmp(&g(b))) { self.con = s.con.clone(); } }
 
     pub fn xoa(&mut self) {
         let at = self.con.at;
@@ -91,7 +91,7 @@ impl Soan {
     }
     /// Một phím: chữ thường, hoặc phím mẫu trên bàn phím nhỏ (xem `mau`).
     pub fn go(&mut self, c: char) {
-        if self.d.iter().map(|r| chuoi(r, false).len()).sum::<usize>() > 1500 || self.con.vao.len() > 12 { return; }
+        if self.d.iter().map(|r| chuoi(r, false).len()).sum::<usize>() > 500 || self.con.vao.len() > 12 { return; }
         let c = match c { '−' | '–' => '-', '×' | '·' => '*', '÷' => '/', 'ⁿ' => '^', c => c };
         match c {
             ' ' => if self.con.vao.is_empty() { if self.cach { self.them(C(' ')); } } else if matches!(self.o(), Some((Phan | CanN, 0))) { let (_, k) = self.con.vao.last_mut().unwrap(); *k = 1; self.con.at = self.hang(&self.con).len(); } else { self.ra() },
@@ -135,6 +135,7 @@ impl Soan {
         }
         while !self.con.vao.is_empty() { self.ra(); }
     }
+    pub fn xoa_het(&mut self) { self.d = vec![vec![]]; self.con = Con::default(); }
     /// Dán một chuỗi vào chỗ con trỏ.
     pub fn dan_vao(&mut self, t: &str) { let s = if self.cach { Soan::co_chu(t, self.max) } else { Soan::new(t, self.max) }; for (i, r) in s.d.into_iter().enumerate() { if i > 0 && !self.xuong_dong() { break; } let (at, n) = (self.con.at, r.len()); self.sua().splice(at..at, r); self.con.at += n; } }
     /// Khuôn vẽ lên mặt phím.
@@ -227,6 +228,6 @@ mod tests {
     }
     #[test] fn random_keys_never_break() {
         let k: Vec<char> = "x1/^()+-=√²ⒻⓅⓇⒷⓁⒺ_|[];sincogt→←⌫⌦↵↑↓ □".chars().collect(); let mut r = 7u32;
-        for _ in 0..300 { let mut s = Soan::new("", 3); for _ in 0..60 { r = r.wrapping_mul(1664525).wrapping_add(1013904223); match k[(r >> 16) as usize % k.len()] { '→' => s.dich(1), '←' => s.dich(-1), '⌫' => s.xoa(), '⌦' => s.xoa_sau(), '↵' => { s.xuong_dong(); } c @ ('↑' | '↓') => { let h = s.dan(20.0, &mut |t, e, _| t.len() as f32 * e * 0.4); s.len_xuong(&h, c == '↓'); } c => s.go(c) } assert!(s.thu_tu().contains(&s.con)); } let c = s.chuoi(); let mut b = Soan::new(&c, 3); let _ = b.trong(); }
+        for _ in 0..300 { let mut s = Soan::new("", 3); let mut h = Hinh::default(); for _ in 0..60 { r = r.wrapping_mul(1664525).wrapping_add(1013904223); match k[(r >> 16) as usize % k.len()] { '→' => s.dich(1), '←' => s.dich(-1), '⌫' => s.xoa(), '⌦' => s.xoa_sau(), '↵' => { s.xuong_dong(); } c @ ('↑' | '↓') => { if r & 3 == 0 { h = s.dan(20.0, &mut |t, e, _| t.len() as f32 * e * 0.4); } if r & 4 == 0 { s.len_xuong(&h, c == '↓'); } else { s.cham(&h, [(r % 200) as f32, (r % 90) as f32]); } } c => s.go(c) } assert!(s.thu_tu().contains(&s.con)); } let c = s.chuoi(); let mut b = Soan::new(&c, 3); let _ = b.trong(); }
     }
 }
