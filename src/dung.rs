@@ -36,7 +36,7 @@ fn cross(x: &Prim, y: &Prim) -> Vec<P> { match (*x, *y) {
 pub fn points(b: &Board, r: &Rect) -> Vec<P> {
     let mut ids = vec![]; b.query(r, &mut ids); let (mut prim, mut o) = (vec![], vec![]); let inside = |p: &P| p[0] >= r.x0 && p[0] <= r.x1 && p[1] >= r.y0 && p[1] <= r.y1;
     for i in ids {
-        let s = &b.strokes[i as usize]; if !s.alive || s.kind == IMAGE || s.count == 0 { continue; } let g = &b.segs[s.first as usize..(s.first + s.count) as usize]; let bb = &s.bbox;
+        let s = &b.strokes[i as usize]; if !s.alive || s.kind == IMAGE || s.kind == crate::TO || s.count == 0 { continue; } let g = &b.segs[s.first as usize..(s.first + s.count) as usize]; let bb = &s.bbox;
         // một chấm phấn cũng là một điểm
         if bb.x1 - bb.x0 < 26.0 && bb.y1 - bb.y0 < 26.0 { if g.iter().all(|q| d(q.a, g[0].a) < 5.0 && d(q.b, g[0].a) < 5.0) { o.push(g[0].a); } continue; }
         let mut v: Vec<P> = g.iter().map(|q| q.a).collect(); v.push(g[g.len() - 1].b); if let Some(q) = fit(&v) { prim.push(q); }

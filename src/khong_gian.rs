@@ -136,6 +136,11 @@ impl Geo {
         }
         true
     }
+    /// Đa giác thiết diện trên bảng.
+    pub(crate) fn mat_cat(&self, id: u32, pos: &[P]) -> Option<Vec<P>> {
+        let n = &self.n[id as usize]; if n.k != K::Cut { return None; } let s = self.space(); let p = |k: usize| s.at[n.i[k] as usize]; let b = n.i[0]; let m = vcross(vsub(p(2), p(1)), vsub(p(3), p(1))); if !(vlen(m) > 1.0) { return None; } let v = self.hull(b, &s).section(p(1), m); let (e, o) = (self.eye(b), pos[b as usize]);
+        (v.len() > 2).then(|| v.iter().map(|v| { let q = e.flat(*v); [q[0] + o[0], q[1] + o[1]] }).collect())
+    }
     /// Đổi nét liền và nét đứt. Đoạn của khối đi qua cả phần thấy lẫn phần khuất thì chỉ đổi khúc ngay dưới bút, chạm lại thì trả về như app tính.
     pub fn flip(&mut self, id: u32, want: u8, p: P) {
         let n = self.n[id as usize].clone(); let s = if self.has_space() { Some(self.space()) } else { None }; let b = s.as_ref().map_or(NONE, |s| owner(&n, &s.base));

@@ -9,7 +9,7 @@ pub mod dong; pub mod dothi; pub mod nan;
 pub mod oxyz; pub mod oxyz_lenh;
 pub mod mopdf; pub mod pdf; pub mod sound;
 pub mod store;
-pub mod telex; pub mod tex; pub mod trucso;
+pub mod telex; pub mod tex; pub mod tomau; pub mod trucso;
 use std::rc::Rc;
 use geo::{Geo, NONE};
 
@@ -49,7 +49,8 @@ pub struct Feel {
     pub kind: u8,
 }
 pub const KINDS: [&str; 5] = ["Phấn mịn", "Phấn thường", "Bút trơn", "Thư pháp", "Dạ quang"];
-pub const FINE: u8 = 0; pub const SOLID: u8 = 2; pub const CHISEL: u8 = 3; pub const MARKER: u8 = 4;
+pub const FINE: u8 = 0; pub const SOLID: u8 = 2; pub const CHISEL: u8 = 3; pub const MARKER: u8 = 4; /// phần tô màu, không phải đầu bút
+pub const TO: u8 = 5;
 /// Vị trí ba màu hay dùng trong bảng 30 màu.
 pub const WHITE: u8 = 0; pub const YELLOW: u8 = 13; pub const CYAN: u8 = 19;
 
@@ -223,6 +224,11 @@ impl Board {
         out.sort_unstable(); out.dedup();
         out.retain(|&i| { let s = &self.strokes[i as usize]; s.alive && s.bbox.hits(r) });
     }
+    /// Thứ tự vẽ: phần tô màu lùi xuống dưới các nét có trước nó, nhưng vẫn nằm trên ảnh.
+    pub fn xep(&self, v: &mut [u32]) {
+        if !v.iter().any(|&i| self.strokes[i as usize].kind == TO) { return; } let mut a = 0;
+        for i in 0..=v.len() { if i == v.len() || self.strokes[v[i] as usize].img != NONE { v[a..i].sort_by_key(|&k| (self.strokes[k as usize].kind != TO, k)); a = i + 1; } }
+    }
     pub fn hit(&self, x: f32, y: f32, rad: f32) -> Vec<u32> {
         // ảnh là nền, tẩy không làm mất
         let mut v = Vec::new();
@@ -256,7 +262,7 @@ impl Board {
             let it = new.n[i].item; if it != NONE { if self.strokes[it as usize].alive { extra.off.push(it); } r.push(self.hide(it)); new.n[i].item = NONE; }
             if !new.n[i].vis { continue; }
             let mut v = vec![]; new.build(i as u32, &pos, &mut v); if v.is_empty() { continue; }
-            let p = new.n[i].pen; let id = self.put(p.color, p.feel.kind, &v, None); new.n[i].item = id; extra.on.push(id); r.push(self.strokes[id as usize].bbox);
+            let p = new.n[i].pen; let id = self.put(p.color, new.n[i].loai(), &v, None); new.n[i].item = id; extra.on.push(id); r.push(self.strokes[id as usize].bbox);
         }
         let new = Rc::new(new); self.geo = new.clone(); self.log.push(Log::Geo); extra.geo = Some((old, new)); self.push_op(extra); r
     }
@@ -299,7 +305,7 @@ impl Board {
     }
     /// Vật trên cùng tại một điểm.
     pub fn top_at(&self, p: [f32; 2], rad: f32) -> Option<u32> {
-        if let Some(&i) = self.hit(p[0], p[1], rad).last() { return Some(i); }
+        let h = self.hit(p[0], p[1], rad); if let Some(&i) = h.iter().rev().find(|i| self.strokes[**i as usize].kind != TO).or(h.last()) { return Some(i); }
         let mut v = vec![]; self.query(&Rect { x0: p[0], y0: p[1], x1: p[0], y1: p[1] }, &mut v); v.into_iter().rev().find(|&i| self.strokes[i as usize].img != NONE && self.strokes[i as usize].kind != NEN)
     }
     pub fn bounds(&self, ids: &[u32]) -> Rect { let mut r = Rect::EMPTY; for &i in ids { r.join(&self.strokes[i as usize].bbox); } r }
