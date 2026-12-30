@@ -13,7 +13,7 @@ figure{margin:7pt 0 10pt;break-inside:avoid} img{width:100%;display:block;border
 .n code{display:block}
 </style><body>
 <h1>Bảng phấn</h1><p class="sub">Hướng dẫn sử dụng, bản 0.7</p>
-<ol class="toc"><li><a href="#s1">Mở app, lưu bài</a><li><a href="#s2">Viết</a><li><a href="#s3">Trang, cuộn, phóng to</a><li><a href="#s4">Tẩy, chọn, chèn dòng</a><li><a href="#s5">Hình phẳng</a><li><a href="#s6">Hình khối</a><li><a href="#s7">Đồ thị, bất phương trình</a><li><a href="#s8">Oxy</a><li><a href="#s9">Oxyz</a><li><a href="#s10">Lý, Hóa</a><li><a href="#s11">Thước, compa</a><li><a href="#s12">Nút Dạy</a><li><a href="#s13">Ảnh, PDF, đề LaTeX</a><li><a href="#s14">Phím tắt</a><li><a href="#s15">Dạy qua Zoom</a><li><a href="#s16">Khi có trục trặc</a></ol>
+<ol class="toc"><li><a href="#s1">Mở app, lưu bài</a><li><a href="#s2">Viết</a><li><a href="#s3">Trang, cuộn, phóng to</a><li><a href="#s4">Tẩy, chọn, chèn dòng</a><li><a href="#s5">Hình phẳng</a><li><a href="#s6">Hình khối</a><li><a href="#s7">Đồ thị, bất phương trình</a><li><a href="#s8">Oxy</a><li><a href="#s9">Oxyz</a><li><a href="#s10">Thống kê, xác suất, tập hợp</a><li><a href="#s11">Lý, Hóa</a><li><a href="#s12">Thước, compa</a><li><a href="#s13">Nút Dạy</a><li><a href="#s14">Ảnh, PDF, đề LaTeX</a><li><a href="#s15">Phím tắt</a><li><a href="#s16">Dạy qua Zoom</a><li><a href="#s17">Khi có trục trặc</a></ol>
 <figure><img src="a_chung.png"><figcaption>Bấm Hình, Oxy, Đồ thị... thì hàng công cụ của nút đó hiện ngay bên dưới. Dòng cuối màn hình ghi việc cần làm tiếp theo.</figcaption></figure>
 
 <h2 id="s1">1. Mở app, lưu bài</h2>
@@ -71,15 +71,18 @@ figure{margin:7pt 0 10pt;break-inside:avoid} img{width:100%;display:block;border
 <li><b>Xoay</b>: kéo ngang hoặc dọc. Cạnh nhìn thấy là nét liền, cạnh khuất là nét đứt, xoay thì nét tự đổi.
 <li><b>Liền/đứt</b>: bấm vào cạnh để tự chọn nét. Bấm tiếp để trở về tự động.
 <li><b>Thiết diện</b>: chọn 3 điểm của mặt phẳng cắt. Lấy điểm trên cạnh bằng nút <b>Điểm</b> hoặc <b>Trung điểm</b>.
+<li><b>Tròn xoay</b>: nhập các đường giới hạn hình phẳng, mỗi dòng một đường: <code>y = √x</code>, <code>x = 0</code>, <code>x = 4</code>. Hình quay quanh trục Ox, có công thức và thể tích. <b>Mặt cắt</b>: hiện thiết diện vuông góc với Ox, kéo để dời.
 <li><b>Mặt phẳng</b>: chọn 3 điểm. <b>⊥ mp</b>: chọn điểm, rồi chọn 3 điểm của mặt phẳng.</ul>
 
 <h2 id="s7">7. Đồ thị, bất phương trình</h2>
 <h3>Nhập công thức</h3>
 <p>Các ô nhập toán dùng chung một cách: <code>/</code> phân số, <code>^</code> số mũ, phím → để ra khỏi phân số hoặc số mũ, <code>&lt;=</code> thành ≤. Enter xuống dòng, <b>Ctrl+Enter</b> để vẽ. Có thể bấm các nút trong ô nhập. Bộ gõ tiếng Việt cứ để bật.</p>
 <table><tr><th>Nút</th><th>Cách dùng</th></tr>
-<tr><td>Hàm số</td><td>Mỗi dòng một hàm số: <code>y = x^3 - 3x + 1</code>. Vẽ trên một đoạn: <code>sin x [0; 2π]</code>.</td></tr>
+<tr><td>Hàm số</td><td>Mỗi dòng một hàm số: <code>y = x^3 - 3x + 1</code>. Vẽ trên một đoạn: <code>sin x [0; 2π]</code>. Hàm số lượng giác có trục Ox chia theo π.</td></tr>
 <tr><td>Bảng biến thiên</td><td>Nhập hàm số, bảng được lập và vẽ lên bảng.</td></tr>
 <tr><td>Chỉnh trục</td><td>Kéo gốc O, cạnh khung hoặc góc khung. Có Phóng to, Thu nhỏ, Giãn và Co từng trục, <b>Khoảng x, y</b> để nhập số, <b>Vừa khung</b> để đồ thị nằm gọn. Bấm <b>Xong</b> khi chỉnh xong.</td></tr>
+<tr><td>Lượng giác</td><td>Bấm <b>Vẽ đường tròn</b>, kéo điểm trên đường tròn để đổi góc, đọc sin, cos, tan, cot. <b>Nhập góc</b>: <code>30°</code>, <code>-3π/4</code>, hoặc phương trình <code>sin x = 1/2</code> để xem nghiệm. Có góc đối, bù, phụ, hơn kém π, trục tang, trục côtang, góc đặc biệt.</td></tr>
+<tr><td>Diện tích</td><td>Mỗi dòng một đường: <code>y = x^2</code>, <code>y = x + 2</code>, <code>x = 0</code>. Phần giới hạn được gạch, bên cạnh có tích phân và kết quả.</td></tr>
 <tr><td>Nhập hệ BPT</td><td>Bất phương trình bậc nhất hai ẩn, mỗi dòng một cái: <code>x + 2y &lt;= 6</code>. Phần không là nghiệm bị gạch bỏ, chừa lại miền nghiệm.</td></tr>
 <tr><td>Gạch miền</td><td>Làm từng bước trên lớp: kéo qua hai điểm để kẻ đường thẳng, rồi bấm vào nửa mặt phẳng cần gạch bỏ.</td></tr>
 <tr><td>Đỉnh miền</td><td>Ghi tọa độ các đỉnh của miền nghiệm.</td></tr>
@@ -117,7 +120,17 @@ figure{margin:7pt 0 10pt;break-inside:avoid} img{width:100%;display:block;border
 <tr><td>Tính</td><td><code>d(M, (P))</code><code>góc((P), (Q))</code><code>vị trí(d, (P))</code><code>H = chiếu(M, (P))</code><code>N = đối xứng(M, (P))</code></td></tr></table>
 <p>Khi phóng to, hình có thể đè lên lời giải bên cạnh. Bấm <b>Chọn</b>, khoanh lời giải rồi kéo ra chỗ khác.</p>
 
-<h2 id="s10">10. Lý, Hóa (phím K)</h2>
+<h2 id="s10">10. Thống kê, xác suất, tập hợp (nút Thống kê)</h2>
+<figure><img src="a_thongke.png"></figure>
+<p>Chọn loại biểu đồ, nhập số liệu rồi Ctrl+Enter. Kéo để dời hình. <b>Sửa số liệu</b>: nhập lại số liệu của biểu đồ vừa chọn. <b>Kết quả</b>: hiện hoặc ẩn các số đã tính.</p>
+<table><tr><th>Nút</th><th>Cách nhập</th></tr>
+<tr><td>Biểu đồ cột</td><td class="n"><code>Giỏi: 12</code><code>Khá: 20</code></td></tr>
+<tr><td>Ghép nhóm</td><td class="n"><code>[0; 10): 5</code><code>[10; 20): 8</code>Tính số trung bình, mốt, tứ phân vị, phương sai, độ lệch chuẩn.</td></tr>
+<tr><td>Biểu đồ hộp</td><td>Mỗi dòng một mẫu số liệu: <code>10A1: 5 6 7 7 8 9</code>. Giá trị bất thường vẽ bằng vòng tròn nhỏ.</td></tr>
+<tr><td>Sơ đồ cây</td><td class="n"><code>P(A) = 0,3</code><code>P(B|A) = 0,6</code><code>P(B|A') = 0,2</code>Có P(B) theo công thức xác suất toàn phần và P(A|B) theo công thức Bayes.</td></tr>
+<tr><td>Biểu đồ Ven</td><td>Số phần tử: <code>A: 20</code>, <code>A giao B: 7</code>, <code>U: 40</code>. Hoặc các phần tử: <code>A = {1; 2; 3}</code>. Bấm vào một phần để gạch, bấm lại để bỏ gạch.</td></tr></table>
+
+<h2 id="s11">11. Lý, Hóa (phím K)</h2>
 <figure><img src="a_lyhoa.png"></figure>
 <ul><li>Chọn nhóm, chọn hình, rồi bấm lên bảng để đặt hoặc kéo khung để lấy cỡ. Dây, lò xo, mũi tên: kéo từ đầu này sang đầu kia. Đặt nhiều hình giống nhau: bật <b>Đặt nhiều lần</b>.
 <li><b>Nhập PTHH</b>: <code>Fe + HCl -&gt; FeCl2 + H2^</code>, hệ số được cân bằng. Chất khí <code>^</code>, kết tủa <code>v</code>, điều kiện <code>-&gt;[t°]</code>, thuận nghịch <code>&lt;=&gt;</code>. Thêm số mol: <code>| 0,1</code>. Ba dòng ban đầu, phản ứng, sau: <code>| bd 0,1 0,3</code>.
@@ -128,7 +141,13 @@ figure{margin:7pt 0 10pt;break-inside:avoid} img{width:100%;display:block;border
 <li><b>Lewis</b>: nhập <code>H2O</code>, <code>NH4+</code>, <code>SO42-</code>, có công thức electron, công thức Lewis và dạng hình học.
 <li><b>Nhập tên chất</b>: tên chất hữu cơ (<code>toluene</code>, <code>axit axetic</code>) hoặc mã SMILES. Chọn cách vẽ Khung, Thu gọn, Đầy đủ. Ô này cũng nhận peptide <code>Gly-Ala-Val</code>, polymer <code>nylon-6,6</code>, phức chất <code>[Cu(NH3)4]2+</code>.
 <li><b>Hữu cơ, phức chất</b>: chọn nhóm ở hàng trên cùng của bảng chọn. Với polymer, bật <b>Phương trình</b> để viết cả phản ứng tổng hợp. Bật <b>Ghi tên</b> để viết tên dưới công thức.
-<li><b>Đồng phân</b>: nhập công thức phân tử <code>C4H10O</code>, các đồng phân xếp theo loại chất, có tên và số lượng. Chọn từng chất, hoặc bấm <b>Đặt tất cả</b>. Nhập được tới 10 C, không kể chất tạp chức và đồng phân quang học. Phức chất: <code>[CoCl2(NH3)4]+</code>.</ul>
+<li><b>Đồng phân</b>: nhập công thức phân tử <code>C4H10O</code>, các đồng phân xếp theo loại chất, có tên và số lượng. Chọn từng chất, hoặc bấm <b>Đặt tất cả</b>. Nhập được tới 10 C, không kể chất tạp chức và đồng phân quang học. Phức chất: <code>[CoCl2(NH3)4]+</code>.
+<li><b>Năng lượng, điện hóa</b>: chọn bài, sửa số liệu trong ô nhập, bấm <b>Xong</b>. Mỗi dòng một mục, dạng <code>Ea: 75</code>.
+<ul><li>Biến thiên enthalpy, năng lượng hoạt hóa: để trống <code>ΔH:</code> thì tính theo enthalpy tạo thành. Đề cho số khác: thêm dòng <code>CH4(g): −74,9</code>.
+<li>Tốc độ, cân bằng: nhập nồng độ đầu, nồng độ một chất lúc cân bằng. Chuyển dịch cân bằng: dòng cuối là <code>Thêm: N2 1</code>, <code>Bớt: NH3 0,3</code>, <code>Nén: 2</code> hoặc <code>Giãn: 2</code>.
+<li>Pin Galvani: <code>Zn - Cu</code>, <code>Zn - H2</code>. Đổi thế điện cực theo đề: thêm dòng <code>Zn: −0,763</code>.
+<li>Điện phân: nhập muối, <code>I: 2</code> (A), <code>t: 965</code> (s) để tính khối lượng, thể tích. Anode tan: <code>Anode: Cu</code>.
+<li>Đường chuẩn độ: <code>HCl: 0,1 M 20 mL</code>, dòng sau <code>NaOH: 0,1 M</code>. Chỉ thị: phenolphthalein, methyl da cam.</ul></ul>
 <p><b>Hình kéo được</b> (nút Lý, nhóm cuối) có 26 hình: thấu kính, gương, khúc xạ, lăng kính, dao động, con lắc, sóng, sóng dừng, giao thoa, mạch điện. Kéo thì cả hình và số liệu tính lại.</p>
 <figure><img src="a_lykeo.png"></figure>
 <ul><li>Chọn hình, bấm lên bảng để đặt hoặc kéo khung để lấy cỡ.
@@ -138,19 +157,19 @@ figure{margin:7pt 0 10pt;break-inside:avoid} img{width:100%;display:block;border
 <li><b>Số liệu</b>: hiện hoặc ẩn các dòng số dưới hình. Con lắc và sóng hình sin có thêm nút hiện vectơ.
 <li>Có nhiều hình trên bảng thì bấm vào hình cần sửa trước.</ul>
 
-<h2 id="s11">11. Thước, compa (nút Dụng cụ)</h2>
+<h2 id="s12">12. Thước, compa (nút Dụng cụ)</h2>
 <figure><img src="a_dungcu.png"></figure>
 <ul><li><b>Thước thẳng</b>, <b>Thước đo góc</b>: kéo để di chuyển, nút tròn để xoay, đưa bút sát mép để kẻ.
 <li><b>Compa</b>: kéo mũi nhọn để đặt tâm, kéo chân phấn để chỉnh bán kính, vẽ trên vòng mờ để quay cung, xoay núm để vẽ cả đường tròn.
 <li>Bấm lại vào nút để cất dụng cụ. <b>Bắt điểm</b> bật thì mũi compa và thước bắt vào giao điểm.</ul>
 
-<h2 id="s12">12. Nút Dạy</h2>
+<h2 id="s13">13. Nút Dạy</h2>
 <ul><li><b>Khoanh đáp án</b>: bấm vào A, B, C, D.
 <li><b>Che bảng</b>: che phần dưới, kéo xuống để mở dần.
 <li><b>1, 3, 5, 10, 15 phút</b>: đồng hồ đếm ngược.
 <li><b>Tự nắn hình</b>, <b>Tự căn dòng</b>: bật hoặc tắt.</ul>
 
-<h2 id="s13">13. Ảnh, PDF, đề LaTeX</h2>
+<h2 id="s14">14. Ảnh, PDF, đề LaTeX</h2>
 <ul><li>Mở ảnh, PDF: nút <b>Ảnh, PDF</b>, hoặc kéo file vào bảng. Với PDF, nhập số trang cần lấy, ví dụ <code>1-3, 7</code>. Để trống là lấy hết.
 <li>Dán ảnh chụp màn hình: Ctrl+V.
 <li>PDF được đổi sang nền bảng, chữ trắng. Muốn giữ giấy trắng: bỏ chọn <b>Bài &gt; PDF nền bảng, chữ trắng</b> trước khi mở.
@@ -158,7 +177,7 @@ figure{margin:7pt 0 10pt;break-inside:avoid} img{width:100%;display:block;border
 <li>Đáp án, lời giải trong file .tex không chép lên bảng. Hình trong \immini đứng bên phải lời đề. Đọc được bảng biến thiên, hình TikZ, công thức chemfig, mạch điện circuitikz, file con \input.
 <li>Chừa chỗ giải bài: bấm <b>Chèn dòng</b>, rồi <b>Mỗi câu +1</b> hoặc <b>+5</b>. Dạy xong bấm <b>Bỏ dòng thừa</b> rồi xuất PDF cho học sinh.</ul>
 
-<h2 id="s14">14. Phím tắt</h2>
+<h2 id="s15">15. Phím tắt</h2>
 <table><tr><th>Phím</th><th>Việc</th><th>Phím</th><th>Việc</th></tr>
 <tr><td>1 đến 0</td><td>Chọn bút</td><td>Ctrl+Z, Ctrl+Y</td><td>Hoàn tác, làm lại</td></tr>
 <tr><td>I, Esc</td><td>Về viết</td><td>Ctrl+C, Ctrl+X</td><td>Chép, cắt phần đang chọn</td></tr>
@@ -171,12 +190,12 @@ figure{margin:7pt 0 10pt;break-inside:avoid} img{width:100%;display:block;border
 <tr><td>Tab</td><td>Ẩn, hiện thanh nút</td><td>Ctrl+L</td><td>Mở đề LaTeX</td></tr>
 <tr><td>F11</td><td>Toàn màn hình</td><td>Ctrl+0</td><td>Vừa màn hình</td></tr></table>
 
-<h2 id="s15">15. Dạy qua Zoom</h2>
+<h2 id="s16">16. Dạy qua Zoom</h2>
 <ul><li>Share Screen, chọn cửa sổ Bảng phấn hoặc cả màn hình.
 <li>Muốn học sinh nghe tiếng phấn: đánh dấu <b>Share sound</b> trước khi bấm Share.
 <li>Tắt tiếng phấn: nút <b>Tiếng</b>. Chỉnh to nhỏ: nút <b>Bài</b>.</ul>
 
-<h2 id="s16">16. Khi có trục trặc</h2>
+<h2 id="s17">17. Khi có trục trặc</h2>
 <ul><li>Bút không có thanh đậm, dòng cuối màn hình ghi "Không nhận lực nhấn bút": mở phần mềm của bảng vẽ, bật <b>Windows Ink</b>, rồi mở lại app.
 <li>App tắt giữa chừng: mở lại bài trong nút <b>Bài</b>, các nét đã viết vẫn còn.
 <li>Bị lag: bấm <b>Bài &gt; Hiện thông số máy</b> và chụp lại dòng cuối màn hình.
