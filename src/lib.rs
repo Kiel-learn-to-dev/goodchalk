@@ -236,10 +236,10 @@ impl Board {
         out.sort_unstable(); out.dedup();
         out.retain(|&i| { let s = &self.strokes[i as usize]; s.alive && s.bbox.hits(r) });
     }
-    /// Thứ tự vẽ: phần tô màu lùi xuống dưới các nét có trước nó, nhưng vẫn nằm trên ảnh.
+    /// Thứ tự vẽ: phần tô màu lùi xuống dưới các nét có trước nó, nhưng vẫn nằm trên ảnh. Phần tô nhỏ (góc) nằm trên phần tô lớn (vùng).
     pub fn xep(&self, v: &mut [u32]) {
         if !v.iter().any(|&i| self.strokes[i as usize].kind == TO) { return; } let mut a = 0;
-        for i in 0..=v.len() { if i == v.len() || self.strokes[v[i] as usize].img != NONE { v[a..i].sort_by_key(|&k| (self.strokes[k as usize].kind != TO, k)); a = i + 1; } }
+        for i in 0..=v.len() { if i == v.len() || self.strokes[v[i] as usize].img != NONE { v[a..i].sort_by_key(|&k| { let s = &self.strokes[k as usize]; let r = s.bbox; (s.kind != TO, if s.kind == TO { -((r.x1 - r.x0) * (r.y1 - r.y0)) as i64 } else { 0 }, k) }); a = i + 1; } }
     }
     pub fn hit(&self, x: f32, y: f32, rad: f32) -> Vec<u32> {
         // ảnh là nền, tẩy không làm mất

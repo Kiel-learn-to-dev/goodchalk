@@ -57,6 +57,13 @@ impl Tu {
         if self.r0.first().is_some_and(|c| matches!(c, '[' | ']')) || (self.ten && !hoa && !(b == ['O'] && matches!(t, 2 | 3))) { return ['s', 'f', 'r', 'x', 'j'][t.clamp(1, 5) - 1]; }
         // Ar, As, Er là kí hiệu nguyên tố; A3, A1, E3 không có trong công thức
         if hoa { if let Some(k) = match (b, t) { (['A'], 1) => Some('s'), (['A' | 'E'], 3) => Some('r'), _ => None } { self.vni = false; return k; } }
+        if hoa && !self.ten {
+            // dấu huyền là F hay số 2: theo sau là chữ hoa thì là số 2 (Na2O), là chữ số thì là F (CaF2). Na2, Li2 không đứng một mình nên là NaF, LiF
+            let c = b.iter().rev().take(2).rev().collect::<String>(); let f = match tach(&self.v).0.get(b.len()) { Some('2'..='7') => true, None => matches!(c.as_str(), "Na" | "Li" | "Rb" | "Ag"), _ => false };
+            if t == 2 && f { self.vni = false; return 'F'; }
+            // không có B3
+            if t == 3 && b.len() > 1 && b.last() == Some(&'B') { return 'r'; }
+        }
         let w: String = b.iter().collect::<String>().to_ascii_lowercase(); let co = |v: &[&str]| v.iter().any(|q| w.ends_with(q));
         if matches!(t, 2 | 3 | 5) || (hoa && t == 4) || (!hoa && t == 1 && co(&["sin", "tan", "cot"]) && w.len() == self.r0.len()) { self.vni = true; }
         // cos, abs, max, FeS chỉ có nghĩa ở kiểu Telex: người dùng vừa đổi kiểu gõ
@@ -78,6 +85,8 @@ impl Tu {
             // bộ gõ trả lại nguyên phím (từ không có trong tiếng Việt), hoặc bấm dấu hai lần để bỏ dấu
             // sin22, O11: bấm số hai lần thì bộ gõ chỉ để lại một số, nhưng người dùng cần cả hai
             if self.chac != Some(false) && self.v == r0 && r0.last().is_some_and(|k| k.is_ascii_digit()) { let mut r = r0; r.extend(self.v.last()); self.doi = true; return r; }
+            // đoán F hay số 2 mà bộ gõ trả lại phím thật thì theo phím thật
+            if self.chac.is_none() && hoa && t0 == 2 && r0.len() == b0.len() + 1 && matches!(r0.last(), Some('F' | '2')) && self.v.starts_with(&b0) && matches!(self.v.get(b0.len()), Some('F' | '2')) { self.vni = self.v[b0.len()] == '2'; return self.v.clone(); }
             let dau = |a: &[char], b: &[char]| a.len() >= b.len() && a.iter().zip(b).all(|(x, y)| x.eq_ignore_ascii_case(y)); if dau(&self.v, &r0) || dau(&r0, &self.v) { return self.v.clone(); }
             if b.starts_with(&b0) && b.len() > b0.len() { let k = b[b0.len()]; return if r0.last() == Some(&k) { co(None, b0.len() + 1) } else { co(None, b0.len()) }; } return b;
         }
@@ -118,27 +127,28 @@ pub struct Doc { pub tu: String, pub kia: Option<String> }
 /// Ô công thức hóa học: suy song song theo Telex và theo VNI. Biết kiểu gõ thì lấy đúng kiểu đó;
 /// chưa biết mà cả hai cách đọc đều là công thức thì báo để hỏi người dùng, không tự chọn.
 #[derive(Clone, Debug)]
-pub struct Go { pub doan: Tu, t: Tu, v: Tu, /// kiểu gõ đã biết; `may`: do máy cho biết (UniKey đang chạy), không phải do người dùng chọn
+pub struct Go { pub doan: Tu, /// như `doan` nhưng luôn coi là công thức, dùng cho công thức nhập ở ô tên chất
+    ct: Tu, t: Tu, v: Tu, /// kiểu gõ đã biết; `may`: do máy cho biết (UniKey đang chạy), không phải do người dùng chọn
     pub kieu: Option<bool>, pub may: bool, luc: u32 }
 impl Go {
-    pub fn moi(vni: bool, kieu: Option<bool>, may: bool) -> Go { let m = |k: bool| Tu { vni: k, chac: Some(k), ..Default::default() }; Go { doan: Tu::moi(kieu.unwrap_or(vni)), t: m(false), v: m(true), kieu, may, luc: 0 } }
-    pub fn het(&mut self) { self.doan.het(); self.t.het(); self.v.het(); }
+    pub fn moi(vni: bool, kieu: Option<bool>, may: bool) -> Go { let m = |k: bool| Tu { vni: k, chac: Some(k), ..Default::default() }; Go { doan: Tu::moi(kieu.unwrap_or(vni)), ct: Tu::moi(vni), t: m(false), v: m(true), kieu, may, luc: 0 } }
+    pub fn het(&mut self) { self.doan.het(); self.ct.het(); self.t.het(); self.v.het(); }
     pub fn ten(&mut self, k: bool) { self.doan.ten = k; self.t.ten = k; self.v.ten = k; }
     /// Bấm dấu cách mà từ lạ thì bộ gõ trả lại nguyên phím rồi mới gửi dấu cách: KIO3 không phải là bấm số 3 hai lần.
     /// Trả về từ đã sửa để ghi lại.
     pub fn tra_lai(&mut self, c: char, ms: u32) -> Option<String> {
-        if c.is_alphanumeric() || c == '\u{8}' || !self.v.doi || self.kieu == Some(false) || ms.wrapping_sub(self.v.lc) > LIEN / 2 { return None; } self.v.doi = false; self.v.r.pop(); if self.kieu.is_none() && self.t.r != self.v.r { return None; } Some(self.v.r.iter().collect())
+        if c.is_alphanumeric() || c == '\u{8}' || !self.v.doi || self.kieu == Some(false) || ms.wrapping_sub(self.v.lc) > LIEN / 2 { return None; } self.v.doi = false; self.v.r.pop(); Some(self.v.v.iter().collect())
     }
     /// Như `Tu::nhan`, cho ô công thức (`hoa`) và ô tên chất.
     pub fn nhan(&mut self, c: char, ms: u32, hoa: bool) -> Option<Doc> {
         // phím dấu của kiểu này tới nguyên vẹn ngay sau chữ đang có dấu thì bộ gõ đang ở kiểu kia
         let x = &self.doan; if x.xoa == 0 || ms.wrapping_sub(x.luc) > LIEN { if x.v.last().is_some_and(|c| !c.is_ascii() && split(*c).is_some_and(|q| q.2 > 0)) && ms.wrapping_sub(self.luc) > LIEN / 2 { match c { '1'..='5' => { self.kieu = Some(false); self.may = false; } 's' | 'f' | 'r' | 'x' | 'j' | 'S' | 'F' | 'R' | 'X' | 'J' => { self.kieu = Some(true); self.may = false; } _ => {} } } }
-        self.luc = ms; let (d, t, v) = (self.doan.nhan(c, ms, hoa), self.t.nhan(c, ms, hoa), self.v.nhan(c, ms, hoa)); let (d, t, v) = (d?, t?, v?);
+        self.luc = ms; let ct = self.ct.nhan(c, ms, true); let (d, t, v) = (self.doan.nhan(c, ms, hoa), self.t.nhan(c, ms, hoa), self.v.nhan(c, ms, hoa)); let (d, t, v) = (d?, t?, v?);
         let ten = self.doan.ten; if ten && self.doan.viet() { return Some(Doc { tu: self.doan.chu(), kia: None }); } if !ten && self.viet_hoa().is_some() && t != v { return Some(Doc { tu: if self.kieu == Some(true) { v } else { t }, kia: None }); }
         let sua = |r: String| if ten { r.replace('đ', "dd").replace('Đ', "DD") } else { r }; let (d, t, v) = (sua(d), sua(t), sua(v)); if t == v { return Some(Doc { tu: t, kia: None }); }
-        let (a, b) = (doc_duoc(&t, ten), doc_duoc(&v, ten));
+        let (mut a, mut b) = (doc_duoc(&t, ten), doc_duoc(&v, ten)); if ten && a && b && doc_duoc(&v, false) { a = doc_duoc(&t, false); b = true; }
         if let Some(k) = self.kieu { if self.may || a == b || if k { b } else { a } { return Some(Doc { tu: if k { v } else { t }, kia: None }); } self.kieu = None; }
-        Some(match (a, b) { (true, false) => Doc { tu: t, kia: None }, (false, true) => { let hoi = ten && t.chars().all(|c| c.is_ascii_alphabetic()); Doc { tu: v, kia: hoi.then_some(t) } }, (true, true) => if d == t { Doc { tu: t, kia: Some(v) } } else { Doc { tu: v, kia: Some(t) } }, _ => Doc { tu: d, kia: None } })
+        Some(match (a, b) { (true, false) => Doc { tu: t, kia: None }, (false, true) => { let hoi = ten && t.chars().all(|c| c.is_ascii_alphabetic()); Doc { tu: v, kia: hoi.then_some(t) } }, (true, true) => { let d = ct.unwrap_or(d); if t == "Ir" || (ten && !doc_duoc(&v, false)) || (d != t && d != v) { Doc { tu: v, kia: Some(t) } } else { Doc { tu: d, kia: None } } }, _ => Doc { tu: d, kia: None } })
     }
     /// Trong hai cách đọc, `a` có phải là cách của VNI: có nhiều chữ số hơn.
     pub fn la_vni(a: &str, b: &str) -> bool { let n = |s: &str| s.chars().filter(|c| c.is_ascii_digit()).count(); n(a) > n(b) }
@@ -197,7 +207,7 @@ mod tests {
     /// Chưa biết kiểu gõ: hoặc ra đúng, hoặc phải hỏi và một trong hai cách đọc là đúng.
     #[test] fn chua_biet_kieu_go_thi_khong_sai_ma_im() {
         let mut sai = vec![]; for k in DE_DINH { for (vni, kiem) in [(false, false), (false, true), (true, false), (true, true)] { for ten in [false, true] { let (o, hoi) = bam(&format!("{k} "), vni, kiem, None, ten); if o != *k && !hoi.iter().any(|h| h == k) { sai.push(format!("{k} vni {vni} kiem {kiem} ten {ten}: {o} {hoi:?}")); } } } } assert!(sai.is_empty(), "{} {sai:#?}", sai.len());
-        assert_eq!(bam("NaF", false, false, None, false).1.len(), 1); assert_eq!(bam("NaF", false, false, Some(false), false), ("NaF".into(), vec![]));
+        assert_eq!(bam("NaF", false, false, None, false), ("NaF".into(), vec![])); assert_eq!(bam("Ir", false, false, None, false).1.len(), 1); assert_eq!(bam("NaF", false, false, Some(false), false), ("NaF".into(), vec![]));
     }
     #[test] fn ten_chat_khi_biet_hay_chua_biet_kieu_go() {
         let ds: Vec<String> = crate::huuco::CHAT.iter().flat_map(|c| [c.0, c.1]).chain(crate::hopchat::POLYMER.iter().flat_map(|c| [c.0, c.1])).filter(|t| t.is_ascii()).flat_map(|t| [t.to_string(), t.to_lowercase()]).collect(); let mut sai = vec![];
@@ -233,6 +243,11 @@ mod tests {
         for kiem in [false, true] { let mut n = Tu::moi(true);
             for (k, vni) in [("y=cosx+sinx", false), ("y=sin2x+tan4x", true), ("y=max(x)+tanx", false), ("y=tan3x", true), ("y=abs(x)-sinx", false), ("y=sin1+a4", true), ("y=sin2x+tanx", false), ("y=cosxsinx", false)] { assert_eq!(qua(k, vni, kiem, &mut n, false), k, "VNI {vni}"); n.het(); }
             for (k, vni) in [("Fe2O3+CO2", true), ("FeS+CuSO4", false), ("CO2+C12H22O11", true), ("CaS+O2", false)] { assert_eq!(qua(k, vni, false, &mut n, true), k, "VNI {vni}"); n.het(); } }
+    }
+    #[test] fn florua_va_bromua() {
+        for cu in [false, true] { for kiem in [false, true] {
+            for k in ["NaF", "LiF", "CaF2", "XeF2", "FeF3", "BaF2", "SiF4", "AlF3", "NaBr", "LiBr", "CaBr2", "FeBr3", "NaF+AgNO3", "NaCl", "FeS", "CaSO4"] { assert_eq!(qua(k, false, kiem, &mut Tu::moi(cu), true), k, "Telex {cu} {kiem}"); }
+            for k in ["Na2O", "Na2SO4", "Li2O", "Na2CO3", "Ca2+", "Fe2O3", "CO2", "Al2O3", "Al2(SO4)3", "NaBr", "Fe2+", "O2", "O3"] { assert_eq!(qua(k, true, kiem, &mut Tu::moi(cu), true), k, "VNI {cu} {kiem}"); } } }
     }
     /// Quen bấm hai lần để bỏ dấu, tự xóa rồi nhập lại, và bộ gõ gửi trọn từ một lần.
     #[test] fn other_habits() {
