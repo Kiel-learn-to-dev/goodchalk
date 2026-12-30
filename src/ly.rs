@@ -187,6 +187,7 @@ mod tests {
         // ô nhập công thức trả về đúng chuỗi đọc được, cho mọi hình
         for l in 0..HINH.len() { let id = them(&mut g, l, [0.0; 2], 1.0, 0, PEN); let v = gia_tri(&g, id); let t = crate::congthuc::Soan::co_chu(&ghi(&g, id), 1).chuoi(); nhap(&mut g, id, &t).unwrap_or_else(|e| panic!("{t}: {e}")); for (a, b) in v.iter().zip(gia_tri(&g, id)) { assert!((a - b).abs() < 2e-3 * a.abs().max(1.0), "{t}: {a} {b}"); } }
     }
+    #[test] fn nhap_so_thi_hinh_ve_lai() { let mut g = Geo::default(); let id = them(&mut g, 0, [0.0; 2], 1.0, 0, PEN); let old = g.clone(); nhap(&mut g, id, "f = 20").unwrap(); let mut d: Vec<bool> = g.n.iter().zip(&old.n).map(|(a, b)| a.f != b.f).collect(); assert!(!d[id as usize]); g.spread(&old, &mut d); assert!(d[id as usize]); }
     #[test] fn phong_to_khong_doi_so_do() {
         for l in 0..HINH.len() { let mut b = crate::Board::default(); let mut g = Geo::default(); let id = them(&mut g, l, [500.0, 500.0], 1.0, SO_LIEU, PEN); let t = tom_tat(&g, id); b.set_geo(g, &[], crate::Op::default()); let it = b.geo.n[id as usize].item; let r = b.strokes[it as usize].bbox;
             let (m, _) = b.transform(&[it], crate::Xf { k: 1.5, d: [10.0, 0.0] }, false, None); assert_eq!(tom_tat(&b.geo, id), t); let q = b.strokes[m[0] as usize].bbox; assert!(((q.x1 - q.x0) / (r.x1 - r.x0) - 1.5).abs() < 0.03, "{l}"); let (m, _) = b.xoay(&m, [500.0, 500.0], 0.7); assert_eq!(m.len(), 1); assert_eq!(tom_tat(&b.geo, id), t); b.undo(); b.undo(); assert_eq!(b.strokes.iter().filter(|s| s.alive).count(), 1);

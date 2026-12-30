@@ -325,6 +325,7 @@ impl Geo {
     }
     /// Nét gạch nào đổi thì các nét gạch sau nó trên cùng hệ trục cũng phải dựng lại.
     pub fn spread(&self, old: &Geo, d: &mut [bool]) {
+        for (i, n) in self.n.iter().enumerate() { if n.k == K::Ly && (n.i[0]..=n.i[2]).any(|j| d.get(j as usize) == Some(&true)) { d[i] = true; } }
         if self.n.iter().any(|n| n.k.oxyz()) { for i in 0..self.n.len() { if old.n.get(i).is_none_or(|o| o.vis != self.n[i].vis) { d[i] = true; } } self.lan_oxyz(d); }
         // hình trên hệ trục thêm bớt thì nhãn tìm lại chỗ trống
         for i in 0..self.n.len() { if self.n[i].k == K::Nhan && !d[i] { let a = self.n[i].i[0]; d[i] = (0..self.n.len()).any(|j| (d[j] || old.n.get(j).is_none_or(|o| o.vis != self.n[j].vis)) && (self.axes_of(j as u32) == a || self.n[j].k == K::Seg)); } }

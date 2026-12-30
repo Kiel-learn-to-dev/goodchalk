@@ -30,6 +30,7 @@ Nghe thử tiếng phấn: `cargo run --release --example nghe_thu -- thu-muc` g
 - `src/hoa.rs`: phương trình hóa học tự cân bằng, hàng số mol, khối lượng mol (`M CuSO4`), cấu hình electron (`e Fe`)
 - `src/huuco.rs`: công thức cấu tạo từ tên chất hoặc SMILES, ba kiểu khung, thu gọn, đầy đủ
 - `src/lab_ui.rs`: nút Hóa và nút Lý (phím K, Y): bảng chọn, đặt hình, ô gõ. Xem trước cả kho: `cargo run --release --example soat_hinh -- thu-muc`
+- `src/ly.rs`: 26 hình Lý kéo được, mỗi hình là một dòng số đo trong bảng `HINH` (số thứ tự ghi trong file bài nên chỉ thêm vào cuối); `src/ly_ve.rs`: công thức và nét vẽ; `src/ly_ui.rs`: nhóm "Hình kéo được" trong nút Lý. Xem thử không cần Windows: `cargo run --example soat_ly -- thu-muc`
 - `src/gpu.rs`, `src/shader.hlsl`: ô mực giữ sẵn, vân phấn, ảnh
 - `src/app.rs`: cửa sổ, bút, thanh công cụ, tự đo
 

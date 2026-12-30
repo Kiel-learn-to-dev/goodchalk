@@ -13,15 +13,17 @@ pub enum Ask { PdfPages, System, Ham, Bien, Khung, /// hệ bất phương trìn
     Mot, /// phương trình hóa học
     HoaPt, /// tên chất hữu cơ
     HuuCo, /// hình tọa độ phẳng
-    Oxy, /// tọa độ và phương trình trong Oxyz
+    Oxy, /// số đo của hình Lý
+    Ly, /// tọa độ và phương trình trong Oxyz
     Xyz }
 impl Ask {
     /// Ô toán có cả chữ tiếng Việt như "góc", "tiếp tuyến".
-    pub fn co_chu(self) -> bool { matches!(self, Ask::Oxy | Ask::Xyz) }
-    pub fn toan(self) -> bool { matches!(self, Ask::System | Ask::Ham | Ask::Bien | Ask::Oxy | Ask::Mot | Ask::Xyz) }
+    pub fn co_chu(self) -> bool { matches!(self, Ask::Oxy | Ask::Xyz | Ask::Ly) }
+    pub fn toan(self) -> bool { matches!(self, Ask::System | Ask::Ham | Ask::Bien | Ask::Oxy | Ask::Mot | Ask::Xyz | Ask::Ly) }
     /// Các hàng phím bấm. `⌫` xóa, `↵` xuống dòng. Ở ô toán: dấu cách là khe hở, dấu chấm là chỗ trống, chữ khoanh tròn là khuôn (xem `Soan::go`).
     fn keys(self) -> &'static [&'static str] { match self { Ask::PdfPages => &["12345⌫", "67890-,"], Ask::System => &["xyⒻ 789 +⌫", "≤≥√ 456 -↵", "<>( 123 *◀", "=;) 0,. .▶"], Ask::Ham => &["xyⒻ²Ⓟ 789 +[⌫", "√ⓇⒷ() 456 -]↵", "ⓢⓒⓣⓞⒺ 123 *;◀", "Ⓛⓖⓛeπ 0,= ..▶"], Ask::Bien => &["xyⒻ²Ⓟ 789 +[⌫", "√ⓇⒷ() 456 -].", "ⓢⓒⓣⓞⒺ 123 *;◀", "Ⓛⓖⓛeπ 0,= ..▶"],
         Ask::Xyz => &["ABCDM√ 789 (⌫", "duvPQO 456 )↵", "xyzt=: 123 +◀", ";,⊥∥[] 0Ⓕ² -▶"],
+        Ask::Ly => &["789 +⌫", "456 -π", "123 Ⓕ=", "0,; ◀▶"],
         Ask::Oxy => &["xyⒻ²√ 789 +⌫", "()tⓅ: 456 -↵", "ABCMI 123 =◀", "duvEH 0,; *▶"], Ask::Mot => &["xⒻ² 789 +⌫", "≤≥√ 456 -↵", "<>( 123 *◀", ".;) 0,. .▶"], Ask::Khung => &["789x:⌫", "456y;↵", "1230-,/π"], Ask::HoaPt => &["CHONSPKFI⌫", "ABMZaeglnu", "0123456789", "+→⇌|()[]^v", "°,x "], Ask::HuuCo => &["qwertyuiop⌫", "asdfghjkl-", "zxcvbnm, ", "CONBFS=#()", "0123456789"] } }
     /// Nhiều dòng thì Enter là xuống dòng, xong bấm nút hoặc Ctrl+Enter.
     fn lines(self) -> usize { match self { Ask::Oxy | Ask::Xyz => 14, Ask::System | Ask::Mot => 8, Ask::Ham => 6, Ask::Khung => 2, _ => 1 } }
