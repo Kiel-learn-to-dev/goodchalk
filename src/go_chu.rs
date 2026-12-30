@@ -2,6 +2,8 @@
 use crate::app::{Act, App, Btn, ACC, BAR, LINE, SEL, SUB, TXT};
 use crate::gpu::Panel;
 use bangphan::congthuc::{Hinh, Soan, Ve};
+use bangphan::telex::Tu;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use windows::core::Result;
 
 /// Đang hỏi việc gì. Thêm công cụ cần gõ chữ thì thêm một biến ở đây, một dòng ở `keys`, và một nhánh trong `App::answer`.
@@ -22,7 +24,11 @@ impl Ask {
 }
 pub struct Entry { pub kind: Ask, pub p: Panel, title: String, hint: String, pub text: Vec<char>, at: usize, err: String, pub keys: Vec<Btn>, pub dirty: bool, /// ô công thức, hình đã dàn và chiều cao khung gõ
     pub toan: Option<Soan>, hinh: Hinh, goc: [f32; 2], cao: f32, /// Ctrl+A: phím sau thay cả ô
-    het: bool }
+    het: bool, /// từ đang nhập, và ô lúc bắt đầu từ đó
+    tu: Tu, dau: (Option<Soan>, Vec<char>, usize) }
+/// Bộ gõ đang ở kiểu VNI; nhớ lại qua các lần mở ô.
+static VNI: AtomicBool = AtomicBool::new(false);
+static IME_TAT: AtomicBool = AtomicBool::new(false);
 const EM: f32 = 25.0;
 
 impl App {
@@ -30,7 +36,7 @@ impl App {
     pub unsafe fn ask(&mut self, kind: Ask, title: &str, hint: &str, start: &str) -> Result<()> {
         let text: Vec<char> = if start.is_empty() { self.typed.get(&kind).cloned().unwrap_or_default() } else { start.into() }.chars().collect();
         let toan = kind.toan().then(|| { let t = text.iter().collect::<String>(); if kind == Ask::Oxy { Soan::co_chu(&t, kind.lines()) } else { Soan::new(&t, kind.lines()) } }); let cao = if toan.is_some() { if kind.lines() > 1 { 92.0 } else { 62.0 } } else { kind.lines() as f32 * 28.0 + 14.0 };
-        let (p, keys) = self.xep(kind, cao)?; self.pop = None; self.entry = Some(Entry { kind, p, title: title.into(), hint: hint.into(), at: text.len(), text, err: String::new(), keys, dirty: true, toan, hinh: Hinh::default(), goc: [0.0; 2], cao, het: false }); self.dirty = true; Ok(())
+        let (p, keys) = self.xep(kind, cao)?; self.pop = None; self.entry = Some(Entry { kind, p, title: title.into(), hint: hint.into(), at: text.len(), text, err: String::new(), keys, dirty: true, toan, hinh: Hinh::default(), goc: [0.0; 2], cao, het: false, tu: Tu::moi(VNI.load(Relaxed)), dau: (None, vec![], 0) }); self.dirty = true; Ok(())
     }
     /// Xếp phím và dựng tấm nền cho khung gõ cao `box_h`.
     unsafe fn xep(&self, kind: Ask, box_h: f32) -> Result<(Panel, Vec<Btn>)> {
@@ -41,10 +47,18 @@ impl App {
         add(w - 240.0, h - 50.0, 106.0, 38.0, Act::EntryEnd(false), "Thôi".into()); add(w - 126.0, h - 50.0, 112.0, 38.0, Act::EntryEnd(true), "Xong".into());
         Ok((self.g.panel(w * s, h * s)?, keys))
     }
-    pub fn entry_tap(&mut self, x: f32, y: f32) { if let Some(e) = &mut self.entry { if let Some(t) = &mut e.toan { if y < (44.0 + e.cao) * self.s { e.het = false; t.cham(&e.hinh, [x - e.goc[0], y - e.goc[1]]); e.dirty = true; self.dirty = true; } } } }
-    pub fn entry_paste(&mut self, t: &str) { if let Some(e) = &mut self.entry { if let Some(q) = &mut e.toan { if std::mem::take(&mut e.het) { q.xoa_het(); } q.dan_vao(&t.chars().filter(|c| *c != '\r').take(300).collect::<String>()); e.err.clear(); e.dirty = true; self.dirty = true; } } }
+    pub fn entry_tap(&mut self, x: f32, y: f32) { self.tu_het(); if let Some(e) = &mut self.entry { if let Some(t) = &mut e.toan { if y < (44.0 + e.cao) * self.s { e.het = false; t.cham(&e.hinh, [x - e.goc[0], y - e.goc[1]]); e.dirty = true; self.dirty = true; } } } }
+    pub fn entry_paste(&mut self, t: &str) { self.tu_het(); if let Some(e) = &mut self.entry { if let Some(q) = &mut e.toan { if std::mem::take(&mut e.het) { q.xoa_het(); } q.dan_vao(&t.chars().filter(|c| *c != '\r').take(300).collect::<String>()); e.err.clear(); e.dirty = true; self.dirty = true; } } }
     pub fn entry_pos(&self) -> (f32, f32) { self.entry.as_ref().map_or((0.0, 0.0), |e| (((self.g.w as f32 + self.left() - e.p.w) / 2.0).floor(), (self.top() + 26.0 * self.s).floor())) }
-    /// Một ký tự từ bàn phím hoặc từ phím bấm trên ô.
+    pub fn tu_het(&mut self) { if let Some(e) = &mut self.entry { e.tu.het(); } }
+    /// Một ký tự từ bàn phím, có thể đã qua bộ gõ tiếng Việt. Ô toán nhận lại đúng phím đã bấm; ô có chữ tiếng Việt thì giữ dấu.
+    pub unsafe fn type_key(&mut self, c: char, ms: u32) -> Result<()> {
+        let Some(e) = &mut self.entry else { return Ok(()) }; let hoa = e.kind == Ask::HoaPt; if !hoa && e.toan.is_none() { return self.type_char(c); }
+        if e.het && c.is_alphanumeric() { e.het = false; e.tu.het(); if let Some(t) = &mut e.toan { t.xoa_het(); } }
+        if !e.tu.dang() { e.dau = (e.toan.clone(), e.text.clone(), e.at); } let Some(r) = e.tu.nhan(c, ms, hoa) else { return self.type_char(c) }; VNI.store(e.tu.vni, Relaxed);
+        let r = if e.toan.as_ref().is_some_and(|t| t.cach) { e.tu.chu() } else { r }; (e.toan, e.text, e.at) = e.dau.clone(); e.err.clear(); e.dirty = true; self.dirty = true; for c in r.chars() { self.type_char(c)?; } Ok(())
+    }
+    /// Một ký tự từ phím bấm trên ô, hoặc từ `type_key`.
     pub unsafe fn type_char(&mut self, c: char) -> Result<()> {
         let Some(e) = &mut self.entry else { return Ok(()) }; e.err.clear(); e.dirty = true; self.dirty = true;
         if let Some(t) = &mut e.toan { if c == '\u{1}' { e.het = true; return Ok(()); } if std::mem::take(&mut e.het) && !matches!(c, '\u{1b}' | '\n' | '\r' | '◀' | '▶') { t.xoa_het(); if matches!(c, '\u{8}' | '⌫') { return Ok(()); } } match c { '\u{8}' | '⌫' => t.xoa(), '\u{1b}' => return self.entry_end(false), '\n' => return self.entry_end(true), '\r' | '↵' => if e.kind.lines() == 1 { return self.entry_end(true); } else { t.xuong_dong(); }, '◀' => t.dich(-1), '▶' => t.dich(1), '\t' => t.go(' '), c => t.go(c) } return Ok(()); }
@@ -56,7 +70,7 @@ impl App {
         }
         Ok(())
     }
-    pub fn entry_key(&mut self, k: u16) { let Some(e) = &mut self.entry else { return };
+    pub fn entry_key(&mut self, k: u16) { if matches!(k, 0x23..=0x28 | 0x2E) { self.tu_het(); } let Some(e) = &mut self.entry else { return };
         if let Some(t) = &mut e.toan { if matches!(k, 0x23..=0x28 | 0x2E) && std::mem::take(&mut e.het) && k == 0x2E { t.xoa_het(); e.dirty = true; self.dirty = true; return; } match k { 0x25 => t.dich(-1), 0x27 => t.dich(1), 0x24 => t.dau_dong(), 0x23 => t.cuoi_dong(), 0x2E => t.xoa_sau(), 0x26 => t.len_xuong(&e.hinh, false), 0x28 => t.len_xuong(&e.hinh, true), _ => return } e.dirty = true; self.dirty = true; return; }
         let line = |e: &Entry, i: usize| e.text[..i].iter().rposition(|c| *c == '\n').map_or(0, |p| p + 1); match k { 0x25 => e.at = e.at.saturating_sub(1), 0x27 => e.at = (e.at + 1).min(e.text.len()), 0x24 => e.at = line(e, e.at), 0x23 => e.at = e.text[e.at..].iter().position(|c| *c == '\n').map_or(e.text.len(), |p| e.at + p), 0x2E => if e.at < e.text.len() { e.text.remove(e.at); }, 0x26 => { let a = line(e, e.at); if a > 0 { let b = line(e, a - 1); e.at = (b + e.at - a).min(a - 1); } } 0x28 => if let Some(p) = e.text[e.at..].iter().position(|c| *c == '\n') { let c = e.at - line(e, e.at); let b = e.at + p + 1; let end = e.text[b..].iter().position(|c| *c == '\n').map_or(e.text.len(), |p| b + p); e.at = (b + c).min(end); }, _ => return } e.dirty = true; self.dirty = true; }
     pub unsafe fn entry_end(&mut self, ok: bool) -> Result<()> {
@@ -65,6 +79,8 @@ impl App {
         if ok { if let Some(m) = self.answer(kind, &t)? { if let Some(e) = &mut self.entry { e.err = m; e.dirty = true; } return Ok(()); } } self.entry = None; self.bar_dirty = true; Ok(())
     }
     pub unsafe fn draw_entry(&mut self) -> Result<()> {
+        // bộ gõ có sẵn của Windows gom cả từ rồi mới gửi, nên tắt nó trong ô toán
+        let tat = self.entry.as_ref().is_some_and(|e| e.kind == Ask::HoaPt || e.toan.as_ref().is_some_and(|t| !t.cach)); if IME_TAT.swap(tat, Relaxed) != tat { use windows::Win32::UI::Input::Ime::*; let _ = ImmAssociateContextEx(self.hwnd, HIMC::default(), if tat { 0 } else { IACE_DEFAULT }); }
         let dinh = self.top(); let Some(e) = &mut self.entry else { return Ok(()) }; if !e.dirty { return Ok(()); } e.dirty = false; let s = self.s;
         // ---- ô công thức: dàn chữ, khung cao dần theo phân số ----
         let mut fonts: Vec<(u32, bool, windows::Win32::Graphics::DirectWrite::IDWriteTextFormat, f32)> = vec![]; let g = &self.g;
