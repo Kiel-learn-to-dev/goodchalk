@@ -25,7 +25,7 @@ pub const BAI: [Bai; 19] = [
 ];
 
 fn hinh_hoc(n: &Nhap, pen: Pen) -> Result<Ra, String> {
-    let s = n.dong_dau("Nhập các chất, ví dụ CH4 NH3 H2O")?; n.chi(&["svao"])?; let doi = match n.lay(&["svao"]).map(gon).as_deref() { None | Some("cho-nhan" | "cho−nhan" | "chonhan") => false, Some("noidoi" | "doi") => true, _ => return Err("S và O: cho - nhận hoặc nối đôi".into()) }; let mut v = vec![];
+    let s = n.dong_dau("Nhập các chất, ví dụ CH4 NH3 H2O")?; n.chi(&["svao"])?; let doi = match n.lay(&["svao"]).map(gon).as_deref() { None => crate::lewis::noi_doi(), Some("cho-nhan" | "cho−nhan" | "chonhan") => false, Some("noidoi" | "doi") => true, _ => return Err("S và O: cho - nhận hoặc nối đôi".into()) }; let mut v = vec![];
     for t in s.split(|c: char| c.is_whitespace() || c == ',').filter(|t| !t.is_empty()) { let i = phantu::tim(t, doi).ok_or_else(|| format!("Chưa có {t}. Có các chất: {}", DANG[..20].iter().map(|q| q.ten).collect::<Vec<_>>().join(", ")))?; if !v.contains(&i) { v.push(i); } } if v.is_empty() { return Err("Nhập các chất, ví dụ CH4 NH3 H2O".into()); } if v.len() > 12 { return Err("Nhiều nhất 12 chất".into()); }
     let mut b = Ban::moi(pen); let cot = if v.len() == 4 { 4 } else { v.len().min(6) }; let w = 370.0; let h = 480.0;
     for (k, i) in v.iter().enumerate() { let o = [(k % cot) as f32 * w, (k / cot) as f32 * h]; let q = &DANG[*i]; phantu::ve_dang(&mut b.net, *i, o); let mut y = o[1] + 178.0; let mut l = vec![format!("‹{}›: {}", q.ten, q.cong), q.dang.to_string(), format!("góc {}", q.goc)]; if !q.lai.is_empty() { l.push(format!("lai hóa {}", q.lai)); } for t in l { b.ghi([o[0], y], 27.0, &t, 0); y += 38.0; } }
@@ -73,7 +73,7 @@ fn hydrogen(n: &Nhap, pen: Pen) -> Result<Ra, String> {
         truoc = Some(h); x = h[0] + bh; }
     cham(&mut b, truoc.unwrap(), [truoc.unwrap()[0] + 78.0, truoc.unwrap()[1]]); b.y = 160.0; b.loi(-40.0, "Liên kết hydrogen (dấu ⋅⋅⋅): giữa H đã liên kết với nguyên tử có độ âm điện lớn (F, O, N)"); b.loi(-40.0, "và nguyên tử F, O, N khác còn cặp electron riêng."); if v == ["H2O"] { b.loi(-40.0, "Nhờ liên kết hydrogen, nước có nhiệt độ sôi cao hơn hẳn ‹H2S›, ‹H2Se›, ‹H2Te›."); } Ok(b.xong(""))
 }
-/// Nhiệt độ sôi (°C) ở áp suất khí quyển, làm tròn. Nguồn: CRC, đối chiếu bảng của M. Chaplin (Water Structure and Science).
+/// Nhiệt độ sôi (°C) ở áp suất khí quyển, làm tròn. Nguồn: bảng của M. Chaplin (Water Structure and Science).
 const SOI: [[(&str, f64); 4]; 2] = [[("H2O", 100.0), ("H2S", -60.0), ("H2Se", -41.0), ("H2Te", -2.0)], [("HF", 19.5), ("HCl", -85.0), ("HBr", -67.0), ("HI", -35.0)]];
 fn nhiet_do_soi(pen: Pen) -> Result<Ra, String> {
     let mut b = Ban::moi(pen); let k = 2.4; let at = |i: usize, t: f64| -> P { [150.0 + 200.0 * i as f32, -(t as f32 + 125.0) * k] }; b.truc([0.0, 0.0], 860.0, 600.0, "Chu kì", "Nhiệt độ sôi (°C)"); for t in [-100.0, -50.0, 0.0, 50.0, 100.0] { b.vach([0.0, at(0, t)[1]], false, &so(t, 0)); } for i in 0..4 { b.vach([at(i, 0.0)[0], 0.0], true, &(i + 2).to_string()); }

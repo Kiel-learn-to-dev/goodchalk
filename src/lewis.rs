@@ -22,12 +22,17 @@ struct Nguyen { ten: String, at: P, rieng: i32 }
 struct Lk { a: usize, b: usize, cap: i32, nhan: Option<usize> }
 struct Pt { n: Vec<Nguyen>, l: Vec<Lk>, dien: i32 }
 
+thread_local! { static DOI: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+/// Cặp cho - nhận từ S, P, Cl sang O vẽ bằng nối đôi (S=O) thay cho mũi tên. N, C, O không quá bốn liên kết nên luôn giữ mũi tên.
+pub fn noi_doi() -> bool { DOI.with(|d| d.get()) }
+pub fn dat_noi_doi(on: bool) { DOI.with(|d| d.set(on)); }
+
 fn doc(s: &str) -> Pt {
     let g: Vec<Vec<&str>> = s.split('/').map(|r| r.split_whitespace().collect()).collect(); let mut n = vec![]; let mut id = std::collections::HashMap::new(); let mut dien = 0;
     for (r, row) in g.iter().enumerate() { for (c, t) in row.iter().enumerate() { if t.as_bytes()[0].is_ascii_uppercase() { let ten = t.trim_end_matches(['+', '-']); let d = if t.ends_with('+') { 1 } else if t.ends_with('-') { -1 } else { 0 }; dien += d; id.insert((r as i32, c as i32), n.len()); n.push(Nguyen { ten: ten.into(), at: [c as f32 * 44.0, r as f32 * 40.0], rieng: hoa_tri(ten) - d }); } } }
     let mut l = vec![];
     for (r, row) in g.iter().enumerate() { for (c, t) in row.iter().enumerate() { let (dr, dc, cap, nhan) = match *t { "-" => (0, 1, 1, 0), "=" => (0, 1, 2, 0), "#" => (0, 1, 3, 0), ">" => (0, 1, 1, 1), "<" => (0, 1, 1, -1), "#<" => (0, 1, 3, -1), "|" => (1, 0, 1, 0), "\"" => (1, 0, 2, 0), "v" => (1, 0, 1, 1), "^" => (1, 0, 1, -1), "\\" => (1, 1, 1, 0), "%" => (1, -1, 1, 0), _ => continue };
-        let (r, c) = (r as i32, c as i32); let (Some(&a), Some(&b)) = (id.get(&(r - dr, c - dc)), id.get(&(r + dr, c + dc))) else { continue }; let nh = match nhan { 1 => Some(b), -1 => Some(a), _ => None }; let thuong = cap - nh.is_some() as i32; n[a].rieng -= thuong; n[b].rieng -= thuong; if let Some(k) = nh { n[if k == a { b } else { a }].rieng -= 2; } l.push(Lk { a, b, cap, nhan: nh }); } }
+        let (r, c) = (r as i32, c as i32); let (Some(&a), Some(&b)) = (id.get(&(r - dr, c - dc)), id.get(&(r + dr, c + dc))) else { continue }; let nh = match nhan { 1 => Some(b), -1 => Some(a), _ => None }; let (cap, nh) = match nh { Some(k) if cap == 1 && noi_doi() && matches!(n[if k == a { b } else { a }].ten.as_str(), "S" | "P" | "Cl") => (2, None), _ => (cap, nh) }; let thuong = cap - nh.is_some() as i32; n[a].rieng -= thuong; n[b].rieng -= thuong; if let Some(k) = nh { n[if k == a { b } else { a }].rieng -= 2; } l.push(Lk { a, b, cap, nhan: nh }); } }
     Pt { n, l, dien }
 }
 fn khoa(s: &str) -> Option<String> { let c = chat(s).ok()?; Some(c.thuan.replace(['^', '-', '+'], "") + if c.dien > 0 { "+" } else if c.dien < 0 { "-" } else { "" }) }
@@ -76,6 +81,13 @@ mod tests {
             let mut d: Vec<(String, i64)> = vec![]; for n in &p.n { match d.iter_mut().find(|q| q.0 == n.ten) { Some(q) => q.1 += 1, None => d.push((n.ten.clone(), 1)) } } d.sort(); let mut e = c.dem.clone(); e.sort(); assert_eq!(d, e, "{k}");
             let tong: i32 = p.n.iter().map(|n| hoa_tri(&n.ten)).sum::<i32>() - p.dien; assert_eq!(tong, p.n.iter().map(|n| n.rieng).sum::<i32>() + 2 * p.l.iter().map(|l| l.cap).sum::<i32>(), "{k}");
             for (i, n) in p.n.iter().enumerate() { assert!(n.rieng >= 0 && n.rieng % 2 == 0, "{k} {}", n.ten); let v = n.rieng + 2 * p.l.iter().filter(|l| l.a == i || l.b == i).map(|l| l.cap).sum::<i32>(); let mong = match n.ten.as_str() { "H" => 2, "Be" => 4, "B" | "Al" => 6, _ => 8 }; if !["PCl5", "SF6", "SF4", "XeF2", "XeF4", "ClF3"].contains(&k) { assert_eq!(v, mong, "{k} {}", n.ten); } } }
+    }
+    #[test] fn hai_cach_ve() {
+        dat_noi_doi(true); let mut doi = vec![];
+        for (k, s) in CHAT { dat_noi_doi(false); let p = doc(s); dat_noi_doi(true); let q = doc(s); let tong = |p: &Pt| p.n.iter().map(|n| n.rieng).sum::<i32>() + 2 * p.l.iter().map(|l| l.cap).sum::<i32>(); assert_eq!(tong(&p), tong(&q), "{k}"); assert_eq!(vsepr(&p, k), vsepr(&q, k), "{k}");
+            for (i, n) in q.n.iter().enumerate() { assert!(n.rieng >= 0 && n.rieng % 2 == 0, "{k}"); let v = n.rieng + 2 * q.l.iter().filter(|l| l.a == i || l.b == i).map(|l| l.cap).sum::<i32>(); if matches!(n.ten.as_str(), "O" | "N" | "C") { assert_eq!(v, 8, "{k}"); } }
+            let m = |p: &Pt| p.l.iter().filter(|l| l.nhan.is_some()).count(); if m(&q) < m(&p) { assert_eq!(m(&q), 0, "{k}"); doi.push(k); } }
+        dat_noi_doi(false); assert_eq!(doi, ["SO2", "SO3", "H2SO3", "H2SO4", "H3PO4", "HClO2", "HClO3", "HClO4", "SO32-", "SO42-", "PO43-"]);
     }
     #[test] fn hinh_hoc() { let f = |s: &str| vsepr(&doc(tim(s).unwrap()), s).unwrap_or_default(); assert_eq!(f("H2O"), "AX₂E₂: dạng góc (chữ V), góc liên kết 104,5°"); assert!(f("SO2").starts_with("AX₂E: dạng góc")); assert!(f("NH3").contains("chóp tam giác")); assert!(f("CO2").contains("đường thẳng")); assert!(f("SO3").starts_with("AX₃: dạng tam giác phẳng")); assert!(f("PCl5").contains("lưỡng chóp")); assert!(f("ClF3").contains("chữ T")); assert!(f("XeF4").contains("vuông phẳng")); assert!(f("CHCl3").ends_with("tứ diện")); assert_eq!(f("C2H4"), ""); assert_eq!(f("HCl"), ""); }
     #[test] fn tim_theo_cach_nhap() { for s in ["SO42-", "SO4^2-", "NH4+", "CO32-", "OH-", "H2O"] { assert!(tim(s).is_ok(), "{s}"); } for s in ["NO2", "Fe", "", "abc", "SO4"] { assert!(tim(s).is_err(), "{s}"); } }

@@ -82,7 +82,7 @@ pub fn lai_hoa(n: &Nhap, pen: Pen) -> Result<Ra, String> {
     }
     if o {
         let kich = q.p < 3; let l = q.lop; let mut x = 0.0; let day = y + 95.0; let p0 = trai_p(q.p); b.ghi([x, y - 2.0], 28.0, &format!("{}:", q.nt), -1); x += 62.0;
-        let mut cot = |b: &mut Ban, x: f32, s: u8, p: [u8; 3]| -> f32 { let w = o_ao(b, x, day, &[s], &format!("{l}s")); x + w + 14.0 + o_ao(b, x + w + 14.0, day - 62.0, &p, &format!("{l}p")) }; x = cot(&mut b, x, 2, p0);
+        let cot = |b: &mut Ban, x: f32, s: u8, p: [u8; 3]| -> f32 { let w = o_ao(b, x, day, &[s], &format!("{l}s")); x + w + 14.0 + o_ao(b, x + w + 14.0, day - 62.0, &p, &format!("{l}p")) }; x = cot(&mut b, x, 2, p0);
         if kich { b.mui([x + 24.0, y + 60.0], [x + 144.0, y + 60.0], 0.85); b.ghi([x + 80.0, y + 38.0], 24.0, "kích thích", 0); x += 170.0; x = cot(&mut b, x, 1, trai_p(q.p + 1)); }
         b.mui([x + 24.0, y + 60.0], [x + 144.0, y + 60.0], 0.85); b.ghi([x + 80.0, y + 36.0], 24.0, &format!("lai hóa {ten}"), 0); x += 170.0; x += o_ao(&mut b, x, day - 38.0, &q.e[..m], ten) + 14.0; if con > 0 { let e = if q.p + 2 > m as u8 { vec![1u8; con] } else { vec![0; con] }; o_ao(&mut b, x, day - 62.0, &e, &format!("{l}p")); }
         y += 215.0;

@@ -129,7 +129,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRE
 pub enum Act {
     Slot(u8), Pen, Kind(u8), Dash(u8), Color(u8), SizeBar, FadeBar, ThickBar, Dir, Tool(Tool), Undo, Redo, Fill, Bench, Clear, Hide, Side, Menu, Image,
     EraseSize(u8), Lasso(bool), SelDel, SelCopy, SelColor, Shape(T), Line(u8), Ruler, Protractor, Compass, Page(usize), AddPage, DelPage, New, Open, SaveAs, Tex, TexSample, TexSize(u8), TexBlank(u8), Rows(i32), Pdf(bool), Png, Folder, Recent(usize), Stats, Full, Sound, Vol(u8), Voice(u8), Type(char), EntryEnd(bool), Paper, System, Corners, Edge, Neat(u8), Hold, Line2, Curtain, Mark, Timer(u8), Ham, Bien, Oxy, Mot, Letter(u8), Prime, Magnet, Face(u8), AutoName, Tip(u8), Truc(u8),
-    Lab(u8), LabPick(u16), LabKieu(u8), LabVong, LabLong, LabGiu, LabGo(u8), LyLam(u8), LabNt(u8), LabHuu(u8), Xyz(u8), XyzBai(u8), /// biểu đồ, lượng giác, tích phân (bieudo_ui.rs)
+    Lab(u8), LabPick(u16), LabKieu(u8), LabVong, LabLong, LabGiu, LabGo(u8), LyLam(u8), LabNt(u8), LabCho(bool), LabHuu(u8), Xyz(u8), XyzBai(u8), /// biểu đồ, lượng giác, tích phân (bieudo_ui.rs)
     Bd(u8),
 }
 pub struct Btn { pub r: [f32; 4], pub a: Act, pub label: String }
@@ -169,7 +169,7 @@ pub struct App {
     /// tên đặt cho file bài khi lưu lần đầu; cỡ chữ và số dòng trống khi chép đề
     want: Option<String>, tex: (u8, u8), /// PDF đang được lưu ở luồng riêng
     exp: Option<std::sync::mpsc::Receiver<(std::io::Result<()>, PathBuf)>>,
-    d: day::Day, lab: lab_ui::Lab, xyz: oxyz_ui::Xyz, thpt: bieudo_ui::Thpt,
+    d: day::Day, pub(crate) lab: lab_ui::Lab, xyz: oxyz_ui::Xyz, thpt: bieudo_ui::Thpt,
     pub entry: Option<Entry>, pub typed: std::collections::HashMap<Ask, String>, load: Loader, /// ảnh hỏng, khỏi thử lại
     bad: Vec<u32>, thumb_ok: Vec<u32>, asked: Vec<(u32, u32)>, lesson: u32, /// PDF hiện như bảng xanh phấn trắng, hay như giấy
     letter: u8, tip: u8, /// tự bắt vào điểm có sẵn khi kê thước, đặt compa, kéo hình
@@ -356,6 +356,7 @@ fn stem(p: &Path) -> String { p.file_stem().map(|s| s.to_string_lossy().into_own
 const TIPS: [f32; 3] = [32.0, 44.0, 76.0];
 fn face_conf() -> PathBuf { conf().with_file_name("BangPhan-bang.txt") }
 fn name_conf() -> PathBuf { conf().with_file_name("BangPhan-ten.txt") }
+fn cho_conf() -> PathBuf { conf().with_file_name("BangPhan-cho-nhan.txt") }
 fn bat_conf() -> PathBuf { conf().with_file_name("BangPhan-bat-diem.txt") }
 fn tip_conf() -> PathBuf { conf().with_file_name("BangPhan-con-tro.txt") }
 fn load_face() -> Option<Face> { let v: Vec<u8> = std::fs::read_to_string(face_conf()).ok()?.split_whitespace().filter_map(|x| x.parse().ok()).collect(); let c: [u8; 3] = v.try_into().ok()?; Some(FACES.iter().find(|f| f.1.board == c).map_or_else(|| face_of(c), |f| f.1)) }
@@ -831,6 +832,7 @@ impl App {
             Act::Shape(t) => { self.lock = if self.shape == t { !self.lock } else { self.lock || matches!(t, T::Dot | T::Trace | T::Locus | T::Run | T::Name) }; let row = (self.shape == T::Name) != (t == T::Name); self.shape = t; self.got.clear(); self.cursor(); if row { self.open_strip()?; } }
             Act::Line(l) => self.line = l,
             Act::Letter(c) => self.letter = if c == 0 { 0 } else { c | self.letter & 0x80 }, Act::Prime => if self.letter & 0x7f != 0 { self.letter ^= 0x80; },
+            Act::LabCho(d) => { lewis::dat_noi_doi(d); let _ = std::fs::write(cho_conf(), if d { "noi doi" } else { "mui ten" }); if let Some(e) = &mut self.entry { e.dirty = true; } self.dirty = true; return Ok(()); }
             Act::Magnet => { self.bat = !self.bat; self.hits.clear(); let _ = std::fs::write(bat_conf(), if self.bat { "bat" } else { "tat" }); self.note = if self.bat { "Bắt điểm: bật" } else { "Bắt điểm: tắt" }.into(); }
             Act::AutoName => { set_auto_name(!auto_name()); let _ = std::fs::write(name_conf(), if auto_name() { "co" } else { "khong" }); }
             Act::Tip(k) => { self.tip = k; let _ = std::fs::write(tip_conf(), k.to_string()); self.cursor(); }
@@ -1467,6 +1469,7 @@ pub unsafe fn run() -> Result<()> {
     let _ = ShowWindow(hwnd, SW_SHOWMAXIMIZED);
     let mut r = RECT::default(); GetClientRect(hwnd, &mut r)?;
     let g = Gpu::new(hwnd, r.right.max(64), r.bottom.max(64))?; let (bar, hud) = (g.panel(8.0, 8.0)?, g.panel(8.0, 8.0)?); let mut fr = 0; let _ = QueryPerformanceFrequency(&mut fr);
+    lewis::dat_noi_doi(std::fs::read_to_string(cho_conf()).is_ok_and(|t| t.trim() == "noi doi"));
     if let Some(f) = load_face() { set_face(f); } set_auto_name(std::fs::read_to_string(name_conf()).is_ok_and(|t| t.trim() == "co"));
     let mut a = App {
         d: Default::default(),

@@ -79,7 +79,7 @@ pub fn them(g: &mut Geo, l: usize, at: P, k: f32, co: u32, pen: Pen) -> u32 {
 /// Hình đặt giữa khung kéo từ `a` tới `b`; kéo ngắn thì lấy cỡ chuẩn, tâm tại `a`. Trả về gốc và cỡ phóng.
 pub fn cho_dat(l: usize, a: P, b: P, pen: Pen, co: u32, rong: f32) -> (P, f32) {
     let mut g = Geo::default(); let id = them(&mut g, l, [0.0; 2], 1.0, co, pen); let mut o = vec![]; build(&g, id, &g.eval(), &mut o); let r = khung(&o); let (w, h) = (r.x1 - r.x0, r.y1 - r.y0); let (dx, dy) = ((b[0] - a[0]).abs(), (b[1] - a[1]).abs());
-    let (k, c) = if dx.hypot(dy) < 30.0 { (1.0, a) } else { ((dx / w).max(dy / h).clamp(0.4, 2.5), [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]) }; let k = k.min((rong - 60.0) / w);
+    let (k, c) = if dx.hypot(dy) < 30.0 { (if l >= PHAN_TU { 1.4 } else { 1.0 }, a) } else { ((dx / w).max(dy / h).clamp(0.4, 2.5), [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]) }; let k = k.min((rong - 60.0) / w);
     let mut p = [c[0] - (r.x0 + r.x1) / 2.0 * k, c[1] - (r.y0 + r.y1) / 2.0 * k]; p[0] = p[0].max(30.0 - r.x0 * k).min(rong - 30.0 - r.x1 * k); p[1] = p[1].max(20.0 - r.y0 * k); (p, k)
 }
 

@@ -1,6 +1,6 @@
 //! Hình học phân tử và mạng tinh thể trong không gian, xoay được. Dùng chung bộ máy "hình kéo được" của `ly.rs`:
 //! hai số đo của mỗi hình là góc xoay ngang và góc ngẩng. Liên kết hướng ra trước vẽ nét đậm loe dần, ra sau vẽ nét gạch.
-//! Góc liên kết là số đo thực nghiệm ở pha khí (NIST CCCBDB, CRC), làm tròn như sách giáo khoa.
+//! Góc liên kết là số đo thực nghiệm ở pha khí (bảng tổng hợp ở Wikipedia: Bond angle, Pnictogen hydride, Hydrogen chalcogenide), làm tròn như sách giáo khoa.
 use crate::{geo::{Pen, P}, hinhmau::{cung, But}, hoa, Seg};
 
 pub type V = [f32; 3];
@@ -81,8 +81,8 @@ enum Loai { Mot(usize), Hc(usize), Mang(usize) }
 const XOAY: [Loai; 21] = [Loai::Mot(1), Loai::Mot(2), Loai::Mot(3), Loai::Mot(4), Loai::Mot(5), Loai::Mot(6), Loai::Mot(7), Loai::Mot(8), Loai::Mot(9), Loai::Mot(10), Loai::Mot(11), Loai::Mot(12), Loai::Mot(13), Loai::Hc(0), Loai::Hc(1), Loai::Hc(2), Loai::Mang(0), Loai::Mang(1), Loai::Mang(2), Loai::Mang(3), Loai::Mot(20)];
 const HC: [(&str, &str); 3] = [("C2H6", "hai C lai hóa sp^{3}"), ("C2H4", "phân tử phẳng, hai C lai hóa sp^{2}"), ("C2H2", "phân tử thẳng, hai C lai hóa sp")];
 const MANG: [(&str, &str); 4] = [("Tinh thể ‹NaCl›", "mỗi ion có 6 ion trái dấu bao quanh"), ("Lập phương tâm khối", "số phối trí 8, độ đặc khít 68%"), ("Lập phương tâm diện", "số phối trí 12, độ đặc khít 74%"), ("Lục phương chặt khít", "số phối trí 12, độ đặc khít 74%")];
-/// Chỗ của vòng tròn để xoay: bên dưới hình, 1 độ ứng với 0,9 đơn vị.
-pub fn tay(v: &[f32]) -> P { [(v[0] - 180.0) * 0.9, 210.0 - v[1] * 0.9] }
+/// Chỗ của vòng tròn để xoay: bên dưới hình, dưới cả dòng chữ. 1 độ xoay ứng với 0,9 đơn vị, 1 độ ngẩng 0,5.
+pub fn tay(v: &[f32]) -> P { [(v[0] - 180.0) * 0.9, 245.0 - v[1] * 0.5] }
 pub fn so_lieu(k: usize) -> Vec<String> {
     let v = match XOAY[k] { Loai::Mot(i) => { let q = &DANG[i]; let mut v = vec![format!("‹{}› ({}): {}", q.ten, q.cong, q.dang), format!("góc liên kết {}", q.goc)]; if !q.lai.is_empty() { v.push(format!("lai hóa {}", q.lai)); } v } Loai::Hc(i) => vec![format!("‹{}›: {}", HC[i].0, HC[i].1)], Loai::Mang(i) => vec![format!("{}: {}", MANG[i].0, MANG[i].1)] };
     v.iter().map(|s| tron(s)).collect()
