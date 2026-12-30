@@ -3,7 +3,7 @@ use super::*;
 use bangphan::tomau::{self, Them};
 
 /// Đang tô vùng hay tô góc, và cỡ quạt khi bấm mà không kéo.
-pub struct To { vung: bool, co: usize }
+pub struct To { pub vung: bool, co: usize }
 impl Default for To { fn default() -> To { To { vung: false, co: 1 } } }
 
 pub(super) unsafe fn icon(p: &Paint, a: Act, x: f32, y: f32, k: f32, c: [f32; 4]) {

@@ -9,7 +9,8 @@ use windows::Win32::System::Com::*;
 use windows::Win32::System::Threading::*;
 
 pub struct Sound { tx: Sender<Cmd>, wake: usize, th: Option<std::thread::JoinHandle<()>>, pub vol: u8, pub style: u8, pub on: bool }
-pub const VOLS: [f32; 3] = [0.35, 0.65, 1.0];
+/// Phần trăm trên thanh trượt ra độ lớn, cong một chút cho thuận tai.
+fn lon(p: u8) -> f32 { (p.min(100) as f32 / 100.0).powf(1.5) }
 
 impl Sound {
     pub fn new(on: bool, vol: u8, style: u8) -> Result<Sound> {
@@ -17,7 +18,7 @@ impl Sound {
         let th = std::thread::Builder::new().name("tieng-phan".into()).stack_size(256 << 10).spawn(move || unsafe { body(rx, HANDLE(wake as _)) }).ok();
         let s = Sound { tx, wake, th, vol, style, on }; s.set(); Ok(s)
     }
-    pub fn set(&self) { let _ = self.tx.send(Cmd::Set(VOLS[self.vol.min(2) as usize], self.style)); }
+    pub fn set(&self) { let _ = self.tx.send(Cmd::Set(lon(self.vol), self.style)); }
     pub fn send(&self, c: Cmd) { if self.on { let _ = self.tx.send(c); self.wake(); } }
     /// Bút vừa tới gần: bật sẵn luồng âm thanh để nét đầu không bị trễ tiếng.
     pub fn wake(&self) { if self.on { unsafe { let _ = SetEvent(HANDLE(self.wake as _)); } } }
@@ -26,7 +27,7 @@ impl Drop for Sound { fn drop(&mut self) { let _ = self.tx.send(Cmd::Quit); unsa
 
 unsafe fn body(rx: Receiver<Cmd>, wake: HANDLE) {
     let _ = CoInitializeEx(None, COINIT_MULTITHREADED); let mut task = 0; let _ = AvSetMmThreadCharacteristicsW(w!("Pro Audio"), &mut task);
-    let mut set = Cmd::Set(VOLS[1], 0);
+    let mut set = Cmd::Set(lon(75), 0);
     loop {
         // ngủ tới khi có việc; loa vừa rút hay đổi thì mở lại ở lần viết sau
         WaitForSingleObject(wake, INFINITE);

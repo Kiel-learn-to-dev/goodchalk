@@ -47,7 +47,11 @@ impl App {
     pub(super) fn xyz_on(&self, k: u8) -> bool { match k { GIAI => self.xyz.giai, NHAP => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Xyz), MAU => self.xyz.pop, _ => self.xyz.cong == k } }
     pub(super) fn xyz_hint(&self) -> String {
         if let Drag::Xyz(ax, a, b) = self.drag { let v = oxyz::toa_do_cham(&self.b.geo, ax, a, b); return format!("({}; {}; {})", v[0], v[1], v[2]); }
-        let n = self.xyz.got.len(); let hai = |a: &str, b: &str| if n == 0 { a.to_string() } else { b.to_string() };
+        self.xyz_nhac(self.xyz.got.len())
+    }
+    pub(super) fn xyz_nut(&self) -> &'static str { NUT.iter().find(|n| n.0 == self.xyz.cong).map_or("Oxyz", |n| n.1) }
+    pub(super) fn xyz_nhac(&self, n: usize) -> String {
+        let hai = |a: &str, b: &str| if n == 0 { a.to_string() } else { b.to_string() };
         match self.xyz.cong {
             TRUC => "Bấm vào chỗ đặt gốc O".into(), XOAY => "Kéo ngang hoặc dọc để xoay hình".into(), DOI => "Kéo điểm: đổi tọa độ. Kéo chỗ khác: dời cả hình".into(), DIEM => "Bấm trên mặt phẳng Oxy, giữ và kéo lên để lấy cao độ z".into(),
             VECTO => hai("Chọn điểm đầu", "Chọn điểm cuối"), DOAN => hai("Chọn điểm thứ nhất", "Chọn điểm thứ hai"), DUONG => hai("Chọn một điểm", "Chọn điểm thứ hai, đường hoặc vectơ song song, mặt phẳng vuông góc"),

@@ -6,7 +6,7 @@ use bangphan::{oxy, oxy_doc};
 const NUT: [(T, &str, f32); 26] = [(T::Axes, "Hệ trục", 56.0), (T::ODiem, "Điểm", -50.0), (T::OVec, "Vectơ", 50.0), (T::OTong, "Tổng", 50.0), (T::OHieu, "Hiệu", 50.0), (T::ODg, "Đường thẳng", -78.0), (T::OCp, "Chỉ phương", 70.0), (T::OPt, "Pháp tuyến", 70.0), (T::OSong, "Song song", 66.0), (T::OVg, "Vuông góc", 66.0), (T::OTruc, "Trung trực", 66.0), (T::OPhan, "Phân giác", 62.0),
     (T::OGoc, "Góc", -50.0), (T::OKc, "Khoảng cách", 76.0), (T::OViTri, "Vị trí", 50.0), (T::OTron, "Đường tròn", -70.0), (T::OTron3, "Qua 3 điểm", 72.0), (T::OElip, "Elip", 50.0), (T::OHyp, "Hypebol", 56.0), (T::OPara, "Parabol", 56.0), (T::OTt, "Tiếp tuyến", 66.0), (T::OTieu, "Tiêu điểm", 64.0), (T::OBan, "Bán kính tiêu", 80.0), (T::OChuan, "Đường chuẩn", 80.0), (T::OPtr, "Đổi dạng", -62.0), (T::OMove, "Kéo sửa", 58.0)];
 
-fn nhac(t: T, got: usize) -> &'static str {
+pub(super) fn nhac(t: T, got: usize) -> &'static str {
     match (t, got) {
         (T::Axes, _) => "Kéo để vẽ khung hệ trục", (T::ODiem, _) => "Bấm vào vị trí của điểm, có thể là điểm trên đường thẳng, đường tròn, elip", (T::OVec, _) => "Kéo từ điểm đầu đến điểm cuối", (T::ODg, _) => "Kéo qua hai điểm",
         (T::OTong, 0) => "Chọn vectơ thứ nhất", (T::OHieu, 0) => "Chọn vectơ bị trừ", (T::OTong, _) => "Chọn vectơ thứ hai", (T::OHieu, _) => "Chọn vectơ trừ", (T::OCp | T::OPt, _) => "Chọn đường thẳng",
@@ -37,6 +37,8 @@ pub(super) unsafe fn icon_lon(p: &Paint, go: bool, x: f32, y: f32, k: f32, c: [f
     if go { l(&[[1., 5.], [19., 5.], [19., 15.], [1., 15.], [1., 5.]]); l(&[[4., 8.], [8., 12.]]); l(&[[8., 8.], [4., 12.]]); l(&[[11., 9.], [16., 9.]]); l(&[[11., 11.5], [16., 11.5]]); } else { l(&[[4., 19.], [4., 1.]]); l(&[[1., 16.], [19., 16.]]); l(&[[4., 16.], [15., 5.]]); l(&[[10.5, 5.], [15., 5.], [15., 9.5]]); }
 }
 
+pub(super) fn ten(t: T) -> Option<&'static str> { NUT.iter().find(|n| n.0 == t).map(|n| n.1) }
+
 impl App {
     pub(super) fn oxy_strip(&self, add: &mut dyn FnMut(Act, &str, f32)) { for (t, l, w) in NUT { add(Act::Shape(t), l, w * 1.2); if t == T::Axes { add(Act::Oxy, "Nhập", 46.0); } } }
     pub(super) fn oxy_hint(&self) -> String { nhac(self.shape, self.got.len()).into() }
@@ -47,10 +49,10 @@ impl App {
             let Some(id) = oxy::cam(&g, &pos, w, self.px(24.0)) else { self.note = "Chọn điểm, vectơ hoặc phương trình cần kéo".into(); return }; let mut t = (*g).clone(); let r = t.drag(id, w, [0.0; 2]); let d = t.affected(&r); let g0 = (*g).clone();
             for (k, n) in g0.n.iter().enumerate() { if d[k] && n.item != NONE { let r = self.b.hide(n.item); self.g.invalidate(&r, self.v.zoom); } } self.drag = Drag::Geo { trail: self.trails(&g0), run: None, g: g0.clone(), g0, id, whole: false, from: w, dirty: d, moved: false };
         } else if self.shape != T::Axes && g.axes_at(&pos, w).is_none() && !(self.shape == T::OPtr && oxy::nhan_tai(&g, &pos, w).is_some()) { self.note = if self.axes_seen().is_some() { "Bấm vào trong khung hệ trục" } else { "Chưa có hệ trục. Bấm Hệ trục để vẽ" }.into(); }
-        else if self.shape.drags() { let a = self.aim(&pos, w, rad); let pa = g.snap_pos(&pos, a); self.drag = Drag::Shape { a, pa, now: w }; }
+        else if self.shape.drags() { self.drag = Drag::Shape { w0: w, now: w }; }
         else {
             let mut t = (*g).clone(); let mut got = std::mem::take(&mut self.got); let ra = oxy::cham(&mut t, self.shape, w, rad, self.geo_line(), self.pen(), &mut got);
-            match ra { Ok(moi) => { self.got = got; if moi { self.geo_commit(t); } } Err(e) => { got.retain(|i| (*i as usize) < g.n.len()); self.got = got; self.note = e.into(); } }
+            match ra { Ok(moi) => { self.got = got; if moi { self.geo_commit(t); self.cd_xong(); } } Err(e) => { got.retain(|i| (*i as usize) < g.n.len()); self.got = got; self.note = e.into(); } }
         }
     }
     pub(super) fn oxy_up(&mut self, a: Snap, b: Snap, pa: P, now: P) {

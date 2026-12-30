@@ -9,14 +9,14 @@ pub enum Pick { Trong, Mau(usize), /// tên chất, SMILES hoặc công thức p
     Nt(usize), /// hình Lý kéo được
     Ly(usize) }
 /// Ô trong bảng chọn: hình thu nhỏ đã dựng sẵn, theo gốc của bảng.
-pub struct Lab { pub tab: u8, khac: u8, pub pick: Pick, kieu: Kieu, vong: bool, long: bool, giu: bool, pub pop: bool, pub dong: bool, nho: Vec<Seg>, mut_: Vec<(u32, u32, P)>, /// đang nhập gì ở ô phương trình, và lấy gì từ bảng tuần hoàn
+pub struct Lab { pub tab: u8, khac: u8, pub pick: Pick, kieu: Kieu, vong: bool, long: bool, pub pop: bool, pub dong: bool, nho: Vec<Seg>, mut_: Vec<(u32, u32, P)>, /// đang nhập gì ở ô phương trình, và lấy gì từ bảng tuần hoàn
     go: u8, lay: u8, /// hình Lý đang làm việc (trang, nút) và các cờ cho hình mới
     pub ly: Option<(u32, u32)>, pub co: u32, /// thẻ chất đang mở, viết cả phương trình, ghi tên dưới hình
     lop: usize, ct_the: usize, pt: bool, ten: bool, /// công thức đang tìm đồng phân, kết quả, loại chất đang mở
     ct: String, dp: Vec<(String, Vec<(String, String)>)>, cau: Vec<usize>, dl: usize, ghi_chu: String, /// bài Năng lượng, điện hóa đang nhập, và chữ nhập lần trước của từng bài
     bai: usize, bai_cu: std::collections::HashMap<usize, String> }
 impl Lab { pub fn la_lewis(&self) -> bool { self.go == 4 } }
-impl Default for Lab { fn default() -> Self { Lab { tab: 0, khac: 2, pick: Pick::Trong, kieu: Kieu::Gon, vong: true, long: true, giu: false, pop: false, dong: false, nho: vec![], mut_: vec![], go: 0, lay: 0, ly: None, co: ly::SO_LIEU, lop: 0, ct_the: 0, pt: false, ten: false, ct: String::new(), dp: vec![], cau: vec![], dl: 0, ghi_chu: String::new(), bai: 0, bai_cu: Default::default() } } }
+impl Default for Lab { fn default() -> Self { Lab { tab: 0, khac: 2, pick: Pick::Trong, kieu: Kieu::Gon, vong: true, long: true, pop: false, dong: false, nho: vec![], mut_: vec![], go: 0, lay: 0, ly: None, co: ly::SO_LIEU, lop: 0, ct_the: 0, pt: false, ten: false, ct: String::new(), dp: vec![], cau: vec![], dl: 0, ghi_chu: String::new(), bai: 0, bai_cu: Default::default() } } }
 
 /// Trang các chất nằm sau các nhóm hình; polymer và phức chất là hai thẻ cuối của trang này. `DPHAN`: tìm đồng phân.
 const VONG: u8 = NHOM.len() as u8; const DPHAN: u8 = 30; const POLI: usize = LOP.len(); const PHUC: usize = POLI + 1;
@@ -67,7 +67,6 @@ pub unsafe fn icon(a: Act, l: &dyn Fn(&[P]), o: &dyn Fn(f32, f32, f32)) {
         Act::LabKieu(_) => { l(&[[12.5, 8.], [10., 7.], [7.8, 8.6], [7.8, 11.4], [10., 13.], [12.5, 12.]]); l(&[[10., 1.], [10., 4.5]]); l(&[[10., 15.5], [10., 19.]]); l(&[[1., 10.], [5., 10.]]); l(&[[15., 10.], [19., 10.]]); }
         Act::LabVong => { l(&[[10., 2.], [17., 6.], [17., 14.], [10., 18.], [3., 14.], [3., 6.], [10., 2.]]); l(&[[10., 5.], [14.4, 7.5]]); l(&[[14.4, 12.5], [10., 15.]]); l(&[[5.6, 7.5], [5.6, 12.5]]); }
         Act::LabLong => { l(&[[4., 3.], [4., 17.], [16., 17.], [16., 3.]]); for t in [8., 11., 14.] { l(&[[6., t], [14., t]]); } }
-        Act::LabGiu => { l(&[[3., 3.], [9., 3.], [9., 9.], [3., 9.], [3., 3.]]); l(&[[11., 11.], [17., 11.], [17., 17.], [11., 17.], [11., 11.]]); l(&[[14., 3.], [14., 8.]]); l(&[[11.5, 5.5], [16.5, 5.5]]); l(&[[6., 11.5], [6., 16.5]]); l(&[[3.5, 14.], [8.5, 14.]]); }
         Act::LabGo(0) => { l(&[[1., 7.], [5., 7.]]); l(&[[3., 5.], [3., 9.]]); l(&[[8., 7.], [19., 7.]]); l(&[[15.5, 4.], [19., 7.], [15.5, 10.]]); l(&[[2., 15.5], [18., 15.5]]); }
         Act::LabGo(2) => { l(&[[2., 13.], [18., 13.]]); l(&[[14.5, 10.], [18., 13.], [14.5, 16.]]); l(&[[3., 5.5], [8., 5.5]]); l(&[[5.5, 3.], [5.5, 8.]]); l(&[[12., 5.5], [17., 5.5]]); }
         Act::LabGo(3) => { l(&[[1., 15.], [7., 15.], [4., 12.]]); o(12., 12., 5.0); l(&[[9.8, 12.], [14.2, 12.]]); l(&[[12., 9.8], [12., 14.2]]); l(&[[3., 5.], [8., 5.]]); }
@@ -85,7 +84,7 @@ impl App {
     pub(super) fn lab_strip(&self, add: &mut dyn FnMut(Act, &str, f32)) {
         for &(t, ten, w) in if self.tool == Tool::Ly { LY } else { HOA } { add(Act::Lab(t), ten, w); }
         if self.ly_dang() { self.ly_strip(add); if self.tool == Tool::Ly { return; } }
-        else { add(Act::LabGiu, "Đặt nhiều lần", -78.0); } if self.tool == Tool::Ly { return; }
+        if self.tool == Tool::Ly { return; }
         add(Act::LabGo(0), "Nhập PTHH", -72.0); add(Act::LabGo(2), "Thăng bằng e", 80.0); add(Act::LabGo(3), "Ion rút gọn", 72.0); add(Act::LabGo(4), "Lewis", 54.0); add(Act::LabGo(1), "Nhập tên chất", 78.0);
         if self.lab.tab == BTH { for (i, (t, w)) in [("Ô nguyên tố", -74.0), ("Cấu hình e", 68.0), ("Ô orbital", 62.0), ("Mô hình nguyên tử", 104.0)].into_iter().enumerate() { add(Act::LabNt(i as u8), t, w); } }
         else if la_chat(self.lab.tab) {
@@ -103,7 +102,7 @@ impl App {
     fn the(&self, k: usize) -> bool { self.lab.tab == VONG && self.lab.lop == k }
     /// Trang có ba kiểu vẽ khung, thu gọn, đầy đủ.
     fn co_kieu(&self) -> bool { la_chat(self.lab.tab) && !self.the(POLI) && !self.the(PHUC) }
-    pub(super) fn lab_on(&self, a: Act) -> bool { match a { Act::Lab(t) => self.lab.tab == t, Act::LabKieu(k) => self.lab.kieu as u8 == k, Act::LabVong => !self.lab.vong, Act::LabLong => self.lab.long, Act::LabGiu => self.lab.giu, Act::LabNt(k) => self.lab.lay == k, Act::LyLam(k) => self.ly_on(k), Act::LabHuu(PT) => self.lab.pt, Act::LabHuu(TEN) => self.lab.ten, Act::LabHuu(TIM) => self.entry.as_ref().is_some_and(|e| e.kind == Ask::DongPhan), Act::LabGo(k) => self.entry.as_ref().is_some_and(|e| if k == 1 { e.kind == Ask::HuuCo } else { e.kind == Ask::HoaPt && self.lab.go == k }), _ => false } }
+    pub(super) fn lab_on(&self, a: Act) -> bool { match a { Act::Lab(t) => self.lab.tab == t, Act::LabKieu(k) => self.lab.kieu as u8 == k, Act::LabVong => !self.lab.vong, Act::LabLong => self.lab.long, Act::LabNt(k) => self.lab.lay == k, Act::LyLam(k) => self.ly_on(k), Act::LabHuu(PT) => self.lab.pt, Act::LabHuu(TEN) => self.lab.ten, Act::LabHuu(TIM) => self.entry.as_ref().is_some_and(|e| e.kind == Ask::DongPhan), Act::LabGo(k) => self.entry.as_ref().is_some_and(|e| if k == 1 { e.kind == Ask::HuuCo } else { e.kind == Ask::HoaPt && self.lab.go == k }), _ => false } }
     fn lab_ten(&self) -> String { match &self.lab.pick { Pick::Mau(i) => MAU[*i].ten.into(), Pick::Chat(s, t) => if s.contains(']') { phuc::dep(s) } else if t.is_empty() { s.clone() } else { t.clone() }, Pick::Nt(0) => "Bảng tuần hoàn".into(), Pick::Nt(z) => nguyento::tom_tat(*z), _ => String::new() } }
     pub(super) fn lab_hint(&self) -> String {
         if self.ly_dang() { return self.ly_hint(); }
@@ -127,7 +126,6 @@ impl App {
             Act::LabKieu(k) => { self.lab.kieu = [Kieu::Khung, Kieu::Gon, Kieu::Du][k as usize % 3]; if dong { self.lab_pop()?; } }
             Act::LabVong => { self.lab.vong = !self.lab.vong; if dong { self.lab_pop()?; } }
             Act::LabLong => { self.lab.long = !self.lab.long; if dong { self.lab_pop()?; } }
-            Act::LabGiu => { self.lab.giu = !self.lab.giu; if dong { self.lab_pop()?; } }
             Act::LabGo(k @ 2..=4) => { if k != self.lab.go { self.typed.remove(&Ask::HoaPt); } self.lab.go = k; let (t, v) = [("Lập phương trình theo thăng bằng electron", "Ví dụ: Cu + HNO3 -> Cu(NO3)2 + NO + H2O. Nhập một chất: chỉ ghi số oxi hóa"), ("Phương trình ion rút gọn", "Nhập phương trình phân tử, ví dụ: BaCl2 + Na2SO4 -> BaSO4 + NaCl"), ("Công thức electron và công thức Lewis", "Nhập phân tử hoặc ion, ví dụ: H2O, SO2, NH4+, SO42-")][k as usize - 2]; return self.ask(Ask::HoaPt, t, v, ""); }
             Act::LabGo(0) => { if self.lab.go != 0 { self.typed.remove(&Ask::HoaPt); } self.lab.go = 0; return self.ask(Ask::HoaPt, "Phương trình hóa học", "Ví dụ: Fe + HCl ->[t°] FeCl2 + H2^ | 0,1 (số mol). Khí: ^, kết tủa: v. Ba dòng mol: | bd 0,1 0,3", ""); }
             Act::LabGo(_) => return self.ask(Ask::HuuCo, "Tên chất, công thức hoặc mã SMILES", "Ví dụ: toluene, axit axetic, nylon-6,6, Gly-Ala-Val, [Cu(NH3)4]2+", ""),
@@ -181,7 +179,7 @@ impl App {
         for (t, k) in ds { let Ok(v) = hopchat::ve(&k, c, q) else { continue }; let v = if self.lab.ten { hopchat::kem_ten(v, &t, q) } else { v }; let [w, h] = lon(&hinhmau::khung(&v)); if hang.last().is_some_and(|l| l.1 > 0.0 && l.1 + w > rong) { hang.push((vec![], 0.0, 0.0)); } let l = hang.last_mut().unwrap(); let mut v = v; doi(&mut v, [l.1, 0.0]); l.0.push(v); l.1 += w + 90.0; l.2 = l.2.max(h); }
         let w = hang.iter().map(|l| l.1 - 90.0).fold(0.0, f32::max); let h = hang.iter().map(|l| l.2 + 60.0).sum::<f32>() - 60.0; let mut at = self.lab_cho(w, h); at[0] = at[0].min(PAGE_W - 60.0 - w).max(60.0); let mut vat = vec![];
         for (l, _, cao) in hang { for mut v in l { let r = hinhmau::khung(&v); let d = if self.lab.ten { cao - (r.y1 - r.y0) } else { (cao - (r.y1 - r.y0)) / 2.0 }; doi(&mut v, [at[0], at[1] + d]); vat.push(v); } at[1] += cao + 60.0; }
-        self.lab_put(vat); if !self.lab.giu { self.set_tool(Tool::Pen)?; } self.flush(); self.thumb_dirty = true; self.last_edit = qpc(); self.hud_dirty = true; Ok(())
+        self.lab_put(vat); self.flush(); self.thumb_dirty = true; self.last_edit = qpc(); self.hud_dirty = true; Ok(())
     }
     /// Bảng tuần hoàn để chọn nguyên tố.
     unsafe fn lab_bang(&mut self) -> Result<()> {
@@ -253,7 +251,7 @@ impl App {
     pub(super) unsafe fn lab_up(&mut self, a: P, now: P) -> Result<()> {
         if self.lab.pick == Pick::Trong { return self.lab_pop(); } if let Pick::Ly(l) = self.lab.pick { return self.ly_up(l, a, now); } let v = self.lab_segs(a, now); let on = self.lab_put(vec![v]);
         if let (true, Some(&i)) = (self.lab_truc(), on.first()) { let b = if dist(a, now) < 30.0 { [a[0] + 165.0, a[1]] } else { now }; let u = self.l.pages[self.p].0; if self.lab.mut_.len() > 200 { self.lab.mut_.drain(..100); } self.lab.mut_.extend([(u, i, a), (u, i, b)]); }
-        if !self.lab.giu { self.set_tool(Tool::Pen)?; } Ok(())
+        Ok(())
     }
     /// Chỗ trống cho một khối cao `h`, rộng `w`: ngay dưới chữ đang thấy, không đủ chỗ thì dưới cùng trang rồi cuộn tới.
     fn lab_cho(&mut self, w: f32, h: f32) -> P {
@@ -268,7 +266,7 @@ impl App {
     unsafe fn pu_ve(&mut self, t: &str) -> Result<Option<String>> {
         let i = self.lab.bai; let mut ra = match phanung::dung(i, t, self.pen()) { Ok(r) => r, Err(e) => return Ok(Some(e)) }; self.lab.bai_cu.insert(i, t.into());
         let r = ra.vat.iter().filter(|v| !v.is_empty()).map(|v| hinhmau::khung(v)).reduce(|mut a, b| { a.join(&b); a }).unwrap_or(Rect::EMPTY); let [w, h] = lon(&r); let mut at = self.lab_cho(w, h); at[0] = at[0].min(PAGE_W - 60.0 - w).max(40.0); for v in &mut ra.vat { doi(v, at); }
-        self.lab_put(ra.vat); self.typed.remove(&Ask::PhanUng); self.set_tool(Tool::Pen)?; self.flush(); if self.note.is_empty() { self.note = ra.nhac; } self.thumb_dirty = true; self.last_edit = qpc(); self.hud_dirty = true; self.entry = None; Ok(None)
+        self.lab_put(ra.vat); self.typed.remove(&Ask::PhanUng); self.lab.pick = Pick::Trong; self.flush(); if self.note.is_empty() { self.note = ra.nhac; } self.thumb_dirty = true; self.last_edit = qpc(); self.hud_dirty = true; self.entry = None; Ok(None)
     }
     pub(super) unsafe fn lab_answer(&mut self, k: Ask, t: &str) -> Result<Option<String>> {
         let t = t.trim(); if t.is_empty() { return Ok(Some("Chưa nhập".into())); }
@@ -284,6 +282,6 @@ impl App {
         let ve = |at: P| match go { 2 => oxihoa::viet_oxh(&t, at, q), 3 => oxihoa::viet_ion(&t, at, q), 4 => lewis::ve(&t, at, q).map(|v| (v, String::new())), _ => hoa::viet_dong(&t, at, q).map(|r| (r.vat, r.nhac)) };
         let thu = match ve([0.0; 2]) { Ok(r) => r.0, Err(e) => return Ok(Some(e)) }; let r = thu.iter().map(|v| hinhmau::khung(v)).reduce(|mut a, b| { a.join(&b); a }).unwrap_or(Rect::EMPTY); let [w, h] = lon(&r);
         let at = self.lab_cho(w, h); let (vat, nhac) = match ve([at[0], at[1] - r.y0]) { Ok(r) => r, Err(e) => return Ok(Some(e)) }; self.lab_put(vat);
-        self.typed.remove(&k); if !self.lab.giu { self.set_tool(Tool::Pen)?; } self.flush(); self.note = nhac; self.thumb_dirty = true; self.last_edit = qpc(); self.hud_dirty = true; self.entry = None; Ok(None)
+        self.typed.remove(&k); self.lab.pick = Pick::Trong; self.flush(); self.note = nhac; self.thumb_dirty = true; self.last_edit = qpc(); self.hud_dirty = true; self.entry = None; Ok(None)
     }
 }

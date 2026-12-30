@@ -162,6 +162,47 @@ impl Geo {
             for (z, k) in zs { for a in 0..240 { let a = a as f32 / 240.0 * std::f32::consts::TAU; let q = e.flat([n.f[0] * a.cos(), n.f[0] * a.sin(), n.f[1] * k]); let d = dist([q[0] + o[0], q[1] + o[1]], p); if d < rad && best.is_none_or(|b| d < b.0) { best = Some((d, Snap::New(K::Rim, [i as u32, 0, 0, 0], [a, *z]))); } } } }
         best.map(|b| b.1)
     }
+    /// Khối có hình bao ngay dưới chỗ bấm; bấm hẳn ra ngoài thì không có.
+    pub fn khoi_tai(&self, pos: &[P], p: P) -> Option<u32> { let k = self.solid_at(pos, p)?; let s = self.space(); let r = (0..self.n.len()).filter(|&i| s.base[i] == k && self.n[i].vis && self.n[i].k.is_point() && pos[i][0].is_finite()).map(|i| dist(pos[i], pos[k as usize])).fold(0.0, f32::max); let r = self.n.iter().filter(|n| n.k == K::Round && n.i[0] == k).map(|n| n.f[0].max(n.f[1] / 2.0)).fold(r, f32::max); (dist(pos[k as usize], p) <= r).then_some(k) }
+    /// Vành tròn hoặc đường bao mặt cầu ngay dưới bút, để kéo đổi bán kính.
+    pub fn vanh_tai(&self, pos: &[P], p: P, rad: f32) -> Option<u32> { if let Some(Snap::New(K::Rim, i, _)) = self.rim_at(pos, p, rad) { return Some(i[0]); } (0..self.n.len()).find(|&i| { let n = &self.n[i]; n.k == K::Round && n.vis && n.i[1] == 2 && (dist(p, pos[n.i[0] as usize]) - n.f[0]).abs() < rad }).map(|i| i as u32) }
+    fn keo_p3(&mut self, id: u32, d: P) {
+        let cu = self.n[id as usize].clone(); if !self.drag3(id, d) { return; } let mut f = self.n[id as usize].f; let ban = |n: &Node| n.k == K::P3 && n.i[0] == cu.i[0] && n.i[2] == 0;
+        // cạnh bên đang vuông góc với đáy thì giữ vuông góc
+        if cu.i[3] == 0 { for (i, n) in self.n.iter_mut().enumerate() { if i != id as usize && ban(n) && dist(n.f, cu.f) < 0.5 { n.f = f; } } }
+        else if let Some(q) = self.n.iter().find(|n| ban(n) && n.i[3] == 0 && n.line == TOP && dist(n.f, f) < 12.0) { f = q.f; self.n[id as usize].f = f; }
+    }
+    /// Kéo một đỉnh, tâm đáy hoặc vành của khối để đổi cỡ. Trả về None nếu nút này không thuộc khối nào.
+    pub(crate) fn keo_khoi(&mut self, id: u32, to: P, d: P, pos: &[P]) -> Option<Vec<u32>> {
+        let n = self.n[id as usize].clone(); if !matches!(n.k, K::P3 | K::Sum | K::Round) || !self.has_space() { return None; } let b = if n.k == K::Sum { let s = self.space(); s.base[id as usize] } else { n.i[0] };
+        if b == NONE || self.n.get(b as usize)?.k != K::Base || self.oxyz_of(b).is_some() { return None; } let c = pos[b as usize]; let from = [to[0] - d[0], to[1] - d[1]]; let (u, w) = self.eye(b).up.sin_cos(); let w = w.max(0.2); let tron = self.n.iter().position(|q| q.k == K::Round && q.i[0] == b);
+        if n.k == K::Round {
+            let vong: &[f32] = match n.i[1] { 0 => &[-0.5, 0.5], 1 => &[-0.5], _ => &[0.0] }; let ro = |p: P, z: f32| { let q = [p[0] - c[0], p[1] - c[1] + z * n.f[1] * w]; if n.i[1] == 2 { q[0].hypot(q[1]) } else if u.abs() < 0.1 { q[0].abs() } else { q[0].hypot(q[1] / u) } };
+            let z = vong.iter().copied().min_by(|a, b| (ro(from, *a) - n.f[0]).abs().total_cmp(&(ro(from, *b) - n.f[0]).abs()))?; self.n[id as usize].f[0] = (n.f[0] + ro(to, z) - ro(from, z)).max(20.0); return Some(vec![b]);
+        }
+        if let Some(r) = tron { if n.k == K::P3 && n.i[2] != 0 {
+            if self.n[r].i[1] == 2 { return None; } let z = f32::from_bits(n.i[1]); let h = self.n[r].f[1]; let dau = if z < 0.0 { -1.0 } else { 1.0 }; let moi = (h - dau * d[1] / w).max(40.0); self.n[r].f[1] = moi;
+            for q in &mut self.n { if q.k == K::P3 && q.i[0] == b && q.i[2] != 0 { q.i[1] = (f32::from_bits(q.i[1]) * moi / h).to_bits(); } } let o = self.n[b as usize].i[0]; self.n[o as usize].f[1] -= dau * (moi - h) / 2.0 * w; return Some(vec![o]);
+        } }
+        let dinh = |q: &Node| q.k == K::P3 && q.i[0] == b && q.line == TOP;
+        if n.line == TOP && self.n.iter().any(|q| dinh(q) && q.i[2] != 0) { // lập phương, tứ diện đều: phóng cả khối cho đúng hình
+            let k = (dist(to, c) / dist(from, c).max(1.0)).clamp(0.1, 10.0); for q in &mut self.n { if q.k == K::P3 && q.i[0] == b { q.f = [q.f[0] * k, q.f[1] * k]; q.i[1] = (f32::from_bits(q.i[1]) * k).to_bits(); } } return Some(vec![b]);
+        }
+        if n.k == K::P3 { if n.i[2] != 0 { return None; } self.keo_p3(id, d); return Some(vec![b]); }
+        if n.line != TOP { return None; } let (x, y) = (n.i[0], n.i[1]); let (nx, ny) = (&self.n[x as usize], &self.n[y as usize]); if ny.k != K::P3 { return None; }
+        if ny.i[3] != 0 { self.keo_p3(y, d); } else if nx.k == K::P3 { let h = [d[0] / 2.0, d[1] / 2.0]; self.keo_p3(x, h); self.keo_p3(y, h); } else { return None; } Some(vec![b])
+    }
+    /// Mặt của khối ngay dưới chỗ bấm, không kể mặt chứa điểm `tru`. Nhiều mặt chồng nhau thì lấy mặt quay về phía mắt.
+    pub(crate) fn mat_tai(&self, pos: &[P], p: P, tru: u32) -> Option<[u32; 3]> {
+        if !self.has_space() { return None; } let s = self.space(); let b = s.base[tru as usize]; if b == NONE { return None; } let to = self.eye(b).toward(); let v: Vec<usize> = (0..self.n.len()).filter(|&i| self.n[i].vis && self.n[i].line == TOP && self.n[i].k.is_point() && s.base[i] == b && s.at[i][0].is_finite()).collect(); if v.len() > 24 { return None; }
+        let g = |a: P, b: P| (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); let mut best: Option<(f32, [u32; 3])> = None;
+        for i in 0..v.len() { for j in i + 1..v.len() { for k in j + 1..v.len() {
+            let t = [v[i], v[j], v[k]]; let q = t.map(|i| pos[i]); let e = [g(q[0], q[1]), g(q[1], q[2]), g(q[2], q[0])]; if !(e.iter().all(|x| *x >= 0.0) || e.iter().all(|x| *x <= 0.0)) { continue; }
+            let a = t.map(|i| s.at[i]); let m = vcross(vsub(a[1], a[0]), vsub(a[2], a[0])); if vlen(m) < 1.0 { continue; } let m = vnorm(m); let h = |x: V| vdot(vsub(x, a[0]), m); if h(s.at[tru as usize]).abs() < 1.0 { continue; }
+            let (lo, hi) = v.iter().fold((0.0f32, 0.0f32), |r, &i| (r.0.min(h(s.at[i])), r.1.max(h(s.at[i])))); if lo < -0.5 && hi > 0.5 { continue; } let f = vdot(m, to) * if hi > 0.5 { -1.0 } else { 1.0 }; if best.is_none_or(|b| f > b.0 + 1e-4) { best = Some((f, t.map(|i| i as u32))); }
+        } } }
+        best.map(|b| b.1)
+    }
     /// Kéo một đỉnh của khối theo mặt đáy hoặc theo chiều cao.
     pub(crate) fn drag3(&mut self, id: u32, d: P) -> bool {
         let n = self.n[id as usize].clone(); if n.i[2] != 0 { return false; } let e = self.eye(n.i[0]); let (s, c) = e.yaw.sin_cos(); let (u, w) = e.up.sin_cos(); let m = &mut self.n[id as usize];
@@ -274,6 +315,28 @@ mod tests {
         // tự đổi một khúc, đổi lại, và xoay thì app tính lại từ đầu
         let mid = |v: &Vec<P>| { let (a, b) = (v[0], v[v.len() - 1]); [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0] }; let p = mid(&v[0].1); g.flip(l, 0, p); assert_eq!(khuc(&g, l).iter().map(|r| r.0).collect::<Vec<_>>(), [false, false]); g.flip(l, 0, p); assert!(khuc(&g, l)[0].0); g.flip(l, 0, p);
         let b = g.n.iter().position(|n| n.k == K::Base).unwrap() as u32; g.drag(b, [0.0; 2], [20.0, 0.0]); assert_eq!(g.n[l as usize].f[0], 0.0);
+    }
+    #[test] fn dragging_any_vertex_resizes_the_solid() {
+        let at = |g: &Geo, c: u8| g.eval()[by(g, c) as usize]; let keo = |g: &mut Geo, c: u8, d: P| { let i = by(g, c); let p = at(g, c); g.drag(i, [p[0] + d[0], p[1] + d[1]], d); };
+        // mọi đỉnh của mọi khối đa diện chạy theo bút, kể cả C dựng từ A, B, D
+        for t in [T::Pyr3, T::Pyr4, T::Prism, T::Box] { for c in [b'A', b'B', b'C'] { let mut g = Geo::default(); solid(&mut g, t, [0.0, 0.0], [500.0, 500.0], PEN); let p = at(&g, c); keo(&mut g, c, [30.0, 12.0]); let q = at(&g, c); assert!(dist(q, [p[0] + 30.0, p[1] + 12.0]) < 0.6, "{} {q:?} {p:?}", c as char); } }
+        // lập phương phóng to vẫn là lập phương
+        let mut g = Geo::default(); solid(&mut g, T::Cube, [0.0, 0.0], [500.0, 500.0], PEN); let canh = |g: &Geo, a: u8, b: u8| { let s = g.space(); vlen(vsub(s.at[by(g, a) as usize], s.at[by(g, b) as usize])) }; let l = canh(&g, b'A', b'B'); let c = g.eval()[g.n.iter().position(|n| n.k == K::Base).unwrap()]; let p = at(&g, b'C'); keo(&mut g, b'C', [(p[0] - c[0]) * 0.5, (p[1] - c[1]) * 0.5]);
+        assert!((canh(&g, b'A', b'B') - l * 1.5).abs() < 0.5 && (canh(&g, b'A', b'A' | 0x80) - l * 1.5).abs() < 0.5);
+        // SA vuông góc với đáy: kéo A thì S theo, kéo S chỉ đổi chiều cao
+        let mut g = Geo::default(); solid(&mut g, T::Pyr3P, [0.0, 0.0], [500.0, 500.0], PEN); keo(&mut g, b'A', [-60.0, 10.0]); keo(&mut g, b'S', [40.0, -50.0]); let s = g.space(); let (a, b) = (s.at[by(&g, b'A') as usize], s.at[by(&g, b'S') as usize]); assert!((a[0] - b[0]).hypot(a[1] - b[1]) < 0.5);
+        // hộp đứng vẫn đứng sau khi kéo đáy
+        let mut g = Geo::default(); solid(&mut g, T::Box, [0.0, 0.0], [500.0, 500.0], PEN); keo(&mut g, b'A', [-60.0, 10.0]); let s = g.space(); for c in [b'A', b'B', b'C', b'D'] { let (a, b) = (s.at[by(&g, c) as usize], s.at[by(&g, c | 0x80) as usize]); assert!((a[0] - b[0]).hypot(a[1] - b[1]) < 0.5, "{}", c as char); }
+    }
+    #[test] fn round_solids_grow_from_rim_and_apex() {
+        for t in [T::Cone, T::Cyl, T::Ball] { let mut g = Geo::default(); let q = solid(&mut g, t, [100.0, 100.0], [500.0, 600.0], PEN); let pos = g.eval(); let b = pos[g.n[q as usize].i[0] as usize]; let (r, h) = (g.n[q as usize].f[0], g.n[q as usize].f[1]);
+            let y = if t == T::Ball { b[1] } else { b[1] + h / 2.0 * 0.32f32.cos() }; let p = [b[0] + r, y]; assert_eq!(g.vanh_tai(&pos, p, 10.0), Some(q)); g.drag(q, [p[0] + 50.0, p[1]], [50.0, 0.0]); assert!((g.n[q as usize].f[0] - r - 50.0).abs() < 1.0);
+            if t != T::Ball { let c = if t == T::Cone { b'S' } else { b'O' | 0x80 }; let i = by(&g, c); let day = by(&g, b'O'); let p = g.eval(); let (s, o) = (p[i as usize], p[day as usize]); g.drag(i, [s[0], s[1] - 80.0], [0.0, -80.0]); let p = g.eval(); assert!((p[i as usize][1] - s[1] + 80.0).abs() < 0.6 && dist(p[day as usize], o) < 0.6, "{:?} {s:?} {:?} {o:?}", p[i as usize], p[day as usize]); }
+        }
+    }
+    #[test] fn perpendicular_to_a_plane_by_pressing_inside_the_face() {
+        let mut g = Geo::default(); solid(&mut g, T::Pyr4, [0.0, 0.0], [500.0, 500.0], PEN); let p = g.eval(); let v = |c: u8| p[by(&g, c) as usize]; let trong = [v(b'A')[0] * 0.3 + v(b'C')[0] * 0.7, v(b'A')[1] * 0.3 + v(b'C')[1] * 0.7]; let (s, tam) = (v(b'S'), [trong[0] + 9.0, trong[1]]);
+        let mut got = vec![]; assert!(tap(&mut g, T::Drop, s, 12.0, 0, PEN, &mut got)); assert!(tap(&mut g, T::Drop, tam, 12.0, 0, PEN, &mut got), "{got:?}"); assert!(got.is_empty()); let h = g.n.iter().position(|n| n.k == K::Drop).unwrap(); let q = g.space(); assert!((q.at[h][2] - q.at[by(&g, b'A') as usize][2]).abs() < 0.5 && q.at[h][0].hypot(q.at[h][1]) < 1.0);
     }
     #[test] fn an_added_plane_hides_what_is_behind_it() {
         let mut g = Geo::default(); solid(&mut g, T::Cube, [0.0, 0.0], [500.0, 500.0], PEN); let v = |g: &Geo, c: u8, d: u8, t: f32| g.clone().push(K::OnSeg, [by(g, c), by(g, d), 0, 0], [t, 0.0], PEN) as usize; let _ = v;

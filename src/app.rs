@@ -27,6 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 #[path = "oxyz_ui.rs"] mod oxyz_ui;
 #[path = "oxy_ui.rs"] mod oxy_ui;
 #[path = "bieudo_ui.rs"] mod bieudo_ui;
+#[path = "chidan.rs"] mod chidan;
 
 #[derive(Clone, Copy)]
 struct In { x: f32, y: f32, p: f32, t: i64, pen: bool, pressure: bool, erase: bool }
@@ -131,9 +132,9 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRE
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Act {
     Slot(u8), Pen, Kind(u8), Dash(u8), Color(u8), SizeBar, FadeBar, ThickBar, Dir, Tool(Tool), Undo, Redo, Fill, Bench, Clear, Hide, Side, Menu, Image,
-    EraseSize(u8), Lasso(bool), SelDel, SelCopy, SelColor, Shape(T), Line(u8), Ruler, Protractor, Compass, Page(usize), AddPage, DelPage, New, Open, SaveAs, Tex, TexSample, TexSize(u8), TexBlank(u8), Rows(i32), Pdf(bool), Png, Folder, Recent(usize), Stats, Full, Sound, Vol(u8), Voice(u8), Type(char), EntryEnd(bool), Paper, System, Corners, Edge, Neat(u8), Hold, Line2, Curtain, Mark, Timer(u8), Ham, Bien, Oxy, Mot, Letter(u8), Prime, Magnet, Face(u8), AutoName, Tip(u8), Truc(u8),
-    Lab(u8), LabPick(u16), LabKieu(u8), LabVong, LabLong, LabGiu, LabGo(u8), LyLam(u8), LabNt(u8), LabCho(bool), KieuGo(bool), LabHuu(u8), Xyz(u8), XyzBai(u8), /// biểu đồ, lượng giác, tích phân (bieudo_ui.rs)
-    Bd(u8), /// tô màu (to_ui.rs)
+    EraseSize(u8), Lasso(bool), SelDel, SelCopy, SelColor, Shape(T), Line(u8), Ruler, Protractor, Compass, Page(usize), AddPage, DelPage, New, Open, SaveAs, Tex, TexSample, TexSize(u8), TexBlank(u8), Rows(i32), Pdf(bool), Png, Folder, Recent(usize), Stats, Full, Sound, VolBar, Mute, CdBat, Voice(u8), Type(char), EntryEnd(bool), Paper, System, Corners, Edge, Neat(u8), Hold, Line2, Curtain, Mark, Timer(u8), Ham, Bien, Oxy, Mot, Letter(u8), Prime, Magnet, Face(u8), AutoName, Tip(u8), Truc(u8),
+    Lab(u8), LabPick(u16), LabKieu(u8), LabVong, LabLong, LabGo(u8), LyLam(u8), LabNt(u8), LabCho(bool), KieuGo(bool), LabHuu(u8), Xyz(u8), XyzBai(u8), /// biểu đồ, lượng giác, tích phân (bieudo_ui.rs)
+    HuongDan, Bd(u8), /// tô màu (to_ui.rs)
     To(u8),
 }
 pub struct Btn { pub r: [f32; 4], pub a: Act, pub label: String }
@@ -147,7 +148,7 @@ enum Drag {
     To { g: Geo, id: u32, item: u32, trong: bool, from: P, moved: bool }, Slider(Act), Pan(f32, f32),
     Lasso(Vec<P>), SelMove { from: P, now: P, scale: bool }, Turn { c: P, a0: f32, a: f32 }, Truc { g0: Geo, g: Geo, ax: u32, h: u8, from: P, dirty: Vec<bool>, moved: bool }, Che(f32), Mark(P, P), Space(f32, f32), Laser, Lab(P, P), /// hệ trục, chỗ bấm xuống, chỗ bút đang đứng: ngang là x và y, kéo dọc là z
     Xyz(u32, P, P),
-    Shape { a: Snap, pa: P, now: P }, Geo { g0: Geo, g: Geo, id: u32, whole: bool, from: P, dirty: Vec<bool>, moved: bool, /// vết các điểm đang theo dõi, và điểm tự chạy
+    Shape { w0: P, now: P }, Geo { g0: Geo, g: Geo, id: u32, whole: bool, from: P, dirty: Vec<bool>, moved: bool, /// vết các điểm đang theo dõi, và điểm tự chạy
         trail: Vec<(u32, Vec<P>)>, run: Option<i64> },
     RulerMove(P, P), RulerTurn(f32), ProMove(P, P), ProTurn, NeedleMove(P, P), LegMove(f32), Arc { b: Builder, s: Vec<Seg>, last: f32, a: f32 }, Side(f32, f32),
 }
@@ -185,7 +186,9 @@ pub struct App {
     pub hwnd: HWND, pub g: Gpu, b: Board, v: View, freq: f64, hz: f32, pub s: f32,
     /// Trang đang mở nằm ở `b`; chỗ của nó trong `l.pages` để trống cho tới khi đổi trang.
     l: Lesson, p: usize, saver: Option<Saver>, stale: Vec<u32>, glide_y: f32, glide_f: f32, glide_t: i64, thumbs: std::collections::HashMap<u32, Tex>, thumb_dirty: bool, last_edit: i64,
-    tool: Tool, lock: bool, shape: T, line: u8, got: Vec<u32>, erase: u8, lasso: bool, sel: Vec<u32>, /// tên điểm viết tay đang đi theo hình được nhấc
+    tool: Tool, /// khối vừa vẽ bằng công cụ đang chọn, kéo và xoay được ngay
+    vua: Option<u32>, /// đang mở bảng âm thanh
+    tieng: bool, cd: chidan::ChiDan, shape: T, line: u8, got: Vec<u32>, erase: u8, lasso: bool, sel: Vec<u32>, /// tên điểm viết tay đang đi theo hình được nhấc
     ten: Vec<bangphan::ten::Ten>, clip: Vec<(u8, u8, u32, Rect, Vec<Seg>)>, clip_seq: u32, gear: Gear, laser: Vec<(P, i64)>, hover: Option<P>,
     slots: [Slot; 10], cur: usize, pub pop: Option<Panel>, pbtns: Vec<Btn>, pop_dirty: bool, drag: Drag,
     btns: Vec<Btn>, seps: Vec<[f32; 3]>, bar: Panel, hud: Panel, strip: Option<Panel>, sbtns: Vec<Btn>, side: Option<Panel>, side_on: bool, side_y: f32, side_add: Btn,
@@ -229,7 +232,7 @@ fn export_pdf(v: Vec<Ink>, im: &[std::sync::Arc<Vec<u8>>], white: bool, f: &Path
 }
 fn pdf_conf() -> std::path::PathBuf { conf().with_file_name("BangPhan-pdf.txt") }
 fn sound_conf() -> std::path::PathBuf { conf().with_file_name("BangPhan-tieng.txt") }
-fn load_sound() -> Option<crate::audio::Sound> { let v: Vec<u8> = std::fs::read_to_string(sound_conf()).unwrap_or_default().split_whitespace().filter_map(|x| x.parse().ok()).collect(); let (o, a, b) = if let [o, a, b] = v[..] { (o != 0, a.min(2), b.min(2)) } else { (true, 1, 0) }; crate::audio::Sound::new(o, a, b).ok() }
+fn load_sound() -> Option<crate::audio::Sound> { let v: Vec<u8> = std::fs::read_to_string(sound_conf()).unwrap_or_default().split_whitespace().filter_map(|x| x.parse().ok()).collect(); let (o, a, b) = if let [o, a, b] = v[..] { (o != 0, [50, 75, 100][a.min(2) as usize], b.min(2)) } else if let [o, a, b, _] = v[..] { (o != 0, a.min(100), b.min(2)) } else { (true, 75, 0) }; crate::audio::Sound::new(o, a, b).ok() }
 fn load_tex() -> (u8, u8) { let v: Vec<u8> = std::fs::read_to_string(conf().with_file_name("BangPhan-de.txt")).unwrap_or_default().split_whitespace().filter_map(|x| x.parse().ok()).collect(); if let [a, b] = v[..] { (a.min(2), b.min(3)) } else { (1, 1) } }
 fn save_slots(v: &[Slot; 10]) {
     let t: String = v.iter().map(|q| format!("{} {} {} {} {} {} {}\n", mau_so(q.color), q.base, q.feel.kind, q.feel.contrast, q.feel.direction as u8, q.dash, muc(q.color))).collect(); let _ = std::fs::write(conf(), t);
@@ -253,8 +256,8 @@ const SHAPES: [(T, &str); 31] = [(T::Move, "Di chuyển"), (T::Seg, "Đoạn"), 
     (T::MarkR, "Góc vuông"), (T::MarkA, "Góc"), (T::MarkE, "Bằng nhau"), (T::Dot, "Điểm"), (T::Trace, "Vết"), (T::Locus, "Quỹ tích"), (T::Run, "Chạy"), (T::Name, "Đặt tên")];
 const SOLIDS: [(T, &str); 23] = [(T::Spin, "Xoay"), (T::Move, "Di chuyển"),
     (T::Pyr3, "S.ABC"), (T::Pyr4, "S.ABCD"), (T::Pyr3P, "SA⊥(ABC)"), (T::Pyr4P, "SA⊥(ABCD)"), (T::Tetra, "Tứ diện đều"), (T::Prism, "Lăng trụ"), (T::Box, "Hộp"),
-    (T::Cube, "Lập phương"), (T::Cone, "Nón"), (T::Cyl, "Trụ"), (T::Ball, "Cầu"), (T::Dot, "Điểm"), (T::Seg, "Đoạn"), (T::Mid, "Trung điểm"), (T::Perp, "Vuông góc"),
-    (T::Drop, "⊥ mp"), (T::Cut, "Thiết diện"), (T::Plane, "Mặt phẳng"), (T::Flip, "Liền/đứt"), (T::Run, "Chạy"), (T::Name, "Đặt tên")];
+    (T::Cube, "Lập phương"), (T::Cone, "Nón"), (T::Cyl, "Trụ"), (T::Ball, "Cầu"), (T::Dot, "Điểm"), (T::Seg, "Đoạn"), (T::Mid, "Trung điểm"), (T::Perp, "⊥ đường"),
+    (T::Drop, "⊥ mặt phẳng"), (T::Cut, "Thiết diện"), (T::Plane, "Mặt phẳng"), (T::Flip, "Liền/đứt"), (T::Run, "Chạy"), (T::Name, "Đặt tên")];
 fn hint(t: T, got: usize) -> &'static str {
     match (t, got) {
         (T::Move, _) => "Kéo đỉnh: sửa hình. Kéo cạnh: dời hình", (T::Seg, _) => "Kéo từ điểm đầu đến điểm cuối", (T::Circle, _) => "Kéo từ tâm ra ngoài", (T::Circle3, _) => "Chọn 3 điểm",
@@ -262,10 +265,10 @@ fn hint(t: T, got: usize) -> &'static str {
         (T::Tangent, 0) => "Chọn điểm nằm ngoài hoặc trên đường tròn", (T::Tangent, _) => "Chọn đường tròn", (T::Perp | T::Parallel, 0) => "Chọn điểm", (T::Perp | T::Parallel, _) => "Chọn đường thẳng",
         (T::Mid, 0) => "Chọn đoạn thẳng hoặc hai điểm", (T::Mid, _) => "Chọn điểm thứ hai", (T::Alt | T::Med | T::Bis, _) => "Bấm trong tam giác, gần đỉnh cần kẻ", (T::InC | T::OutC, _) => "Bấm trong tam giác",
         (T::MarkR, _) => "Bấm trong góc", (T::MarkA, _) => "Bấm trong góc. Bấm lại: 1, 2, 3 cung", (T::MarkE, _) => "Bấm vào cạnh. Bấm lại: 1, 2, 3 vạch",
-        (T::Spin, _) => "Kéo ngang hoặc dọc để xoay hình", (T::Flip, _) => "Bấm vào cạnh để đổi nét liền, nét đứt. Bấm lại: tự động",
+        (T::Spin, _) => "Kéo đỉnh: mở rộng hình. Kéo chỗ khác: xoay", (T::Flip, _) => "Bấm vào cạnh để đổi nét liền, nét đứt. Bấm lại: tự động",
         (T::Cut, 0) => "Chọn 3 điểm của mặt phẳng cắt", (T::Cut, 1) => "Chọn điểm thứ hai", (T::Cut, _) => "Chọn điểm thứ ba",
         (T::Plane, 0) => "Chọn 3 điểm của mặt phẳng", (T::Plane, 1) => "Chọn điểm thứ hai", (T::Plane, _) => "Chọn điểm thứ ba",
-        (T::Drop, 0) => "Chọn điểm kẻ đường vuông góc", (T::Drop, _) => "Chọn 3 điểm của mặt phẳng",
+        (T::Drop, 0) => "Chọn điểm kẻ đường vuông góc", (T::Drop, 1) => "Bấm vào trong mặt phẳng, hoặc chọn 3 điểm của mặt phẳng", (T::Drop, 2) => "Chọn điểm thứ hai của mặt phẳng", (T::Drop, _) => "Chọn điểm thứ ba của mặt phẳng",
         (T::Name, _) => "Chọn chữ, rồi bấm vào điểm",
         (T::Dot, _) => "Bấm để lấy điểm trên bảng, trên đoạn thẳng hoặc trên đường tròn", (T::Trace, _) => "Chọn điểm cần để lại vết, rồi di chuyển hình. Chọn lại: tắt", (T::Locus, _) => "Chọn điểm cần tìm quỹ tích", (T::Run, _) => "Chọn điểm trên đoạn thẳng hoặc đường tròn. Bấm ra bảng: dừng",
         (T::Axes, _) => "Bấm hoặc kéo khung để vẽ hệ trục", (T::Half, _) => "Kéo qua hai điểm để kẻ đường thẳng. Bấm vào nửa mặt phẳng cần gạch bỏ", _ => "Bấm hoặc kéo khung để vẽ khối", 
@@ -284,6 +287,8 @@ unsafe fn icon(p: &Paint, a: Act, x: f32, y: f32, k: f32, c: [f32; 4]) {
         Act::Redo => { l(&[[16., 7.], [8., 7.], [4.5, 8.6], [3.5, 11.5], [4.5, 14.4], [8., 16.], [13., 16.]]); l(&[[12., 3.], [16., 7.], [12., 11.]]); }
         Act::Menu => for t in [5., 10., 15.] { l(&[[3., t], [17., t]]); },
         Act::Side => { l(&[[3., 3.], [17., 3.], [17., 17.], [3., 17.], [3., 3.]]); l(&[[8., 3.], [8., 17.]]); }
+        Act::Pen => { l(&[[12.4, 2.6], [15.6, 5.8], [8., 13.4], [4., 14.2], [4.8, 10.2], [12.4, 2.6]]); l(&[[10.2, 4.8], [13.4, 8.]]); l(&[[2., 18.], [5., 16.6], [8., 18.], [11., 16.6], [14., 18.], [17., 16.6]]); }
+        Act::HuongDan => { o(10., 10., 8.); l(&[[7.4, 7.8], [8., 6.2], [10., 5.4], [12., 6.2], [12.5, 7.9], [11.4, 9.6], [10., 10.6], [10., 12.]]); p.dot(x + 10. * k, y + 14.6 * k, 1.1 * k, c); }
         Act::Hide => l(&[[4., 13.], [10., 7.], [16., 13.]]),
         Act::Image => { l(&[[2., 4.], [18., 4.], [18., 16.], [2., 16.], [2., 4.]]); l(&[[3., 14.], [7.5, 9.], [11., 13.], [13.5, 10.5], [17., 14.]]); d(13.5, 7.); }
         Act::Tool(Tool::Eraser) | Act::EraseSize(0) => { l(&[[8., 16.5], [3., 11.5], [11.5, 3.], [17., 8.5], [9., 16.5], [17., 16.5]]); l(&[[7., 7.5], [12.5, 13.]]); }
@@ -459,7 +464,7 @@ impl App {
         let mut items: Vec<(Act, &str, f32)> = vec![(Act::Menu, "Bài", 44.0), (Act::Side, "Trang", 48.0), (Act::Undo, "Hoàn tác", -60.0), (Act::Redo, "Làm lại", 56.0)];
         // số âm: khoảng ngăn nhóm phía trước nút
         for i in 0..10 { items.push((Act::Slot(i), "", if i == 0 { -34.0 } else { 34.0 })); }
-        items.extend([(Act::Tool(Tool::Eraser), "Tẩy", -52.0), (Act::Tool(Tool::To), "Tô màu", 52.0), (Act::Tool(Tool::Select), "Chọn", 52.0), (Act::Tool(Tool::Space), "Chèn dòng", 66.0), (Act::Tool(Tool::Shape), "Hình", -52.0), (Act::Tool(Tool::Solid), "Hình khối", 60.0), (Act::Tool(Tool::Plot), "Đồ thị", 52.0), (Act::Tool(Tool::Oxy), "Oxy", 46.0), (Act::Tool(Tool::Oxyz), "Oxyz", 48.0), (Act::Tool(Tool::Stat), "Thống kê", 60.0), (Act::Tool(Tool::Lab), "Hóa", 44.0), (Act::Tool(Tool::Ly), "Lý", 42.0), (Act::Tool(Tool::Gear), "Dụng cụ", 58.0), (Act::Tool(Tool::Teach), "Dạy", 48.0), (Act::Image, "Ảnh, PDF", 58.0), (Act::Tool(Tool::Laser), "Laser", -52.0), (Act::Sound, "Tiếng", 52.0), (Act::Hide, "Ẩn (Tab)", 60.0)]);
+        items.extend([(Act::Pen, "Viết tay", -58.0), (Act::Tool(Tool::Eraser), "Tẩy", 48.0), (Act::Tool(Tool::To), "Tô màu", 52.0), (Act::Tool(Tool::Select), "Chọn", 52.0), (Act::Tool(Tool::Space), "Chèn dòng", 66.0), (Act::Tool(Tool::Shape), "Hình", -52.0), (Act::Tool(Tool::Solid), "Hình khối", 60.0), (Act::Tool(Tool::Plot), "Đồ thị", 52.0), (Act::Tool(Tool::Oxy), "Oxy", 46.0), (Act::Tool(Tool::Oxyz), "Oxyz", 48.0), (Act::Tool(Tool::Stat), "Thống kê", 60.0), (Act::Tool(Tool::Lab), "Hóa", 44.0), (Act::Tool(Tool::Ly), "Lý", 42.0), (Act::Tool(Tool::Gear), "Dụng cụ", 58.0), (Act::Tool(Tool::Teach), "Dạy", 48.0), (Act::Image, "Ảnh, PDF", 58.0), (Act::Tool(Tool::Laser), "Laser", -52.0), (Act::Sound, "Tiếng", 52.0), (Act::Hide, "Ẩn (Tab)", 60.0)]);
         let (mut x, mut y) = (8.0 * s, 4.0 * s); let maxw = self.g.w as f32 - 8.0 * s; self.seps.clear();
         // thiếu chút ít bề rộng thì co nút lại cho vừa một hàng
         let k = ((maxw - x - 1.0) / items.iter().map(|i| (i.2.abs() + if i.2 < 0.0 { 17.0 } else { 0.0 }) * s).sum::<f32>()).min(1.0); let k = if k < 0.9 { 1.0 } else { k }; let gap = 17.0 * s * k;
@@ -480,8 +485,8 @@ impl App {
         match self.tool {
             Tool::Eraser => { add(Act::EraseSize(0), "Cả nét", 56.0); add(Act::EraseSize(1), "Nhỏ", 62.0); add(Act::EraseSize(2), "Vừa", 62.0); add(Act::EraseSize(3), "To", 62.0); }
             Tool::Select => { add(Act::Lasso(true), "Khoanh", 56.0); add(Act::Lasso(false), "Khung", 56.0); if !self.sel.is_empty() { add(Act::SelCopy, "Chép", -56.0); add(Act::SelColor, "Màu bút", 60.0); add(Act::SelDel, "Xóa", 56.0); add(Act::Neat(0), "Căn dòng", -64.0); add(Act::Neat(1), "Thẳng dấu =", 76.0); add(Act::Neat(2), "Thẳng lề", 62.0); add(Act::Neat(3), "Nắn hình", 62.0); } }
-            Tool::Shape => { for (i, (t, l)) in SHAPES.iter().enumerate() { add(Act::Shape(*t), l, match i { 14 => -72.0, 15..=17 => 72.0, 1 | 4 | 8 | 18 | 23 | 26 => -60.0, _ => 60.0 }); } add(Act::Line(0), "Theo bút", -56.0); add(Act::Line(1), "Nét đứt", 56.0); add(Act::Line(2), "Mũi tên", 56.0); add(Act::Magnet, "Bắt điểm", -60.0); }
-            Tool::Solid => { for (i, (t, l)) in SOLIDS.iter().enumerate() { add(Act::Shape(*t), l, match i { 2 | 7 | 10 | 13 => -60.0, 4 | 5 => 84.0, 6 | 15 => 76.0, 9 => 72.0, 16 => 68.0, 18 => 74.0, 19 => -70.0, _ => 60.0 }); } add(Act::Bd(bieudo_ui::TXOAY), "Tròn xoay", -66.0); add(Act::Bd(bieudo_ui::MCAT), "Mặt cắt", 60.0); add(Act::Magnet, "Bắt điểm", -60.0); }
+            Tool::Shape => { add(Act::Magnet, "Bắt điểm", 60.0); for (i, (t, l)) in SHAPES.iter().enumerate() { add(Act::Shape(*t), l, match i { 14 => -72.0, 15..=17 => 72.0, 1 | 4 | 8 | 18 | 23 | 26 => -60.0, _ => 60.0 }); } add(Act::Line(0), "Theo bút", -56.0); add(Act::Line(1), "Nét đứt", 56.0); add(Act::Line(2), "Mũi tên", 56.0); }
+            Tool::Solid => { add(Act::Magnet, "Bắt điểm", 60.0); for (i, (t, l)) in SOLIDS.iter().enumerate() { add(Act::Shape(*t), l, match i { 2 | 7 | 10 | 13 => -60.0, 4 | 5 => 84.0, 6 | 15 => 76.0, 9 => 72.0, 16 => 68.0, 17 => 88.0, 18 => 74.0, 19 => -70.0, _ => 60.0 }); } add(Act::Bd(bieudo_ui::TXOAY), "Tròn xoay", -66.0); add(Act::Bd(bieudo_ui::MCAT), "Mặt cắt", 60.0); }
             Tool::Space => { add(Act::Rows(1), "Mỗi câu +1", 74.0); add(Act::Rows(5), "Mỗi câu +5", 74.0); add(Act::Rows(-1), "Mỗi câu -1", 74.0); add(Act::Rows(0), "Bỏ dòng thừa", 84.0); }
             Tool::Plot if self.d.chinh => { add(Act::Truc(0), "Xong", 56.0); add(Act::Truc(1), "Phóng to", -62.0); add(Act::Truc(2), "Thu nhỏ", 60.0); for (k, l) in [(3, "Giãn x"), (4, "Co x"), (5, "Giãn y"), (6, "Co y")] { add(Act::Truc(k), l, if k == 3 { -52.0 } else { 52.0 }); } add(Act::Truc(7), "Khoảng x, y", -80.0); add(Act::Truc(8), "Vừa khung", 72.0); }
             Tool::Plot if self.thpt.lg => self.lg_strip(&mut add),
@@ -495,6 +500,7 @@ impl App {
             Tool::Teach => { add(Act::Mark, "Khoanh đáp án", 90.0); add(Act::Curtain, "Che bảng", 60.0); for m in [1, 3, 5, 10, 15] { add(Act::Timer(m), &format!("{m} phút"), if m == 1 { -56.0 } else { 56.0 }); } add(Act::Hold, "Tự nắn hình", -104.0); add(Act::Line2, "Tự căn dòng", 92.0); }
             _ => {}
         }
+        if !v.is_empty() || self.tool == Tool::Laser { v.push((Act::HuongDan, "Hướng dẫn".into(), -66.0)); }
         // bộ chữ để đặt tên điểm nằm ở hàng riêng
         let first = v.len(); if matches!(self.tool, Tool::Shape | Tool::Solid) && self.shape == T::Name || self.tool == Tool::Oxyz && self.xyz.cong == oxyz_ui::TEN { for c in b'A'..=b'Z' { v.push((Act::Letter(c), (c as char).to_string(), 34.0)); } v.push((Act::Prime, "Dấu phẩy '".into(), -70.0)); v.push((Act::Letter(0), "Xóa tên".into(), 60.0)); }
         if v.is_empty() || !self.ui { self.strip = None; } else {
@@ -512,11 +518,9 @@ impl App {
         let s = self.s; if !self.ui { return Ok(()); }
         if self.bar_dirty {
             let small = self.g.font(11.0 * s, true)?; let big = self.g.font(17.0 * s, true)?;
-            let on = |a: Act| match a { Act::Tool(t) => self.tool == t, Act::Sound => self.snd.as_ref().is_some_and(|q| q.on), Act::Side => self.side_on, Act::EraseSize(z) => self.erase == z, Act::Lasso(l) => self.lasso == l, Act::Shape(t) => self.shape == t, Act::Line(l) => self.line == l, Act::Edge => self.edge, Act::Truc(k) => k == 0 && self.d.chinh || k == 7 && self.entry.as_ref().is_some_and(|e| e.kind == Ask::Khung), Act::Letter(c) => self.letter & 0x7f == c, Act::Prime => self.letter & 0x80 != 0, Act::Magnet => self.bat, Act::System => self.entry.as_ref().is_some_and(|e| e.kind == Ask::System), Act::Ruler => self.gear.ruler.is_some(), Act::Protractor => self.gear.pro.is_some(), Act::Compass => self.gear.comp.is_some(), Act::Hold => self.d.giu, Act::Line2 => self.d.tu, Act::Curtain => self.d.che.is_some(), Act::Mark => self.tool == Tool::Teach, Act::Oxy => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Oxy), Act::Ham => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Ham), Act::Bien => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Bien), Act::Mot => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Mot), Act::Xyz(k) => self.xyz_on(k), Act::Bd(k) => self.bd_on(k), Act::To(k) => self.to_on(k), _ => self.lab_on(a) };
+            let on = |a: Act| match a { Act::Pen => self.tool == Tool::Pen, Act::HuongDan => self.cd.bat, Act::Tool(t) => self.tool == t, Act::Sound => self.snd.as_ref().is_some_and(|q| q.on), Act::Side => self.side_on, Act::EraseSize(z) => self.erase == z, Act::Lasso(l) => self.lasso == l, Act::Shape(t) => self.shape == t, Act::Line(l) => self.line == l, Act::Edge => self.edge, Act::Truc(k) => k == 0 && self.d.chinh || k == 7 && self.entry.as_ref().is_some_and(|e| e.kind == Ask::Khung), Act::Letter(c) => self.letter & 0x7f == c, Act::Prime => self.letter & 0x80 != 0, Act::Magnet => self.bat, Act::System => self.entry.as_ref().is_some_and(|e| e.kind == Ask::System), Act::Ruler => self.gear.ruler.is_some(), Act::Protractor => self.gear.pro.is_some(), Act::Compass => self.gear.comp.is_some(), Act::Hold => self.d.giu, Act::Line2 => self.d.tu, Act::Curtain => self.d.che.is_some(), Act::Mark => self.tool == Tool::Teach, Act::Oxy => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Oxy), Act::Ham => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Ham), Act::Bien => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Bien), Act::Mot => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Mot), Act::Xyz(k) => self.xyz_on(k), Act::Bd(k) => self.bd_on(k), Act::To(k) => self.to_on(k), _ => self.lab_on(a) };
             let btn = |p: &Paint, b: &Btn| { let r = b.r; let cx = (r[0] + r[2]) / 2.0; let on = on(b.a);
                 if on { p.round([r[0] + 1.0, r[1], r[2] - 1.0, r[3] - 1.0], 3.0 * s, SEL); }
-                // gạch dưới: công cụ đang được giữ để dùng nhiều lần
-                if on && self.lock && matches!(b.a, Act::Shape(_)) { p.round([r[0] + 8.0 * s, r[3] - 4.0 * s, r[2] - 8.0 * s, r[3] - 2.0 * s], 1.0, ACC); }
                 if matches!(b.a, Act::Letter(_) | Act::Prime) { p.text(&b.label, if b.label.len() == 1 { &big } else { &small }, [r[0], r[1] + 14.0 * s, r[2], r[3] - 12.0 * s], if on { ACC } else { TXT }); return; }
                 icon(p, b.a, cx - 10.0 * s, r[1] + 7.0 * s, s, if on { ACC } else { TXT }); p.text(&b.label, &small, [r[0] - 4.0, r[3] - 21.0 * s, r[2] + 4.0, r[3] - 4.0 * s], if on { ACC } else { SUB }); };
             self.g.draw(&self.bar, |p| {
@@ -547,12 +551,13 @@ impl App {
             }
             self.bar_dirty = false;
         }
+        self.cd_ve()?;
         if self.d.dem.is_some() { self.ve_dem()?; }
         if self.hud_dirty {
             let err = self.saver.as_ref().and_then(|v| v.err.lock().ok().and_then(|e| e.clone())); let mut t = String::new();
             let _ = write!(t, "{}     Trang {}/{}     ", self.saver.as_ref().map_or("Bài mới".into(), |v| stem(&v.path)), self.p + 1, self.l.pages.len());
             if let Some(e) = &err { let _ = write!(t, "CHƯA LƯU ĐƯỢC, đang lưu lại: {e}     "); }
-            let hint = if !self.note.is_empty() { self.note.clone() } else { match self.tool { Tool::To => self.to_hint(), Tool::Lab | Tool::Ly => self.lab_hint(), Tool::Oxy => self.oxy_hint(), Tool::Oxyz => self.xyz_hint(), Tool::Stat => self.bd_hint(), Tool::Plot if self.thpt.lg => self.bd_hint(), Tool::Plot if self.d.chinh => "Kéo gốc O, cạnh hoặc góc khung để chỉnh. Kéo trong khung: dời hệ trục".into(), Tool::Shape | Tool::Plot | Tool::Solid => hint(self.shape, self.got.len()).to_string(), Tool::Select if self.sel.is_empty() => "Khoanh vùng cần chọn, hoặc bấm vào nét, ảnh".into(), Tool::Select => "Kéo để di chuyển. Góc dưới: đổi cỡ. Nút tròn phía trên: xoay".into(), Tool::Teach => "Bấm vào đáp án, hoặc kéo khung để khoanh".into(), Tool::Space if !de::parts(&self.b).is_empty() => "Bấm + hoặc - ở cuối câu, hoặc kéo xuống để thêm dòng".into(), Tool::Space => "Kéo xuống: thêm dòng. Kéo lên: bớt dòng".into(),
+            let hint = if !self.note.is_empty() { self.note.clone() } else { match self.tool { Tool::To => self.to_hint(), Tool::Lab | Tool::Ly => self.lab_hint(), Tool::Oxy => self.oxy_hint(), Tool::Oxyz => self.xyz_hint(), Tool::Stat => self.bd_hint(), Tool::Plot if self.thpt.lg => self.bd_hint(), Tool::Plot if self.d.chinh => "Kéo gốc O, cạnh hoặc góc khung để chỉnh. Kéo trong khung: dời hệ trục".into(), Tool::Solid if self.vua.is_some() => "Kéo đỉnh: mở rộng hình. Kéo trong hình: xoay. Kéo chỗ trống: vẽ thêm".into(), Tool::Shape | Tool::Plot | Tool::Solid => hint(self.shape, self.got.len()).to_string(), Tool::Select if self.sel.is_empty() => "Khoanh vùng cần chọn, hoặc bấm vào nét, ảnh".into(), Tool::Select => "Kéo để di chuyển. Góc dưới: đổi cỡ. Nút tròn phía trên: xoay".into(), Tool::Teach => "Bấm vào đáp án, hoặc kéo khung để khoanh".into(), Tool::Space if !de::parts(&self.b).is_empty() => "Bấm + hoặc - ở cuối câu, hoặc kéo xuống để thêm dòng".into(), Tool::Space => "Kéo xuống: thêm dòng. Kéo lên: bớt dòng".into(),
                 Tool::Gear if self.gear.comp.is_some() => "Kéo mũi nhọn: đặt tâm. Kéo chân phấn: chỉnh bán kính. Vẽ trên vòng mờ: quay cung. Xoay núm: cả đường tròn".into(), Tool::Gear => "Kéo thước để di chuyển. Nút tròn: xoay. Vẽ sát mép để kẻ".into(), _ => String::new() } };
             t.push_str(&hint); if !hint.is_empty() { t.push_str("     "); }
             t.push_str(match self.pen_seen { 1 => "Không nhận lực nhấn bút", 2 => "Không nhận lực nhấn bút", _ => "" });
@@ -637,14 +642,13 @@ impl App {
         for (i, f) in rec.iter().enumerate() { add(&stem(f).replace('&', "&&"), Some(Act::Recent(i))); } if !rec.is_empty() { add("", None); }
         add("Thêm trang\tCtrl+M", Some(Act::AddPage)); add("Xóa hết trang", Some(Act::Clear)); add("Xóa trang...", Some(Act::DelPage)); add("", None);
         if self.l.images.iter().any(|i| mopdf::read_entry(i).is_some()) { add(if self.board_pdf { "✓ PDF nền bảng, chữ trắng" } else { "PDF nền bảng, chữ trắng" }, Some(Act::Paper)); add("", None); }
-        if let Some(q) = &self.snd { for (i, t) in ["Tiếng phấn nhỏ", "Tiếng phấn vừa", "Tiếng phấn to"].iter().enumerate() { add(&format!("{}{t}", if q.on && q.vol == i as u8 { "✓ " } else { "" }), Some(Act::Vol(i as u8))); } add("", None);
-            for (i, t) in ["Tiếng gần", "Chỉ tiếng gõ", "Tiếng vang trong lớp"].iter().enumerate() { add(&format!("{}{t}", if q.on && q.style == i as u8 { "✓ " } else { "" }), Some(Act::Voice(i as u8))); } add("", None); }
+        if self.snd.is_some() { add("Âm lượng, kiểu tiếng phấn...", Some(Act::Sound)); add("", None); }
         let now = face(); let mine = !FACES.iter().any(|f| f.1 == now); let tick = |on: bool, t: &str| format!("{}{t}", if on { "✓ " } else { "" });
         let mut group = |t: &str, v: Vec<(String, Act)>| { if let Ok(q) = CreatePopupMenu() { for (l, a) in v { let _ = AppendMenuW(q, MF_STRING, id, &HSTRING::from(l)); acts.push(a); id += 1; } let _ = AppendMenuW(m, MF_POPUP, q.0 as usize, &HSTRING::from(t)); } };
         let mut v: Vec<(String, Act)> = FACES.iter().enumerate().map(|(i, f)| (tick(f.1 == now, f.0), Act::Face(i as u8))).collect(); v.push((tick(mine, "Màu khác..."), Act::Face(255))); group("Màu bảng", v);
         group("Cỡ con trỏ", ["Nhỏ", "Vừa", "To"].iter().enumerate().map(|(i, t)| (tick(self.tip == i as u8, t), Act::Tip(i as u8))).collect());
         let mut add = |t: &str, a: Option<Act>| { match a { Some(a) => { let _ = AppendMenuW(m, MF_STRING, id, &HSTRING::from(t)); acts.push(a); id += 1; } None => { let _ = AppendMenuW(m, MF_SEPARATOR, 0, None); } } };
-        add(&tick(auto_name(), "Tự đặt tên điểm"), Some(Act::AutoName)); add("", None);
+        add(&tick(auto_name(), "Tự đặt tên điểm"), Some(Act::AutoName)); add(&tick(self.cd.bat, "Hướng dẫn khi chọn công cụ"), Some(Act::CdBat)); add("", None);
         add("Toàn màn hình\tF11", Some(Act::Full)); add(if self.stats { "Ẩn thông số máy" } else { "Hiện thông số máy" }, Some(Act::Stats)); add("Đo tốc độ", Some(Act::Bench)); add("Trang thử 5.000 nét", Some(Act::Fill));
         let mut p = POINT { x: 8, y: self.bar.h as i32 }; let _ = ClientToScreen(self.hwnd, &mut p); let r = TrackPopupMenu(m, TPM_RETURNCMD | TPM_LEFTALIGN, p.x, p.y, None, self.hwnd, None).0; let _ = DestroyMenu(m);
         if r > 0 { if let Some(a) = acts.get(r as usize - 1) { return self.act(*a); } } Ok(())
@@ -822,7 +826,7 @@ impl App {
         if let Some(s) = &self.snd { let pos = g.eval(); let mut v = vec![]; for i in old.n.len()..g.n.len() { if g.n[i].vis { g.build(i as u32, &pos, &mut v); } } let mm = v.iter().map(|q| dist(q.a, q.b)).sum::<f32>() * bangphan::sound::MM; if mm > 1.0 { s.send(Cmd::Auto(self.pen().feel.kind, mm)); } }
         let r = self.b.set_geo(g, &d, op); self.redraw(&r);
     }
-    unsafe fn set_tool(&mut self, t: Tool) -> Result<()> { if self.lab.pop { self.pop = None; } self.d.chinh = false; self.thpt.lg = false; if t == Tool::Plot && !matches!(self.shape, T::Axes | T::Half) { self.shape = if self.axes_seen().is_some() { T::Half } else { T::Axes }; } if t == Tool::Oxy && !self.shape.oxy() { self.shape = if self.axes_seen().is_some() { T::OVec } else { T::Axes }; } if t == Tool::Shape && (matches!(self.shape, T::Axes | T::Half) || self.shape.oxy() || self.shape.solid() || matches!(self.shape, T::Spin | T::Cut | T::Drop | T::Flip | T::Plane)) { self.shape = T::Seg; } if t == Tool::Solid && !SOLIDS.iter().any(|q| q.0 == self.shape) || t == Tool::Solid && self.shape == T::Seg { self.shape = if self.b.geo.has_space() { T::Spin } else { T::Pyr4 }; } self.sel.clear(); self.got.clear(); self.note.clear(); self.tool = t; self.open_strip() }
+    unsafe fn set_tool(&mut self, t: Tool) -> Result<()> { if self.lab.pop { self.pop = None; } self.d.chinh = false; self.thpt.lg = false; if t == Tool::Plot && !matches!(self.shape, T::Axes | T::Half) { self.shape = if self.axes_seen().is_some() { T::Half } else { T::Axes }; } if t == Tool::Oxy && !self.shape.oxy() { self.shape = if self.axes_seen().is_some() { T::OVec } else { T::Axes }; } if t == Tool::Shape && (matches!(self.shape, T::Axes | T::Half) || self.shape.oxy() || self.shape.solid() || matches!(self.shape, T::Spin | T::Cut | T::Drop | T::Flip | T::Plane)) { self.shape = T::Seg; } if t == Tool::Solid && !SOLIDS.iter().any(|q| q.0 == self.shape) || t == Tool::Solid && self.shape == T::Seg { self.shape = if self.b.geo.has_space() { T::Spin } else { T::Pyr4 }; } self.sel.clear(); self.got.clear(); self.note.clear(); self.vua = None; self.tool = t; self.open_strip() }
     unsafe fn act(&mut self, a: Act) -> Result<()> {
         self.note.clear(); if !matches!(a, Act::SelDel | Act::SelCopy | Act::SelColor | Act::Neat(_) | Act::Color(_) | Act::Hide | Act::Slot(_)) && !self.sel.is_empty() { self.sel.clear(); self.open_strip()?; }
         match a {
@@ -834,14 +838,16 @@ impl App {
             Act::Color(c) => { let q = &mut self.slots[self.cur]; q.color = tron(c, muc(q.color)); save_slots(&self.slots); self.cursor(); }
             Act::Dir => { let f = &mut self.slots[self.cur].feel; f.direction = !f.direction; save_slots(&self.slots); }
             Act::SizeBar | Act::FadeBar | Act::ThickBar => {}
-            Act::Tool(t) => { if self.tool == t { self.set_tool(Tool::Pen)?; } else { self.lock = false; if t == Tool::Gear && self.gear.ruler.is_none() && self.gear.pro.is_none() && self.gear.comp.is_none() { self.gear.ruler = Some((self.middle(), 0.0)); } self.set_tool(t)?; if matches!(t, Tool::Lab | Tool::Ly) { self.lab_vao(t)?; } if t == Tool::Oxyz { self.xyz_vao()?; } } }
+            // công cụ đang dùng thì giữ nguyên, chỉ nút Viết tay, phím I và Esc mới về bút
+            Act::Tool(t) => { if self.tool == t { self.d.chinh = false; self.thpt.lg = false; self.got.clear(); self.open_strip()?; self.cursor(); } else { if t == Tool::Gear && self.gear.ruler.is_none() && self.gear.pro.is_none() && self.gear.comp.is_none() { self.gear.ruler = Some((self.middle(), 0.0)); } self.set_tool(t)?; if matches!(t, Tool::Lab | Tool::Ly) { self.lab_vao(t)?; } if t == Tool::Oxyz { self.xyz_vao()?; } } }
             Act::EraseSize(z) => { self.erase = z; self.cursor(); }
             Act::Lasso(l) => self.lasso = l,
-            Act::Shape(t) => { self.lock = if self.shape == t { !self.lock } else { self.lock || matches!(t, T::Dot | T::Trace | T::Locus | T::Run | T::Name) }; let row = (self.shape == T::Name) != (t == T::Name); self.shape = t; self.got.clear(); self.cursor(); if row { self.open_strip()?; } }
+            Act::Shape(t) => { self.vua = None; let row = (self.shape == T::Name) != (t == T::Name); self.shape = t; self.got.clear(); self.cursor(); if row { self.open_strip()?; } }
             Act::Line(l) => self.line = l,
             Act::Letter(c) => self.letter = if c == 0 { 0 } else { c | self.letter & 0x80 }, Act::Prime => if self.letter & 0x7f != 0 { self.letter ^= 0x80; },
             Act::KieuGo(v) => { self.kieu_go(v); return Ok(()); }
             Act::LabCho(d) => { lewis::dat_noi_doi(d); let _ = std::fs::write(cho_conf(), if d { "noi doi" } else { "mui ten" }); if let Some(e) = &mut self.entry { e.dirty = true; } self.dirty = true; return Ok(()); }
+            Act::HuongDan => self.cd_nut(), Act::CdBat => self.cd_doi(),
             Act::Magnet => { self.bat = !self.bat; self.hits.clear(); let _ = std::fs::write(bat_conf(), if self.bat { "bat" } else { "tat" }); self.note = if self.bat { "Bắt điểm: bật" } else { "Bắt điểm: tắt" }.into(); }
             Act::AutoName => { set_auto_name(!auto_name()); let _ = std::fs::write(name_conf(), if auto_name() { "co" } else { "khong" }); }
             Act::Tip(k) => { self.tip = k; let _ = std::fs::write(tip_conf(), k.to_string()); self.cursor(); }
@@ -869,10 +875,8 @@ impl App {
             Act::Folder => { let d = HSTRING::from(self.saver.as_ref().and_then(|v| v.path.parent().map(|p| p.to_path_buf())).unwrap_or_else(|| lesson_dir()).as_os_str()); ShellExecuteW(Some(self.hwnd), w!("open"), &d, None, None, SW_SHOWNORMAL); }
             Act::Clear => { let v: Vec<u32> = (0..self.b.strokes.len() as u32).filter(|&i| self.b.strokes[i as usize].alive && self.b.strokes[i as usize].kind != NEN).collect(); let r = self.b.delete(&v); self.redraw(&r); }
             Act::Fill => { self.add_page()?; fill(&mut self.b, 5000, 65.0, SLOTS[1].feel); self.grow(); self.g.reload(&self.b.segs)?; }
-            Act::Sound | Act::Vol(_) | Act::Voice(_) => if let Some(q) = &mut self.snd {
-                match a { Act::Vol(v) => { q.vol = v; q.on = true; } Act::Voice(v) => { q.style = v; q.on = true; } _ => { q.send(Cmd::Lift); q.on = !q.on; } }
-                q.set(); let _ = std::fs::write(sound_conf(), format!("{} {} {}", q.on as u8, q.vol, q.style)); q.send(Cmd::Auto(self.slots[self.cur].feel.kind, 400.0));
-            },
+            Act::Sound => return self.tieng_mo(), Act::VolBar => {}
+            Act::Mute | Act::Voice(_) => { if let Some(q) = &mut self.snd { match a { Act::Voice(v) => { q.style = v; q.on = true; } _ => { q.send(Cmd::Lift); q.on = !q.on; } } } self.tieng_luu(); self.pop_dirty = true; }
             Act::Stats => self.stats = !self.stats, Act::Full => toggle_full(self.hwnd),
             Act::Hide => { self.ui = !self.ui; self.pop = None; self.open_strip()?; }
             Act::Bench => self.bench_start()?,
@@ -883,7 +887,7 @@ impl App {
             Act::Edge => { self.edge = !self.edge; if let Some(a) = self.axes_seen() { let mut g = (*self.b.geo).clone(); let m = self.edge as u8 as f32; let v: Vec<usize> = (0..g.n.len()).filter(|&i| g.n[i].k == K::Hatch && g.n[i].vis && g.axes_of(i as u32) == a && g.n[i].f[1] != m).collect(); if !v.is_empty() { for i in v { g.n[i].f[1] = m; } self.geo_commit(g); } } }
             Act::Neat(_) | Act::Hold | Act::Line2 | Act::Curtain | Act::Mark | Act::Timer(_) | Act::Ham | Act::Mot | Act::Bien | Act::Truc(_) => self.act_day(a)?,
             Act::Xyz(k) => { self.xyz_act(k)?; if self.entry.is_some() { return Ok(()); } } Act::XyzBai(i) => return self.xyz_bai(i), Act::Bd(k) => { self.bd_act(k)?; if self.entry.is_some() { return Ok(()); } }
-            Act::Lab(_) | Act::LabPick(_) | Act::LabKieu(_) | Act::LabVong | Act::LabLong | Act::LabGiu | Act::LabGo(_) | Act::LabNt(_) | Act::LabHuu(_) => { self.lab_act(a)?; if self.entry.is_some() { return Ok(()); } }
+            Act::Lab(_) | Act::LabPick(_) | Act::LabKieu(_) | Act::LabVong | Act::LabLong | Act::LabGo(_) | Act::LabNt(_) | Act::LabHuu(_) => { self.lab_act(a)?; if self.entry.is_some() { return Ok(()); } }
             Act::To(k) => self.to_act(k)?,
             Act::LyLam(k) => if self.ly_act(k)? { return Ok(()); },
             Act::Paper => { self.board_pdf = !self.board_pdf; let _ = std::fs::write(pdf_conf(), if self.board_pdf { "bang" } else { "giay" }); self.asked.clear(); self.bad.clear(); self.thumb_ok.clear(); for i in 0..self.l.images.len() { if mopdf::read_entry(&self.l.images[i]).is_some() { self.g.drop_image(i as u32); self.g.drop_image(i as u32 | SMALL); } } self.g.forget_all(); self.thumbs.clear(); }
@@ -893,7 +897,11 @@ impl App {
     }
     /// Hệ trục đang nằm trong tầm nhìn, vẽ sau cùng.
     fn axes_seen(&self) -> Option<u32> { let g = &self.b.geo; let pos = g.eval(); let (a, b) = (self.world(self.left(), self.top()), self.world(self.g.w as f32, self.g.h as f32)); (0..g.n.len() as u32).rev().find(|&i| g.n[i as usize].k == K::Axes && g.n[i as usize].vis && { let f = g.frame(i, &pos); f[2] > a[0] && f[0] < b[0] && f[3] > a[1] && f[1] < b[1] }) }
-    fn aim(&self, pos: &[P], p: P, rad: f32) -> Snap { let g = &self.b.geo; match self.shape { t if t.oxy() => bangphan::oxy::bat(g, pos, p, rad).unwrap_or(Snap::New(K::Free, [0; 4], p)), T::Half => g.grid_snap(pos, p).unwrap_or(Snap::New(K::Free, [0; 4], p)), T::Axes => Snap::New(K::Free, [0; 4], p), t if t.solid() => Snap::New(K::Free, [0; 4], p), _ if !self.bat => Snap::New(K::Free, [0; 4], p), _ => g.snap(pos, p, rad) } }
+    /// Đỉnh hoặc vành của khối ngay dưới bút, kéo để đổi cỡ.
+    fn tay_khoi(&self, pos: &[P], w: P) -> Option<u32> { let g = &self.b.geo; if !g.has_space() { return None; } let b = g.space().base; (0..g.n.len()).filter(|&i| { let n = &g.n[i]; n.vis && (matches!(n.k, K::P3 | K::OnSeg | K::OnCirc | K::Rim) || n.k == K::Sum && n.line == bangphan::khong_gian::TOP) && b[i] != NONE && !(n.k == K::P3 && n.i[2] != 0 && g.n.iter().any(|q| q.k == K::Round && q.i[0] == n.i[0] && q.i[1] == 2)) }).map(|i| (dist(pos[i], w), i as u32)).filter(|d| d.0 < self.px(18.0)).min_by(|a, b| a.0.total_cmp(&b.0)).map(|d| d.1).or_else(|| g.vanh_tai(pos, w, self.px(12.0))) }
+    /// Hai đầu của hình đang kéo. Kéo ngắn (ký hiệu vuông góc, vạch bằng nhau...) thì chỉ bắt điểm khi trúng sát, không hút đầu nét đi chỗ khác.
+    fn ngam(&self, pos: &[P], w0: P, now: P) -> (Snap, Snap) { let l = dist(w0, now) * self.v.zoom / self.s; let k = (l * 0.2).clamp(4.0, 16.0); (self.aim(pos, w0, self.px(k)), self.aim(pos, now, self.px(k))) }
+    fn aim(&self, pos: &[P], p: P, rad: f32) -> Snap { let g = &self.b.geo; match self.shape { t if t.oxy() => bangphan::oxy::bat(g, pos, p, self.px(18.0)).unwrap_or(Snap::New(K::Free, [0; 4], p)), T::Half => g.grid_snap(pos, p).unwrap_or(Snap::New(K::Free, [0; 4], p)), T::Axes => Snap::New(K::Free, [0; 4], p), t if t.solid() => Snap::New(K::Free, [0; 4], p), _ if !self.bat => Snap::New(K::Free, [0; 4], p), _ => g.snap(pos, p, rad) } }
     /// Nhấc bút trong chế độ đồ thị: kéo dài là kẻ, chạm là gạch bỏ một phía.
     fn plot_up(&mut self, pos: &[P], a: Snap, b: Snap, pa: P, now: P) {
         let mut g = (*self.b.geo).clone(); let pen = self.pen(); let short = dist(pa, now) < self.px(if self.shape == T::Half { 26.0 } else { 60.0 });
@@ -910,10 +918,10 @@ impl App {
         let g = self.b.geo.clone(); let Snap::At(id) = g.snap(pos, w, self.px(26.0)) else { self.note = "Chưa trúng điểm nào".into(); return Ok(()) };
         match self.shape {
             T::Name => { if g.n[id as usize].name != self.letter { let mut t = (*g).clone(); t.n[id as usize].name = self.letter; self.geo_commit(t); } let c = self.letter & 0x7f; if c != 0 { self.letter = self.letter & 0x80 | if c == b'Z' { b'A' } else { c + 1 }; } }
-            T::Trace => { if let Some(k) = self.trace.iter().position(|t| *t == id) { self.trace.remove(k); } else { self.trace.push(id); self.shape = T::Move; self.lock = true; self.note = "Di chuyển hình để vẽ vết của điểm".into(); } }
+            T::Trace => { if let Some(k) = self.trace.iter().position(|t| *t == id) { self.trace.remove(k); } else { self.trace.push(id); self.shape = T::Move; self.note = "Di chuyển hình để vẽ vết của điểm".into(); } }
             T::Locus => match g.driver(id) {
                 Some(d) => { let mut t = (*g).clone(); let l = t.push(K::Locus, [d, id, 0, 0], [0.0; 2], self.pen()); t.n[l as usize].line = self.geo_line(); self.geo_commit(t); }
-                None => { if !self.trace.contains(&id) { self.trace.push(id); } self.shape = T::Move; self.lock = true; self.note = "Hình chưa có điểm chuyển động. Di chuyển hình để vẽ vết".into(); }
+                None => { if !self.trace.contains(&id) { self.trace.push(id); } self.shape = T::Move; self.note = "Hình chưa có điểm chuyển động. Di chuyển hình để vẽ vết".into(); }
             },
             _ => {
                 let d = if matches!(g.n[id as usize].k, K::OnSeg | K::OnCirc | K::Rim) { Some(id) } else { g.driver(id) };
@@ -982,11 +990,12 @@ impl App {
             let (px, py) = self.pop_pos(); let (x, y) = (i.x - px, i.y - py);
             if x >= 0.0 && y >= 0.0 && x <= p.w && y <= p.h {
                 let Some(a) = self.pbtns.iter().find(|b| x >= b.r[0] && x < b.r[2] && y >= b.r[1] && y < b.r[3]).map(|b| b.a) else { return Ok(()) };
-                if matches!(a, Act::SizeBar | Act::FadeBar | Act::ThickBar) { self.drag = Drag::Slider(a); self.slide(a, i.x); return Ok(()); } return self.act(a);
+                if matches!(a, Act::SizeBar | Act::FadeBar | Act::ThickBar | Act::VolBar) { self.drag = Drag::Slider(a); self.slide(a, i.x); return Ok(()); } return self.act(a);
             }
+            let tieng = std::mem::take(&mut self.tieng) && !self.lab.pop && !self.xyz.pop; if tieng && self.btns.iter().any(|b| b.a == Act::Sound && i.x >= b.r[0] && i.x <= b.r[2] && i.y >= b.r[1] && i.y <= b.r[3]) { self.pop = None; self.dirty = true; return Ok(()); }
             self.pop = None; self.dirty = true; let lab = std::mem::take(&mut self.lab.pop); self.lab.dong = lab && i.y > self.bar.h && i.y <= self.top(); let xyz = std::mem::take(&mut self.xyz.pop); self.bar_dirty |= xyz; self.xyz.dong = xyz && i.y > self.bar.h && i.y <= self.top();
             // chạm ra bảng chỉ để đóng, không để lại chấm phấn
-            if i.y > self.bar.h && !self.lab.dong && !self.xyz.dong || self.btns.iter().any(|b| b.a == Act::Slot(self.cur as u8) && i.x >= b.r[0] && i.x <= b.r[2] && i.y >= b.r[1] && i.y <= b.r[3]) { return Ok(()); }
+            if i.y > self.bar.h && !self.lab.dong && !self.xyz.dong || !tieng && self.btns.iter().any(|b| b.a == Act::Slot(self.cur as u8) && i.x >= b.r[0] && i.x <= b.r[2] && i.y >= b.r[1] && i.y <= b.r[3]) { return Ok(()); }
         }
         if self.ui {
             let hit = |v: &[Btn], x: f32, y: f32| v.iter().find(|b| x >= b.r[0] && x <= b.r[2] && y >= b.r[1] && y <= b.r[3]).map(|b| b.a);
@@ -995,7 +1004,7 @@ impl App {
             if i.x < self.left() { self.drag = Drag::Side(i.y, self.side_y); self.hover = Some([i.x, i.y]); return Ok(()); }
             if i.y <= self.top() { return match hit(&self.sbtns, i.x - self.left(), i.y - self.bar.h) { Some(a) => self.act(a), None => Ok(()) }; }
         }
-        if self.cham_dem(&i) { return Ok(()); } if let Some(o) = self.cham_che(&i) { self.drag = Drag::Che(o); self.dirty = true; return Ok(()); }
+        if self.cd_cham(&i) { return Ok(()); } if self.cham_dem(&i) { return Ok(()); } if let Some(o) = self.cham_che(&i) { self.drag = Drag::Che(o); self.dirty = true; return Ok(()); }
         self.glide_y = 0.0; self.glide_f = 0.0; self.glide_t = 0;
         // chạm vào trang bên cạnh đang thấy trên màn thì viết luôn vào trang đó
         for _ in 0..4 { let y = self.world(i.x, i.y)[1]; if y > self.v.page_h + GAP * 0.5 && self.p + 1 < self.l.pages.len() { self.hop(true)?; } else if y < -GAP * 0.5 && self.p > 0 { self.hop(false)?; } else { break; } }
@@ -1019,14 +1028,16 @@ impl App {
             Tool::Oxy => self.oxy_down(w),
             Tool::Shape | Tool::Plot | Tool::Solid => {
                 let pos = self.b.geo.eval(); let rad = self.px(18.0);
+                // khối vừa vẽ: kéo đỉnh hay vành để đổi cỡ, kéo bên trong để xoay, không phải đổi công cụ
+                if let Some(k) = self.vua.filter(|&k| self.shape.solid() && self.b.geo.n.get(k as usize).is_some_and(|n| n.k == K::Base)) { let g = &self.b.geo; let id = self.tay_khoi(&pos, w).filter(|&i| g.space().base[i as usize] == k || g.n[i as usize].i[0] == k).or_else(|| (g.khoi_tai(&pos, w) == Some(k)).then_some(k)); if let Some(id) = id { self.keo_hinh(id, false, w); return Ok(()); } }
                 if self.shape == T::Move || self.shape == T::Spin {
-                    let g = &self.b.geo; let hit = if self.shape == T::Spin { g.solid_at(&pos, w).map(|k| (k, false)).or_else(|| bangphan::bieudo::cam(g, &pos, w, self.px(18.0))) } else if let Some(k) = bangphan::bieudo::cam(g, &pos, w, self.px(18.0)).filter(|k| !k.1) { Some(k) } else { match g.snap(&pos, w, self.px(24.0)) { Snap::At(k) => Some((k, false)), _ => g.seg_at(&pos, w, self.px(18.0)).or_else(|| g.circle_at(&pos, w, self.px(18.0))).or_else(|| g.solid_at(&pos, w).filter(|&k| dist(pos[k as usize], w) < self.px(160.0))).map(|k| (k, true)).or_else(|| bangphan::bieudo::cam(g, &pos, w, self.px(18.0))) } };
+                    let g = &self.b.geo; let hit = if self.shape == T::Spin { self.tay_khoi(&pos, w).or_else(|| g.solid_at(&pos, w)).map(|k| (k, false)).or_else(|| bangphan::bieudo::cam(g, &pos, w, self.px(18.0))) } else if let Some(k) = bangphan::bieudo::cam(g, &pos, w, self.px(18.0)).filter(|k| !k.1) { Some(k) } else { match g.snap(&pos, w, self.px(24.0)) { Snap::At(k) => Some((k, false)), _ => g.seg_at(&pos, w, self.px(18.0)).or_else(|| g.circle_at(&pos, w, self.px(18.0))).or_else(|| g.solid_at(&pos, w).filter(|&k| dist(pos[k as usize], w) < self.px(160.0))).map(|k| (k, true)).or_else(|| bangphan::bieudo::cam(g, &pos, w, self.px(18.0))) } };
                     if let Some((id, whole)) = hit { self.keo_hinh(id, whole, w); }
                 } else if matches!(self.shape, T::Trace | T::Locus | T::Run | T::Name) { self.locus_tap(&pos, w)?;
-                } else if self.shape.drags() { let a = self.aim(&pos, w, rad); let pa = self.b.geo.snap_pos(&pos, a); self.drag = Drag::Shape { a, pa, now: w }; }
+                } else if self.shape.drags() { self.drag = Drag::Shape { w0: w, now: w }; }
                 else {
                     let mut g = (*self.b.geo).clone(); let pen = self.pen(); let mut got = std::mem::take(&mut self.got); let had = got.len(); let ok = tap(&mut g, self.shape, w, if self.shape == T::Dot && !self.bat { 0.0 } else { rad }, self.geo_line(), pen, &mut got); self.got = got;
-                    if ok { self.geo_commit(g); if self.got.is_empty() && !self.lock && self.tool != Tool::Solid { self.set_tool(Tool::Pen)?; } } else { if had > 0 && self.got.is_empty() { self.note = "Chưa trúng, chọn lại từ đầu".into(); } else { self.note = format!("Chưa trúng. {}", hint(self.shape, self.got.len())); } }
+                    if ok { self.geo_commit(g); self.cd_xong(); } else { if had > 0 && self.got.is_empty() { self.note = "Chưa trúng, chọn lại từ đầu".into(); } else { self.note = format!("Chưa trúng. {}", hint(self.shape, self.got.len())); } }
                     self.hud_dirty = true;
                 }
             }
@@ -1102,22 +1113,22 @@ impl App {
         let ten = std::mem::take(&mut self.ten);
         if let Drag::Ink(..) = self.drag { self.ink_done()?; } else { match std::mem::replace(&mut self.drag, Drag::None) {
             Drag::None => return Ok(()),
-            Drag::Erase { off, on, at, .. } => if off.is_empty() { self.to_tay(at) } else { let r = self.b.commit_erase(off, on); self.redraw(&r); } Drag::Slider(_) => { save_slots(&self.slots); }
+            Drag::Erase { off, on, at, .. } => if off.is_empty() { self.to_tay(at) } else { let r = self.b.commit_erase(off, on); self.redraw(&r); } Drag::Slider(Act::VolBar) => self.tieng_luu(), Drag::Slider(_) => { save_slots(&self.slots); }
             Drag::To { g, id, item, trong, moved, .. } => self.to_up(g, id, item, trong, moved),
             Drag::Lab(a, b) => self.lab_up(a, b)?, Drag::Xyz(x, a, b) => self.xyz_up(x, a, b)?,
-            Drag::Space(a, b) => if (b - a).abs() > 4.0 { let r = self.b.insert_space(a, b - a); self.redraw(&r); self.g.drop_tiles(); if !self.lock { self.set_tool(Tool::Pen)?; } },
+            Drag::Space(a, b) => if (b - a).abs() > 4.0 { let r = self.b.insert_space(a, b - a); self.redraw(&r); self.g.drop_tiles(); },
             Drag::Lasso(v) => { let mut b = Rect::EMPTY; for p in &v { b.join(&Rect { x0: p[0], y0: p[1], x1: p[0], y1: p[1] }); } let small = b.x1 - b.x0 < self.px(8.0) && b.y1 - b.y0 < self.px(8.0); self.sel = if small { self.b.top_at(v[0], self.px(10.0)).into_iter().collect() } else { self.b.inside(&v) }; self.open_strip()?; }
             Drag::SelMove { from, now, scale } => { let x = self.sel_xf(from, now, scale); let ids = std::mem::take(&mut self.sel); self.unlift(&ids); if dist(from, now) > 1.0 { let (n, r) = self.b.transform(&ids, x, false, None); self.sel = n; self.redraw(&r); } else { self.sel = ids; } }
             Drag::Turn { c, a, .. } => { let ids = std::mem::take(&mut self.sel); self.unlift(&ids); if a.abs() > 0.003 { let (n, r) = self.b.xoay(&ids, c, a, &ten); self.sel = n; self.redraw(&r); } else { self.sel = ids; } }
             Drag::Truc { g0, g, dirty, moved, .. } => { let ids: Vec<u32> = g0.n.iter().zip(&dirty).filter(|(n, d)| **d && n.item != NONE && n.vis).map(|(n, _)| n.item).collect(); self.unlift(&ids); let mut op = Op::default(); self.ten_ha(&ten, moved.then_some((&g0, &g, &dirty)), &mut op); if moved { let r = self.b.set_geo(g, &dirty, op); self.redraw(&r); } }
             Drag::Mark(a, b) => self.khoanh(a, b)?, Drag::Che(_) => if self.d.che.is_some_and(|y| self.screen([0.0, y])[1] > self.g.h as f32 - self.hud.h - 6.0 * self.s) { self.d.che = None; self.bar_dirty = true; },
-            Drag::Shape { a, pa, now } => {
-                let pos = self.b.geo.eval(); let b = self.aim(&pos, now, self.px(18.0));
+            Drag::Shape { w0, now } => {
+                let pos = self.b.geo.eval(); let (a, b) = self.ngam(&pos, w0, now); let pa = self.b.geo.snap_pos(&pos, a);
                 if self.tool == Tool::Plot || self.shape == T::Axes { self.plot_up(&pos, a, b, pa, now); } else if self.tool == Tool::Oxy { self.oxy_up(a, b, pa, now); }
-                else if dist(pa, now) < self.px(14.0) { 
+                else if dist(w0, now) < self.px(if self.shape.solid() { 14.0 } else { 6.0 }) { 
                     // chạm vào một đoạn đã vẽ: đổi nét liền thành nét đứt hoặc ngược lại
                     let hit = if self.shape == T::Seg { self.b.geo.seg_at(&pos, now, self.px(16.0)) } else { None };
-                    if let Some(k) = hit { let mut g = (*self.b.geo).clone(); let w = self.geo_line(); g.flip(k, w, now); self.geo_commit(g); } else if self.shape.solid() { let mut g = (*self.b.geo).clone(); let f = |p: P| Snap::New(K::Free, [0; 4], p); make(&mut g, self.shape, f([now[0] - 230.0, now[1] - 230.0]), f([now[0] + 230.0, now[1] + 230.0]), 0, self.pen()); self.geo_commit(g); self.shape = T::Spin; self.bar_dirty = true; self.cursor(); } else { self.note = format!("{}: kéo dài hơn", hint(self.shape, 0)); } } else { let mut g = (*self.b.geo).clone(); make(&mut g, self.shape, a, b, self.geo_line(), self.pen()); self.geo_commit(g); if self.shape.solid() { self.shape = T::Spin; self.bar_dirty = true; self.cursor(); } else if !self.lock && self.tool != Tool::Solid { self.set_tool(Tool::Pen)?; } }
+                    if let Some(k) = hit { let mut g = (*self.b.geo).clone(); let w = self.geo_line(); g.flip(k, w, now); self.geo_commit(g); } else if self.shape.solid() { let mut g = (*self.b.geo).clone(); let f = |p: P| Snap::New(K::Free, [0; 4], p); make(&mut g, self.shape, f([now[0] - 230.0, now[1] - 230.0]), f([now[0] + 230.0, now[1] + 230.0]), 0, self.pen()); self.vua = g.n.iter().rposition(|n| n.k == K::Base).map(|i| i as u32); self.geo_commit(g); self.hud_dirty = true; } else { self.note = format!("{}: kéo dài hơn", hint(self.shape, 0)); } } else { let mut g = (*self.b.geo).clone(); make(&mut g, self.shape, a, b, self.geo_line(), self.pen()); if self.shape.solid() { self.vua = g.n.iter().rposition(|n| n.k == K::Base).map(|i| i as u32); } self.geo_commit(g); }
             }
             Drag::Geo { g0, mut g, mut dirty, moved, trail, run, id: vat, whole, from, .. } => {
                 if run.is_some() && self.run_hold { self.run_hold = false; self.ten = ten; self.drag = Drag::Geo { g0, g, dirty, moved, trail, run, id: self.run_id, whole: false, from: [0.0; 2] }; return Ok(()); }
@@ -1127,7 +1138,7 @@ impl App {
             Drag::Side(..) => if let Some(h) = self.hover.take() { let a = self.side_add.r; if h[1] >= a[1] && h[1] <= a[3] && h[0] >= a[0] { return self.act(Act::AddPage); } if let Some(p) = (0..self.l.pages.len()).find(|&p| { let r = self.thumb_rect(p); h[1] >= r[1] && h[1] <= r[3] }) { return self.act(Act::Page(p)); } },
             _ => {}
         } }
-        if self.bench.is_none() { self.flush(); self.thumb_dirty = true; self.last_edit = qpc(); } self.hud_dirty = true; self.dirty = true; Ok(())
+        self.cd_xong(); if self.bench.is_none() { self.flush(); self.thumb_dirty = true; self.last_edit = qpc(); } self.hud_dirty = true; self.dirty = true; Ok(())
     }
     unsafe fn event(&mut self, e: Ev) -> Result<()> {
         match e {
@@ -1180,7 +1191,7 @@ impl App {
 
     /// Bảng chọn bút: loại đầu bút, 30 màu, thanh trượt cỡ nét và thanh đậm.
     unsafe fn open_pop(&mut self) -> Result<()> {
-        self.lab.pop = false; self.xyz.pop = false;
+        self.lab.pop = false; self.xyz.pop = false; self.tieng = false;
         let s = self.s; self.pbtns.clear(); let mut add = |a, x: f32, y: f32, w: f32, h: f32| self.pbtns.push(Btn { r: [x * s, y * s, (x + w) * s, (y + h) * s], a, label: String::new() });
         for i in 0..5 { add(Act::Kind(i), 14.0 + 76.0 * i as f32, 14.0, 70.0, 62.0); }
         for i in 0..30 { add(Act::Color(i), 13.0 + 37.6 * (i % 10) as f32, 86.0 + 34.0 * (i / 10) as f32, 37.6, 34.0); }
@@ -1189,11 +1200,12 @@ impl App {
     }
     fn pop_pos(&self) -> (f32, f32) {
         if self.lab.pop { return self.lab_pop_pos(); } if self.xyz.pop { return self.xyz_pop_pos(); }
+        if self.tieng { let x = self.btns.iter().find(|b| b.a == Act::Sound).map_or(0.0, |b| b.r[0]) - 120.0 * self.s; return (x.min(self.g.w as f32 - 348.0 * self.s).max(6.0).floor(), (self.bar.h + 4.0 * self.s).floor()); }
         let x = self.btns.iter().find(|b| b.a == Act::Slot(self.cur as u8)).map_or(0.0, |b| b.r[0]) - 40.0 * self.s;
         (x.min(self.g.w as f32 - 410.0 * self.s).max(6.0).floor(), (self.bar.h + 4.0 * self.s).floor())
     }
     unsafe fn draw_pop(&mut self) -> Result<()> {
-        if self.lab.pop { return self.lab_draw(); } if self.xyz.pop { return self.xyz_draw(); }
+        if self.lab.pop { return self.lab_draw(); } if self.xyz.pop { return self.xyz_draw(); } if self.tieng { return self.tieng_ve(); }
         let Some(pan) = &self.pop else { return Ok(()) }; let s = self.s; let q = self.slots[self.cur];
         let (small, mid) = (self.g.font(11.0 * s, true)?, self.g.font(13.0 * s, false)?);
         self.g.draw(pan, |p| {
@@ -1228,9 +1240,33 @@ impl App {
         })?;
         self.pop_dirty = false; Ok(())
     }
+    // ---- bảng âm thanh ----
+    unsafe fn tieng_mo(&mut self) -> Result<()> {
+        if self.snd.is_none() { self.note = "Máy không có thiết bị phát âm thanh".into(); self.hud_dirty = true; return Ok(()); }
+        self.lab.pop = false; self.xyz.pop = false; self.tieng = true; let s = self.s; self.pbtns.clear(); let mut add = |a, x: f32, y: f32, w: f32, h: f32| self.pbtns.push(Btn { r: [x * s, y * s, (x + w) * s, (y + h) * s], a, label: String::new() });
+        add(Act::VolBar, 14.0, 12.0, 312.0, 48.0); for i in 0..3 { add(Act::Voice(i), 14.0 + 105.0 * i as f32, 72.0, 102.0, 30.0); } add(Act::Mute, 14.0, 112.0, 312.0, 30.0);
+        self.pop = Some(self.g.panel(340.0 * s, 154.0 * s)?); self.pop_dirty = true; self.dirty = true; Ok(())
+    }
+    unsafe fn tieng_ve(&mut self) -> Result<()> {
+        let (Some(pan), Some(q)) = (&self.pop, &self.snd) else { return Ok(()) }; let s = self.s; let (small, mid) = (self.g.font(12.0 * s, true)?, self.g.font(13.0 * s, false)?);
+        self.g.draw(pan, |p| {
+            p.round([0.0, 0.0, pan.w, pan.h], 4.0 * s, [0.72, 0.74, 0.77, 1.0]); p.round([1.0, 1.0, pan.w - 1.0, pan.h - 1.0], 3.5 * s, BAR);
+            for b in &self.pbtns { let r = b.r; match b.a {
+                Act::VolBar => { p.text("Âm lượng", &mid, [r[0], r[1] + 2.0 * s, r[2], r[3]], TXT); p.text(&if q.on { format!("{}%", q.vol) } else { "Tắt".into() }, &mid, [r[2] - 40.0 * s, r[1] + 2.0 * s, r[2], r[3]], SUB);
+                    let y = r[1] + 34.0 * s; let (a, b) = (r[0] + 8.0 * s, r[2] - 8.0 * s); let x = a + (b - a) * q.vol as f32 / 100.0; let c = if q.on { ACC } else { [0.6, 0.63, 0.68, 1.0] }; p.poly(&[[a, y], [b, y]], 3.0 * s, [0.78, 0.8, 0.83, 1.0]); p.poly(&[[a, y], [x, y]], 3.0 * s, c); p.dot(x, y, 8.0 * s, c); p.dot(x, y, 3.5 * s, [1.0; 4]); }
+                Act::Voice(k) => { let on = q.on && q.style == k; p.round(r, 3.0 * s, if on { SEL } else { [0.93, 0.935, 0.945, 1.0] }); p.text(["Tiếng gần", "Chỉ tiếng gõ", "Vang trong lớp"][k as usize], &small, r, if on { ACC } else { TXT }); }
+                _ => { p.round(r, 3.0 * s, [0.93, 0.935, 0.945, 1.0]); p.text(if q.on { "Tắt tiếng" } else { "Bật tiếng" }, &small, r, TXT); }
+            } }
+        })?;
+        self.pop_dirty = false; Ok(())
+    }
+    /// Lưu lựa chọn và phát thử một tiếng phấn.
+    fn tieng_luu(&mut self) { if let Some(q) = &self.snd { q.set(); let _ = std::fs::write(sound_conf(), format!("{} {} {} 2", q.on as u8, q.vol, q.style)); q.send(Cmd::Auto(self.slots[self.cur].feel.kind, 400.0)); } self.bar_dirty = true; }
     fn slide(&mut self, a: Act, x: f32) {
         let Some(b) = self.pbtns.iter().find(|b| b.a == a) else { return }; let s = self.s;
-        let t = ((x - self.pop_pos().0 - b.r[0] - 8.0 * s) / (b.r[2] - b.r[0] - 16.0 * s)).clamp(0.0, 1.0); let q = &mut self.slots[self.cur];
+        let t = ((x - self.pop_pos().0 - b.r[0] - 8.0 * s) / (b.r[2] - b.r[0] - 16.0 * s)).clamp(0.0, 1.0);
+        if a == Act::VolBar { if let Some(q) = &mut self.snd { q.vol = (t * 100.0).round() as u8; q.on = q.vol > 0; q.set(); } self.pop_dirty = true; self.bar_dirty = true; self.dirty = true; return; }
+         let q = &mut self.slots[self.cur];
         if a == Act::SizeBar { q.base = SIZE_MIN + (SIZE_MAX - SIZE_MIN) * t * t; } else if a == Act::FadeBar { q.color = tron(q.color, ((1.0 - t) * 7.0).round() as u8); } else { q.feel.contrast = (t * 20.0).round() / 20.0; }
         self.pop_dirty = true; self.bar_dirty = true; self.dirty = true;
     }
@@ -1353,7 +1389,7 @@ impl App {
         let v = self.v; let mut overs: Vec<Over> = vec![]; let mut imgs = vec![]; let shift = |x: Xf| View { ox: v.ox - x.d[0] * v.zoom, oy: v.oy - x.d[1] * v.zoom, zoom: v.zoom * x.k, page_h: v.page_h };
         let mut ring = None;
         match &self.drag {
-            Drag::Shape { a, now, .. } => { let old = &self.b.geo; let pos = old.eval(); let b = self.aim(&pos, *now, self.px(18.0)); let mut g = (**old).clone(); let n = g.n.len(); make(&mut g, self.shape, *a, b, self.geo_line(), self.pen()); Self::nodes(&g, |i| i >= n, v, &mut overs); if !matches!(b, Snap::New(K::Free, ..)) { ring = Some(old.snap_pos(&pos, b)); } }
+            Drag::Shape { w0, now, .. } => { let old = &self.b.geo; let pos = old.eval(); let (a, b) = self.ngam(&pos, *w0, *now); let mut g = (**old).clone(); let n = g.n.len(); make(&mut g, self.shape, a, b, self.geo_line(), self.pen()); Self::nodes(&g, |i| i >= n, v, &mut overs); if !matches!(b, Snap::New(K::Free, ..)) { ring = Some(old.snap_pos(&pos, b)); } }
             Drag::Lab(a, b) => { let q = self.pen(); overs.push((self.lab_segs(*a, *b), q.color, q.feel.kind, v)); }
             Drag::Geo { g0, g, dirty, trail, .. } => { self.ten_anh(g0, g, dirty, &mut overs); let pen = self.pen(); for (_, t) in trail { if t.len() > 1 { let pts: Vec<Pt> = t.iter().map(|q| Pt { x: q[0], y: q[1], p: 0.5 }).collect(); overs.push((stroke_from(&pts, (pen.base * 0.7).max(1.0), Feel { direction: false, ..pen.feel }), pen.color, pen.feel.kind, v)); } } Self::nodes(g, |i| dirty[i], v, &mut overs) }
             Drag::SelMove { from, now, scale } => { let w = shift(self.sel_xf(*from, *now, *scale)); let (g, im) = self.groups(self.sel.iter().copied()); overs.extend(g.into_iter().map(|q| (q.0, q.1, q.2, w))); imgs.extend(im.into_iter().map(|q| (q.0, q.1, w))); }
@@ -1370,12 +1406,13 @@ impl App {
         if self.ui && !bench {
             if let Some(p) = &self.side { ps.push(p.at(0.0, self.bar.h)); for (i, q) in self.l.pages.iter().enumerate() { let r = self.thumb_rect(i); if r[3] > self.bar.h && r[1] < self.g.h as f32 { if let Some(t) = self.thumbs.get(&q.0) { ps.push((t.srv.clone(), r)); } } } }
             if let Some(p) = &self.strip { ps.push(p.at(self.left(), self.bar.h)); }
+            if let Some(p) = self.cd_anh() { ps.push(p); }
             ps.push(self.bar.at(0.0, 0.0)); ps.push(self.hud.at(0.0, self.g.h as f32 - self.hud.h));
         }
         let mut smp: Vec<Over> = vec![]; let flat = View { ox: 0.0, oy: 0.0, zoom: 1.0, page_h: 1e6 };
         if let Some(p) = &self.pop {
             let (x, y) = self.pop_pos(); let s = self.s; ps.push(p.at(x, y)); let q = self.slots[self.cur];
-            if self.lab.pop { let (v, c, k) = self.lab_sample(x, y); smp.push((v, c, k, flat)); } else if !self.xyz.pop {
+            if self.lab.pop { let (v, c, k) = self.lab_sample(x, y); smp.push((v, c, k, flat)); } else if !self.xyz.pop && !self.tieng {
             for k in 0..5u8 { let mut t = q; t.dash = 0; t.feel.kind = k; t.base = if k == MARKER { 7.0 } else { 3.2 }; let x0 = x + (24.0 + 76.0 * k as f32) * s; smp.push((sample(&t, x0, x0 + 50.0 * s, y + 34.0 * s, 9.0 * s, s), mau_so(q.color), k, flat)); }
             smp.push((sample(&q, x + 44.0 * s, x + 358.0 * s, y + 457.0 * s, 13.0 * s, v.zoom), q.color, q.feel.kind, flat)); }
         }
@@ -1496,7 +1533,7 @@ pub unsafe fn run() -> Result<()> {
         entry: None, typed: Default::default(), load: Loader::new(hwnd), bad: vec![], thumb_ok: vec![], asked: vec![], lesson: 0, board_pdf: !std::fs::read_to_string(pdf_conf()).is_ok_and(|t| t.trim() == "giay"), pdf: None, edge: false, letter: b'A', bat: !std::fs::read_to_string(bat_conf()).is_ok_and(|t| t.trim() == "tat"), tip: std::fs::read_to_string(tip_conf()).ok().and_then(|t| t.trim().parse().ok()).filter(|k| *k < 3).unwrap_or(0), trace: vec![], run_id: 0, run_hold: false,
         hwnd, g, b: Board::default(), v: View { ox: 0.0, oy: 0.0, zoom: 1.0, page_h: PAGE_H0 }, freq: fr as f64, hz: refresh(hwnd), s: GetDpiForWindow(hwnd).max(96) as f32 / 96.0,
         want: None, exp: None, tex: load_tex(), l: Lesson::default(), p: 0, saver: None, stale: vec![], glide_y: 0.0, glide_f: 0.0, glide_t: 0, thumbs: Default::default(), thumb_dirty: false, last_edit: 0,
-        tool: Tool::Pen, lock: false, shape: T::Seg, line: 0, got: vec![], erase: 0, lasso: true, sel: vec![], ten: vec![], clip: vec![], clip_seq: 0, gear: Gear { ruler: None, pro: None, comp: None }, laser: vec![], hover: None,
+        tool: Tool::Pen, vua: None, tieng: false, cd: Default::default(), shape: T::Seg, line: 0, got: vec![], erase: 0, lasso: true, sel: vec![], ten: vec![], clip: vec![], clip_seq: 0, gear: Gear { ruler: None, pro: None, comp: None }, laser: vec![], hover: None,
         slots: load_slots(), cur: 1, pop: None, pbtns: vec![], pop_dirty: false, drag: Drag::None,
         btns: vec![], seps: vec![], bar, hud, strip: None, sbtns: vec![], side: None, side_on: true, side_y: 0.0, side_add: Btn { r: [0.0; 4], a: Act::AddPage, label: String::new() },
         msg: None, ui: true, bar_dirty: true, hud_dirty: true, hud_t: 0, stats: false, note: String::new(),
