@@ -7,7 +7,11 @@
 #[cfg(windows)]
 fn main() {
     // app sập thì để lại lý do thay vì tắt im lặng
-    std::panic::set_hook(Box::new(|i| { if bangphan::mopdf::QUIET.with(|q| q.get()) { return; } let t = format!("{i}"); if let Ok(p) = std::env::current_exe() { let _ = std::fs::write(p.with_file_name("loi.txt"), &t); } app::fatal(&t); }));
+    let chinh = std::thread::current().id();
+    std::panic::set_hook(Box::new(move |i| { if bangphan::mopdf::QUIET.with(|q| q.get()) { return; } let t = format!("{i}"); app::ghi_loi(&t);
+        // luồng ghi file cần chút thời gian để ghi nốt nét cuối
+        if std::thread::current().id() == chinh { std::thread::sleep(std::time::Duration::from_millis(600)); if app::mo_lai() { std::process::exit(1); } }
+        app::fatal(&t); }));
     if let Err(e) = unsafe { app::run() } { app::fatal(&e.message()); } }
 #[cfg(not(windows))]
 fn main() { eprintln!("Trang thử này chỉ chạy trên Windows."); }
