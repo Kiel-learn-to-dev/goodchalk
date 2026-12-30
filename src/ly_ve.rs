@@ -108,7 +108,7 @@ pub fn so_lieu(l: usize, v: &[f32]) -> Vec<String> {
         20 => { let (t, w) = (0.5 * v[3] * (v[0] / 100.0).powi(2), 0.5 * v[3] * (v[2] / 100.0).powi(2)); vec![format!("x = {} cm;  Wđ = {} mJ;  Wt = {} mJ;  W = {} mJ", viet(v[0], 2), nl(w - t, w), nl(t, w), nl(w, w))] }
         21 => vec![format!("A = {} cm;  T = {} s;  sau mỗi chu kì biên độ giảm {}%", g(v[1]), g(v[2]), viet(v[5], 0))],
         24 => vec![format!("f₀ = {} Hz;  f = {} Hz{}", c(v[0]), c(v[2]), if (v[2] - v[0]).abs() < 0.05 { ": cộng hưởng" } else { "" })],
-        _ => { let i = v[3] / (v[0] + v[4]); vec![format!("U = E − Ir = {} V;  I = E/(R + r) = {} A", g(v[0] * i), g(i)), format!("E = {} V;  r = {} Ω;  R = {} Ω", c(v[3]), c(v[4]), c(v[0]))] }
+        _ => { let i = v[3] / (v[0] + v[4]); vec![format!("U = E − Ir = {} V;  I = E/(R + r) = {} A", g(v[0] * i), g(i)), format!("E = {} V;  r = {} Ω;  R = {} Ω", viet(v[3], 2), viet(v[4], 2), viet(v[0], 2))] }
     }
 }
 /// Năng lượng ra mJ; động năng, thế năng, cơ năng làm tròn như nhau.
