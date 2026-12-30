@@ -227,6 +227,12 @@ fn rows_of(e: Vec<El>, maxw: f32, hang: f32) -> Vec<Row> {
 }
 fn stack(rows: Vec<Row>, pitch: f32, center: bool, maxw: f32) -> Bx { let mut b = Bx::default(); let mut y = 0.0; let mut pd = 0.0; for (k, r) in rows.into_iter().enumerate() { if k > 0 { y += pitch.max(pd + r.a + pitch * 0.12); } pd = r.d; let dx = if center { (maxw - r.w) / 2.0 } else { 0.0 }; for (x, c) in r.v { b.put(c, x + dx, y); } } b }
 
+/// Dàn một dòng LaTeX (chữ thường lẫn `$...$`): các đường bút, bề rộng, phần cao trên và sâu dưới dòng kẻ. Gốc ở đầu dòng kẻ.
+pub fn dong_tex(src: &str, z: f32) -> (Vec<Line>, f32, f32, f32) {
+    let d = tex::parse(src); let mut img = |_: &str| None; let mut c = Ctx { s: z, rng: Rng(0x2F6E2B), img: &mut img, lost: 0 }; let mut o = Bx::default();
+    for b in &d.b { if let Bl::P { ins, .. } = b { let x = c.inline(ins, z); o.next(x, 0.0); } } (o.ink.into_iter().map(|i| i.l).collect(), o.w, o.a, o.d)
+}
+
 /// Một nét phấn từ đường đã dàn: kéo xuống thì đậm hơn, hai đầu thon nhẹ.
 pub fn ink(l: &[[f32; 2]], base: f32, feel: Feel, out: &mut Vec<Seg>) {
     let k = 0.55 * feel.contrast; let n = l.len(); if n < 2 { return; }

@@ -9,6 +9,7 @@ Nghe thử tiếng phấn: `cargo run --release --example nghe_thu -- thu-muc` g
 - `src/lib.rs`: nét, bảng, hoàn tác, chọn, tẩy đoạn, chèn khoảng trống, con trỏ viên phấn (không phụ thuộc Windows)
 - `src/geo.rs`: hình sống, mỗi điểm nhớ quan hệ với điểm khác; nét dựng bằng đúng cây bút đang chọn
 - `src/khong_gian.rs`: hình khối, góc nhìn, phần khuất, thiết diện
+- `src/oxyz.rs`: xét thấy, khuất chung cho khối, mặt phẳng, đường thẳng; hệ tọa độ Oxyz và các vật trên đó
 - `src/bpt.rs`: đọc hệ bất phương trình bậc nhất hai ẩn; phần gạch miền nằm trong `src/geo.rs`
 - `src/mopdf.rs`, `src/tai.rs`: mở PDF, chuyển giấy trắng thành bảng xanh, tải trang ở luồng riêng; `src/go_chu.rs`: ô gõ chữ
 - `src/store.rs`: file bài `.bang`, nhật ký ghi nối có mã kiểm từng bản ghi; đứt giữa chừng chỉ mất bản ghi cuối, hỏng một chỗ chỉ mất chỗ đó. Soát file: `cargo run --example kiem -- bai.bang`
@@ -23,6 +24,7 @@ Nghe thử tiếng phấn: `cargo run --release --example nghe_thu -- thu-muc` g
 - `src/chu.rs`, `src/chu.txt`: chữ viết tay một nét, có đủ dấu tiếng Việt và ký hiệu Toán (giấy phép ở `src/chu-GIAY-PHEP.txt`)
 - `src/de.rs`: chép đề lên bảng bằng cây bút đang chọn, chừa dòng giữa các câu, thêm bớt dòng
 - `src/oxy.rs`: phương pháp tọa độ trong mặt phẳng (vectơ, đường thẳng, đường tròn, ba đường conic, góc, khoảng cách), các nút `K::Loc`, `K::Conic`, `K::Oxy`, `K::Nhan` có cha là hệ trục; `src/oxy_doc.rs` đọc ô nhập từng dòng; `src/oxy_ui.rs` là hàng nút. Xem thử không cần Windows: `cargo run --example xem_oxy -- /tmp`
+- `src/oxyz_lenh.rs`: phương pháp tọa độ trong không gian: đọc ô nhập, tính và viết lời giải, 30 bài mẫu; `src/oxyz_ui.rs` là hàng nút Oxyz. Các nút hình Oxyz trong `geo.rs` mang mã từ 48. Xem thử không cần Windows: `cargo run --release --example soat_xyz -- /tmp`
 - `src/pdf.rs`: lưu bài thành PDF nền bảng hoặc nền trắng. Xem thử không cần Windows: `cargo run --example xem_de -- de-mau.tex ra.svg`
 - `src/hinhmau.rs`, `src/mau.rs`: kho 176 hình Lý, Hóa vẽ bằng nét phấn; thêm hình mới là thêm một dòng trong `mau.rs`
 - `src/hoa.rs`: phương trình hóa học tự cân bằng, hàng số mol, khối lượng mol (`M CuSO4`), cấu hình electron (`e Fe`)

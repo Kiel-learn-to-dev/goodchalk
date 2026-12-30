@@ -52,7 +52,7 @@ fn geo(g: &Geo, uid: u32, map: impl Fn(u32) -> u32) -> Vec<u8> {
 fn read_geo(r: &mut Rd) -> Option<Geo> {
     let n = r.u32()?; let mut g = Geo::default();
     for me in 0..n {
-        let k = *KS.get(r.u8()? as usize)?; let i = [r.u32()?, r.u32()?, r.u32()?, r.u32()?]; let f = [r.f()?, r.f()?]; let color = r.u8()?; let base = r.f()?; let feel = Feel { contrast: r.f()?, direction: r.u8()? != 0, kind: r.u8()? };
+        let k = K::from_code(r.u8()?)?; let i = [r.u32()?, r.u32()?, r.u32()?, r.u32()?]; let f = [r.f()?, r.f()?]; let color = r.u8()?; let base = r.f()?; let feel = Feel { contrast: r.f()?, direction: r.u8()? != 0, kind: r.u8()? };
         let nd = Node { k, i, f, pen: Pen { color, base, feel }, line: r.u8()?, name: r.u8()?, vis: r.u8()? != 0, item: r.u32()? };
         if Geo::deps(&nd).iter().any(|d| *d >= me) || color >= 30 || feel.kind > 4 { return None; } g.n.push(nd);
     }
@@ -178,13 +178,13 @@ mod tests {
         for at in (full.len() / 3..full.len() * 2 / 3).step_by(97) { let mut d = full.clone(); d[at] ^= 0x55; let (q, ok, _) = Lesson::parse(&d).unwrap(); assert!(q.hurt); assert_eq!(ok, d.len()); let m = look(&q).iter().map(|p| p.1.len()).sum::<usize>(); assert!(m + 1 >= n, "{m} {n}"); let again = Lesson::parse(&q.full()).unwrap().0; assert!(!again.hurt); assert_eq!(look(&again), look(&q)); }
     }
     #[test] fn random_construction_never_breaks_the_file() {
-        use crate::khong_gian::*; const ALL: [T; 47] = [T::Seg, T::Circle, T::Tri, T::Iso, T::Equi, T::RightTri, T::Square, T::Rect, T::Rhomb, T::Para, T::Trap, T::Hexa, T::Circle3, T::Tangent, T::Perp, T::Parallel, T::Mid, T::Alt, T::Med, T::Bis, T::InC, T::OutC, T::MarkR, T::MarkA, T::MarkE, T::Axes, T::Half, T::Dot, T::Pyr3, T::Pyr4, T::Pyr3P, T::Pyr4P, T::Tetra, T::Prism, T::Box, T::Cube, T::Cone, T::Cyl, T::Ball, T::Cut, T::Drop, T::Flip, T::Cut, T::Cut, T::Dot, T::Seg, T::Perp];
+        use crate::khong_gian::*; const ALL: [T; 50] = [T::Seg, T::Circle, T::Tri, T::Iso, T::Equi, T::RightTri, T::Square, T::Rect, T::Rhomb, T::Para, T::Trap, T::Hexa, T::Circle3, T::Tangent, T::Perp, T::Parallel, T::Mid, T::Alt, T::Med, T::Bis, T::InC, T::OutC, T::MarkR, T::MarkA, T::MarkE, T::Axes, T::Half, T::Dot, T::Pyr3, T::Pyr4, T::Pyr3P, T::Pyr4P, T::Tetra, T::Prism, T::Box, T::Cube, T::Cone, T::Cyl, T::Ball, T::Cut, T::Drop, T::Flip, T::Cut, T::Cut, T::Dot, T::Seg, T::Perp, T::Plane, T::Plane, T::Plane];
         let pen = Pen { color: 1, base: 2.0, feel: Feel { contrast: 0.2, direction: false, kind: 0 } }; let mut x = 77u64; let mut r = |n: u32| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x >> 20) as u32 % n };
         for _ in 0..60 {
             let mut l = Lesson::default(); let b = &mut l.pages[0].1; let mut got = vec![]; let mut p = |r: &mut dyn FnMut(u32) -> u32, g: &Geo| -> [f32; 2] { let q = g.eval(); if !q.is_empty() && r(3) > 0 { let k = q[r(q.len() as u32) as usize]; if k[0].is_finite() { return [k[0] + r(9) as f32 - 4.0, k[1] + r(9) as f32 - 4.0]; } } [r(2400) as f32, r(1800) as f32] };
             for _ in 0..40 {
                 let mut g = (*b.geo).clone(); let old = g.clone(); let t = ALL[r(ALL.len() as u32) as usize]; let (u, w) = (p(&mut r, &g), p(&mut r, &g));
-                match r(10) { 0 => { if b.undo().is_empty() { b.redo(); } continue; } 1 => { let v: Vec<u32> = (0..b.strokes.len() as u32).filter(|i| b.strokes[*i as usize].alive).collect(); if !v.is_empty() { let i = v[r(v.len() as u32) as usize]; b.delete(&[i]); } got.clear(); continue; }
+                match r(10) { 0 => { if b.undo().is_empty() { b.redo(); } got.clear(); continue; } 1 => { let v: Vec<u32> = (0..b.strokes.len() as u32).filter(|i| b.strokes[*i as usize].alive).collect(); if !v.is_empty() { let i = v[r(v.len() as u32) as usize]; b.delete(&[i]); } got.clear(); continue; }
                     2 | 3 if !g.n.is_empty() => { let id = r(g.n.len() as u32); if g.n[id as usize].k.is_point() || g.n[id as usize].k == K::Base { let s = g.drag(id, u, [w[0] - 900.0, w[1] - 700.0]); let d = g.affected(&s); b.set_geo(g, &d, Op::default()); } continue; }
                     4 => { let v: Vec<u32> = (0..b.strokes.len() as u32).filter(|i| b.strokes[*i as usize].alive).collect(); if !v.is_empty() { let i = v[r(v.len() as u32) as usize]; b.transform(&[i], Xf { k: 0.7 + r(8) as f32 * 0.1, d: [3.0, -5.0] }, false, None); } got.clear(); continue; } _ => {} }
                 if t.drags() { got.clear(); let q = g.eval(); let f = |s: [f32; 2]| if t == T::Half { g.grid_snap(&q, s) } else { Some(g.snap(&q, s, 18.0)) }; let (Some(a), Some(c)) = (f(u), f(w)) else { continue }; make(&mut g, t, a, c, 0, pen); if t == T::Half { if let Some(h) = g.n.iter().position(|n| n.k == K::Half) { strike(&mut g, h as u32, 1.0, 0, pen); } } } else { tap(&mut g, t, u, 18.0, 0, pen, &mut got); if got.iter().any(|i| *i as usize >= g.n.len()) { got.clear(); } }

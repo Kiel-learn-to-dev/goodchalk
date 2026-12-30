@@ -2,7 +2,7 @@
 use bangphan::{geo::NONE, Board, Rect, Seg, PAGE_W};
 use bangphan::{face, unit};
 use std::collections::HashMap;
-use windows::core::{s, w, Interface, Result, PCSTR};
+use windows::core::{s, w, Interface, Result, PCSTR, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::{Common::*, *};
 use windows::Win32::Graphics::Direct3D::{Fxc::*, *};
@@ -51,7 +51,7 @@ pub struct Gpu {
     segb: ID3D11Buffer, seg_cap: usize, seg_len: usize,
     tile_mask: Tex, wet: Option<Tex>, tail: Option<Tex>, wet_drawn: usize, wet_view: Option<View>,
     tiles: HashMap<(i32, i32), Tile>, pool: Vec<Tex>, tile_key: (f32, f32), frame: u64,
-    pub d2: ID2D1DeviceContext, dw: IDWriteFactory, wic: IWICImagingFactory, imgs: HashMap<u32, Img>, missed: std::cell::Cell<bool>,
+    pub d2: ID2D1DeviceContext, dw: IDWriteFactory, toan: std::cell::Cell<Option<PCWSTR>>, wic: IWICImagingFactory, imgs: HashMap<u32, Img>, missed: std::cell::Cell<bool>,
 }
 
 fn sv(b: &ID3DBlob) -> &[u8] { unsafe { std::slice::from_raw_parts(b.GetBufferPointer() as *const u8, b.GetBufferSize()) } }
@@ -160,7 +160,7 @@ impl Gpu {
             segb: buffer(&dev, seg_cap * 32, D3D11_BIND_VERTEX_BUFFER, false)?, seg_cap, seg_len: 0, tile_mask: tex(&dev, TILE, TILE, DXGI_FORMAT_R8G8_UNORM)?,
             dev, ctx, swap, wait, adapter, back: None, w, h, vs_seg: vs_seg.unwrap(), vs_quad: vs_quad.unwrap(), ps_seg, ps_board, ps_ink, ps_copy, ps_img, layout: layout.unwrap(),
             rast: rast.unwrap(), grain: gs.unwrap(), samp: samp.unwrap(), wet: None, tail: None, wet_drawn: 0, wet_view: None,
-            sheets: HashMap::new(), sheet: u32::MAX, tiles: HashMap::new(), pool: vec![], tile_key: (0.0, 0.0), frame: 0, d2, dw: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?, missed: Default::default(), wic: CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?, imgs: HashMap::new(),
+            sheets: HashMap::new(), sheet: u32::MAX, tiles: HashMap::new(), pool: vec![], tile_key: (0.0, 0.0), frame: 0, d2, toan: Default::default(), dw: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?, missed: Default::default(), wic: CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?, imgs: HashMap::new(),
         };
         g.size_targets()?;
         Ok(g)
@@ -424,9 +424,11 @@ impl Gpu {
         Ok(f)
     }
     /// Chữ trong công thức, có chân, chữ biến thì nghiêng.
-    pub unsafe fn font_toan(&self, size: f32, it: bool) -> Result<IDWriteTextFormat> { self.dw.CreateTextFormat(w!("Cambria"), None, DWRITE_FONT_WEIGHT_NORMAL, if it { DWRITE_FONT_STYLE_ITALIC } else { DWRITE_FONT_STYLE_NORMAL }, DWRITE_FONT_STRETCH_NORMAL, size, w!("vi-vn")) }
+    pub unsafe fn font_toan(&self, size: f32, it: bool) -> Result<IDWriteTextFormat> { let co = |t: PCWSTR| { let mut c = None; let (mut i, mut ok) = (0, windows::core::BOOL(0)); self.dw.GetSystemFontCollection(&mut c, false).is_ok() && c.is_some_and(|c| c.FindFamilyName(t, &mut i, &mut ok).is_ok()) && ok.as_bool() };
+        // máy thiếu Cambria thì dùng phông khác, không để app dừng
+        let ten = self.toan.get().unwrap_or_else(|| { let t = [w!("Cambria"), w!("Times New Roman")].into_iter().find(|t| co(*t)).unwrap_or(w!("Segoe UI")); self.toan.set(Some(t)); t }); self.dw.CreateTextFormat(ten, None, DWRITE_FONT_WEIGHT_NORMAL, if it { DWRITE_FONT_STYLE_ITALIC } else { DWRITE_FONT_STYLE_NORMAL }, DWRITE_FONT_STRETCH_NORMAL, size, w!("vi-vn")) }
     /// Từ mép trên của dòng tới chân chữ.
-    pub unsafe fn chan(&self, f: &IDWriteTextFormat) -> Result<f32> { let l = self.dw.CreateTextLayout(&[120], f, 1e5, 100.0)?; let (mut m, mut n) = ([DWRITE_LINE_METRICS::default()], 0); l.GetLineMetrics(Some(&mut m), &mut n)?; Ok(m[0].baseline) }
+    pub unsafe fn chan(&self, f: &IDWriteTextFormat) -> Result<f32> { let l = self.dw.CreateTextLayout(&[120], f, 1e5, 100.0)?; let (mut m, mut n) = ([DWRITE_LINE_METRICS::default()], 0); Ok(if l.GetLineMetrics(Some(&mut m), &mut n).is_ok() { m[0].baseline } else { f.GetFontSize() * 0.95 }) }
     /// Bề rộng một dòng chữ, kể cả dấu cách ở cuối.
     pub unsafe fn measure(&self, t: &str, f: &IDWriteTextFormat) -> Result<f32> { let v: Vec<u16> = t.encode_utf16().collect(); let l = self.dw.CreateTextLayout(&v, f, 1e5, 100.0)?; let mut m = DWRITE_TEXT_METRICS::default(); l.GetMetrics(&mut m)?; Ok(m.widthIncludingTrailingWhitespace) }
     pub unsafe fn draw(&self, p: &Panel, f: impl FnOnce(&Paint)) -> Result<()> {
