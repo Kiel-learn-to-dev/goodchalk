@@ -229,12 +229,23 @@ fn o_kin(s: &[(u32, P, P)]) -> Vec<(Vec<P>, Vec<u32>)> {
 #[derive(Clone)]
 struct Vach { a: P, b: P, dai: bool, tay: bool, n: Option<[(u32, u8); 2]>, ax: u32, ch: u32 }
 fn gap(v: &[P], eps: f32, o: &mut Vec<P>) { if v.len() > 2 { let (a, b) = (v[0], v[v.len() - 1]); let (k, e) = (1..v.len() - 1).map(|i| (i, dist_seg(v[i], a, b))).max_by(|x, y| x.1.total_cmp(&y.1)).unwrap(); if e > eps { gap(&v[..=k], eps, o); gap(&v[k..], eps, o); return; } } o.push(v[v.len() - 1]); }
+/// Viết tay hay lượn ở đỉnh góc: các khúc ngắn nằm giữa hai cạnh dài thì thay bằng giao điểm của hai cạnh đó.
+fn bo_tron(q: &mut Vec<P>) {
+    let mut i = 1; while i + 2 < q.len() {
+        let l0 = dist(q[i - 1], q[i]); let (mut t, mut kq) = (0.0, None);
+        for j in i + 1..q.len() - 1 { t += dist(q[j - 1], q[j]); let l1 = dist(q[j], q[j + 1]); if t > 110.0 || t > 0.6 * l0 { break; } if t > 0.6 * l1 { continue; }
+            let re = |k: usize| cross(sub(q[k], q[k - 1]), sub(q[k + 1], q[k])); if (i..=j).any(|k| re(k) * re(i) <= 0.0) { break; } let (u, v) = (sub(q[i], q[i - 1]), sub(q[j], q[j + 1])); let x = cross_pt(q[i - 1], q[i], q[j], q[j + 1]);
+            // hai cạnh phải thật sự gặp nhau ở phía đỉnh, không quá xa chỗ lượn
+            if co(x) && dot(sub(x, q[i]), u) >= -0.01 && dot(sub(x, q[j]), v) >= -0.01 && dist(x, q[i]).max(dist(x, q[j])) < 1.5 * t + 10.0 { kq = Some((j, x)); } break; }
+        if let Some((j, x)) = kq { q[i] = x; q.drain(i + 1..=j); } i += 1;
+    }
+}
 fn vach(b: &Board, r: &Rect, pos: &[P]) -> Vec<Vach> {
     let g = &*b.geo; let nut: HashMap<u32, u32> = g.n.iter().enumerate().filter(|(_, n)| n.vis && n.item != NONE).map(|(i, n)| (n.item, i as u32)).collect(); let mut ids = vec![]; b.query(r, &mut ids); let mut o = vec![]; let mut ch = 0;
     for i in ids { let s = &b.strokes[i as usize]; if s.img != NONE || s.kind >= MARKER || s.count == 0 { continue; } let mut ax = NONE;
         if let Some(&k) = nut.get(&i) { let n = &g.n[k as usize]; let p = |k: usize| pos[n.i[k] as usize]; ax = g.axes_of(k); let mut put = |a: P, b: P, dai, n| if co(a) && co(b) && dist(a, b) > 1.0 { o.push(Vach { a, b, dai, tay: false, n: Some(n), ax, ch: NONE }) };
             match n.k { K::Seg => { put(p(0), p(1), false, [(n.i[0], 0), (n.i[1], 0)]); continue; } K::Half => { put(p(1), p(2), true, [(n.i[1], 0), (n.i[2], 0)]); continue; } K::Axes => { let q = pos[k as usize]; put(q, [q[0] + 55.0, q[1]], true, [(k, 0), (k, 1)]); put(q, [q[0], q[1] - 55.0], true, [(k, 0), (k, 2)]); continue; } K::Circle | K::Conic | K::Locus | K::Round => continue, q if !chan(q) => continue, _ => {} } }
-        for v in chuoi(b.net(i)) { let l: f32 = v.windows(2).map(|w| dist(w[0], w[1])).sum(); if v.len() < 2 || l < 40.0 { continue; } let mut q = vec![v[0]]; gap(&v, 2.5 + 0.014 * l.min(900.0), &mut q); let re = |i: usize| { let (x, y) = (sub(q[i], q[i - 1]), sub(q[i + 1], q[i])); cross(x, y).atan2(dot(x, y)).abs() };
+        for v in chuoi(b.net(i)) { let l: f32 = v.windows(2).map(|w| dist(w[0], w[1])).sum(); if v.len() < 2 || l < 40.0 { continue; } let mut q = vec![v[0]]; gap(&v, 2.5 + 0.014 * l.min(900.0), &mut q); bo_tron(&mut q); let re = |i: usize| { let (x, y) = (sub(q[i], q[i - 1]), sub(q[i + 1], q[i])); cross(x, y).atan2(dot(x, y)).abs() };
             // gãy đều và nhẹ là đường cong, không phải các cạnh
             if q.len() > 4 && (1..q.len() - 1).all(|i| re(i) < 0.95) { continue; } ch += 1; for w in q.windows(2) { if dist(w[0], w[1]) > 30.0 { o.push(Vach { a: w[0], b: w[1], dai: false, tay: true, n: None, ax, ch }); } } } }
     o.truncate(500); o
@@ -265,6 +276,12 @@ fn goc_song(g0: &Geo, pos: &[P], o: P, x: (&Vach, P), y: (&Vach, P), r: f32, pen
     let canh = |n: [u32; 2], u: P, dai: bool| { let f = |i: u32| dot(sub(po[i as usize], q), u); let (x, y) = (f(n[0]), f(n[1])); if !dai { let k = if x > y { n[0] } else { n[1] }; (k, 0) } else if x.abs() > y.abs() { (n[0], if x > 0.0 { 1 } else { 2 }) } else { (n[1], if y > 0.0 { 1 } else { 2 }) } };
     let ((i, s), (j, t)) = (canh(a, x.1, x.0.dai), canh(b, y.1, y.0.dai)); let k = g.push(K::To, [i, v, j, NONE], [r, (s + 4 * t) as f32], pen); let mut out = vec![]; build(&g, k, &g.eval(), &mut out); (!out.is_empty()).then_some((g, k))
 }
+/// Phần tô có sẵn ở đúng góc mà nút `id` vừa tô.
+pub fn trung(g: &Geo, id: u32) -> Option<u32> {
+    if g.n[id as usize].item != NONE { return Some(id); }
+    let pos = g.eval(); let sp = g.has_space().then(|| g.space()); let q = quat(g, id, &pos, sp.as_ref())?; let u = |a: P| { let l = len(a).max(1e-6); [a[0] / l, a[1] / l] }; let gan = |a: P, b: P| dist(u(a), u(b)) < 0.05;
+    (0..g.n.len() as u32).find(|&i| i != id && la_goc(&g.n[i as usize]) && g.n[i as usize].vis && g.n[i as usize].item != NONE && quat(g, i, &pos, sp.as_ref()).is_some_and(|k| dist(k.o, q.o) < 6.0 && (gan(k.a, q.a) && gan(k.b, q.b) || gan(k.a, q.b) && gan(k.b, q.a))))
+}
 /// Phần tô nằm ngay dưới `p`, nhỏ nhất trước: vật và nút của nó.
 pub fn duoi(b: &Board, p: P) -> Vec<(u32, Option<u32>)> {
     let mut v = b.hit(p[0], p[1], 0.8); v.retain(|i| b.strokes[*i as usize].kind == TO); let s = |i: &u32| { let r = b.strokes[*i as usize].bbox; (r.x1 - r.x0) * (r.y1 - r.y0) }; v.sort_by(|x, y| s(x).total_cmp(&s(y))); v.into_iter().map(|i| (i, b.node_of(i))).collect()
@@ -291,6 +308,9 @@ mod tests {
         let mut g = (*b.geo).clone(); let r = g.drag(1, [1200.0, 1500.0], [0.0; 2]); let d = g.affected(&r); assert!(d[k as usize]); b.set_geo(g, &d, Op::default()); let t = std::f32::consts::FRAC_PI_2 + (600.0f32 / 800.0).atan(); gan(s_nut(&b, k), 66.0 * 66.0 * t / 2.0, 0.12);
         // mỗi góc của tam giác đều nhận, bấm ra ngoài thì không
         let j = goc(&mut b, [1100.0, 1350.0]).unwrap(); assert_eq!(b.geo.n[j as usize].i[1], 1); assert!(to_goc(&b, [300.0, 960.0], R, 66.0, PEN).is_none());
+    }
+    #[test] fn rounded_handwritten_corner_uses_both_edges() {
+        let mut b = Board::default(); let mut v = vec![[700.0, 200.0]]; for i in 0..=8 { let t = (180.0 - 11.25 * i as f32).to_radians(); v.push([735.0 + 35.0 * t.cos(), 665.0 + 35.0 * t.sin()]); } v.push([1150.0, 700.0]); muc(&mut b, &v); let k = goc(&mut b, [750.0, 650.0]).unwrap(); let o = b.geo.eval()[b.geo.n[k as usize].i[1] as usize]; assert!(dist(o, [700.0, 700.0]) < 20.0, "{o:?}"); gan(s_nut(&b, k), 66.0 * 66.0 * std::f32::consts::FRAC_PI_4, 0.2);
     }
     #[test] fn crossing_lines_give_four_angles() {
         let mut b = hinh(&[[300.0, 300.0], [900.0, 900.0], [300.0, 900.0], [900.0, 300.0]], &[(0, 1), (2, 3)]); let v: Vec<u32> = [[600.0, 540.0], [660.0, 600.0], [600.0, 660.0], [540.0, 600.0]].iter().map(|w| goc(&mut b, *w).unwrap()).collect(); for k in &v { assert_eq!(b.geo.n[b.geo.n[*k as usize].i[1] as usize].k, K::Inter); } assert_eq!(b.strokes.iter().filter(|s| s.alive && s.kind == TO).count(), 4);
