@@ -6,7 +6,7 @@ use crate::{chuando, dienhoa, nhiethoa, tocdo};
 
 /// `vat[0]` là nét hình, `vat[1]` là chữ trên hình, sau đó mỗi dòng lời giải một vật. Góc trên trái của cả khối là gốc tọa độ.
 pub struct Ra { pub vat: Vec<Vec<Seg>>, pub nhac: String }
-pub struct Bai { pub ten: &'static str, pub mau: &'static str, pub nhac: &'static str, ve: fn(&Nhap, Pen) -> Result<Ra, String> }
+pub struct Bai { pub ten: &'static str, pub mau: &'static str, pub nhac: &'static str, pub(crate) ve: fn(&Nhap, Pen) -> Result<Ra, String> }
 
 pub const BAI: [Bai; 14] = [
     Bai { ten: "Biến thiên enthalpy", mau: "CH4(g) + 2O2(g) -> CO2(g) + 2H2O(l)\nΔH:", nhac: "ΔH để trống: tính theo enthalpy tạo thành. Sửa số liệu: CH4(g): −74,6", ve: nhiethoa::enthalpy },
@@ -25,9 +25,12 @@ pub const BAI: [Bai; 14] = [
     Bai { ten: "Đường chuẩn độ", mau: "HCl: 0,1 M 20 mL\nNaOH: 0,1 M\nChỉ thị: phenolphthalein", nhac: "Dòng 1: dung dịch trong bình tam giác. Dòng 2: dung dịch trên buret", ve: chuando::ve },
 ];
 
+/// Từ số này trở đi là các bài của nhóm "Nguyên tử, liên kết" trong `lienket`.
+pub const LIEN_KET: usize = 100;
+pub fn bai(k: usize) -> Option<&'static Bai> { if k >= LIEN_KET { crate::lienket::BAI.get(k - LIEN_KET) } else { BAI.get(k) } }
 /// Dựng bài thứ `k` từ chữ trong ô nhập, góc trên trái ở gốc tọa độ.
 pub fn dung(k: usize, t: &str, pen: Pen) -> Result<Ra, String> {
-    let b = BAI.get(k).ok_or("Không có bài này")?;
+    let b = bai(k).ok_or("Không có bài này")?;
     let pen = Pen { base: pen.base.min(6.0), ..pen };
     let mut r = (b.ve)(&Nhap::doc(t)?, pen)?;
     let Some(k) = r.vat.iter().filter(|v| !v.is_empty()).map(|v| khung(v)).reduce(|mut a, b| { a.join(&b); a }) else { return Err("Chưa nhập".into()) };
@@ -116,6 +119,7 @@ pub struct Ban { pub net: But, pub chu: But, dong: Vec<Vec<Seg>>, pen: Pen, /// 
 impl Ban {
     pub fn moi(pen: Pen) -> Ban { Ban { net: But::new(pen, true), chu: But::new(pen, true), dong: vec![], pen, y: 0.0 } }
     pub fn ke(&mut self, v: &[P]) { self.net.net(v, 1.0, 0); }
+    pub fn cham(&mut self, p: P, r: f32) { self.net.cham(p, r); }
     pub fn manh(&mut self, v: &[P]) { self.net.net(v, 0.6, 0); }
     pub fn dut(&mut self, v: &[P]) { self.net.net(v, 0.6, 1); }
     pub fn mui(&mut self, a: P, b: P, w: f32) { self.net.net(&[a, b], w, 0); let t = (a[1] - b[1]).atan2(a[0] - b[0]); let k = (11.0 + self.pen.base * 1.4).min((a[0] - b[0]).hypot(a[1] - b[1]) * 0.45); for s in [0.42f32, -0.42] { self.net.net(&[b, [b[0] + k * (t + s).cos(), b[1] + k * (t + s).sin()]], w, 0); } }

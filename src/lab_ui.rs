@@ -1,7 +1,7 @@
 //! Nút Hóa và nút Lý, dùng chung một bộ: bảng chọn hình, đặt hình lên bảng, gõ phương trình và tên chất.
 //! Là mô-đun con của `app` nên dùng thẳng trạng thái của App. Phần dựng nét nằm ở `hinhmau`, `mau`, `hoa`, `huuco`.
 use super::{ly_ui::KEO, *};
-use bangphan::{dongphan::{self, Loai}, ly, lewis, nguyento, oxihoa, hinhmau::{self, Dat}, hoa, hopchat::{self, Cach, LOP}, huuco::Kieu, mau::{MAU, NHOM}, phanung, phuc};
+use bangphan::{dongphan::{self, Loai}, ly, lewis, nguyento, oxihoa, hinhmau::{self, Dat}, hoa, hopchat::{self, Cach, LOP}, huuco::Kieu, lienket, mau::{MAU, NHOM}, phanung, phuc};
 
 #[derive(Clone, PartialEq)]
 pub enum Pick { Trong, Mau(usize), /// tên chất, SMILES hoặc công thức phức chất, kèm tên để ghi dưới hình
@@ -12,11 +12,11 @@ pub enum Pick { Trong, Mau(usize), /// tên chất, SMILES hoặc công thức p
 pub struct Lab { pub tab: u8, khac: u8, pub pick: Pick, kieu: Kieu, vong: bool, long: bool, giu: bool, pub pop: bool, pub dong: bool, nho: Vec<Seg>, mut_: Vec<(u32, u32, P)>, /// đang nhập gì ở ô phương trình, và lấy gì từ bảng tuần hoàn
     go: u8, lay: u8, /// hình Lý đang làm việc (trang, nút) và các cờ cho hình mới
     pub ly: Option<(u32, u32)>, pub co: u32, /// thẻ chất đang mở, viết cả phương trình, ghi tên dưới hình
-    lop: usize, pt: bool, ten: bool, /// công thức đang tìm đồng phân, kết quả, loại chất đang mở
+    lop: usize, ct_the: usize, pt: bool, ten: bool, /// công thức đang tìm đồng phân, kết quả, loại chất đang mở
     ct: String, dp: Vec<(String, Vec<(String, String)>)>, cau: Vec<usize>, dl: usize, ghi_chu: String, /// bài Năng lượng, điện hóa đang nhập, và chữ nhập lần trước của từng bài
     bai: usize, bai_cu: std::collections::HashMap<usize, String> }
 impl Lab { pub fn la_lewis(&self) -> bool { self.go == 4 } }
-impl Default for Lab { fn default() -> Self { Lab { tab: 0, khac: 2, pick: Pick::Trong, kieu: Kieu::Gon, vong: true, long: true, giu: false, pop: false, dong: false, nho: vec![], mut_: vec![], go: 0, lay: 0, ly: None, co: ly::SO_LIEU, lop: 0, pt: false, ten: false, ct: String::new(), dp: vec![], cau: vec![], dl: 0, ghi_chu: String::new(), bai: 0, bai_cu: Default::default() } } }
+impl Default for Lab { fn default() -> Self { Lab { tab: 0, khac: 2, pick: Pick::Trong, kieu: Kieu::Gon, vong: true, long: true, giu: false, pop: false, dong: false, nho: vec![], mut_: vec![], go: 0, lay: 0, ly: None, co: ly::SO_LIEU, lop: 0, ct_the: 0, pt: false, ten: false, ct: String::new(), dp: vec![], cau: vec![], dl: 0, ghi_chu: String::new(), bai: 0, bai_cu: Default::default() } } }
 
 /// Trang các chất nằm sau các nhóm hình; polymer và phức chất là hai thẻ cuối của trang này. `DPHAN`: tìm đồng phân.
 const VONG: u8 = NHOM.len() as u8; const DPHAN: u8 = 30; const POLI: usize = LOP.len(); const PHUC: usize = POLI + 1;
@@ -26,9 +26,11 @@ fn la_chat(tab: u8) -> bool { matches!(tab, VONG | DPHAN) }
 const BTH: u8 = 20;
 /// Nhóm Năng lượng, điện hóa: chọn hình thì mở ô nhập số liệu.
 const PU: u8 = 21;
+/// Nhóm Nguyên tử, liên kết: hai thẻ là bài nhập số liệu (`lienket`), thẻ cuối là phân tử và tinh thể xoay được (`phantu`).
+pub const CT: u8 = 22; const CT_THE: [&str; 3] = ["Nguyên tử, bán kính", "Liên kết, lai hóa", "Phân tử, tinh thể xoay được"]; const CT_CAT: usize = 9;
 /// Các nhóm ở hàng nút của Hóa và của Lý: số nhóm, tên ngắn, bề rộng (số âm: có vạch ngăn phía trước).
 /// Thêm nhóm mới thì thêm một dòng vào đúng môn, không thêm nút lên hàng trên cùng.
-const HOA: &[(u8, &str, f32)] = &[(0, "Dụng cụ Hóa", 76.0), (1, "Thí nghiệm", 66.0), (BTH, "Bảng tuần hoàn", 66.0), (VONG, "Hữu cơ, phức chất", -78.0), (DPHAN, "Đồng phân", 66.0), (PU, "Năng lượng, điện hóa", -78.0)];
+const HOA: &[(u8, &str, f32)] = &[(0, "Dụng cụ Hóa", 76.0), (1, "Thí nghiệm", 66.0), (BTH, "Bảng tuần hoàn", 66.0), (CT, "Nguyên tử, liên kết", 78.0), (VONG, "Hữu cơ, phức chất", -78.0), (DPHAN, "Đồng phân", 66.0), (PU, "Năng lượng, điện hóa", -78.0)];
 const LY: &[(u8, &str, f32)] = &[(2, "Cơ học", 60.0), (3, "Mạch điện", 66.0), (4, "Điện từ", 60.0), (5, "Quang, sóng", 76.0), (6, "Nhiệt, hạt nhân", 94.0), (KEO, "Hình kéo được", -86.0)];
 /// Các nút riêng của phần hữu cơ; số nhỏ hơn là thẻ trong bảng chọn.
 const PT: u8 = 100; const TEN: u8 = 101; const HET: u8 = 102; const TIM: u8 = 103;
@@ -53,6 +55,7 @@ pub unsafe fn icon(a: Act, l: &dyn Fn(&[P]), o: &dyn Fn(f32, f32, f32)) {
         Act::LabHuu(PT) => { l(&[[1., 7.], [6., 7.]]); l(&[[8., 7.], [19., 7.]]); l(&[[15.5, 4.], [19., 7.], [15.5, 10.]]); l(&[[3., 15.5], [17., 15.5]]); }
         Act::LabHuu(TEN) => { l(&[[10., 2.], [15., 5.], [15., 10.], [10., 13.], [5., 10.], [5., 5.], [10., 2.]]); l(&[[3., 17.5], [17., 17.5]]); }
         Act::Lab(PU) => { l(&[[2., 2.], [2., 18.], [18.5, 18.]]); l(&[[4., 11.], [6.5, 11.], [8., 8.], [9.5, 4.5], [10.8, 4.5], [12.3, 8.], [13.8, 13.], [15., 15.], [18., 15.]]); }
+        Act::Lab(CT) => { o(6., 10., 3.4); o(14., 10., 3.4); let bau = |x: f32| (0..=20).map(|i| { let q = i as f32 / 20.0 * std::f32::consts::TAU; [x + 2.2 * q.sin(), 10.0 - 7.5 * q.cos()] }).collect::<Vec<P>>(); l(&bau(10.0)); }
         Act::Lab(KEO) => { l(&[[1., 10.], [19., 10.]]); l(&[[7., 2.], [7., 18.]]); l(&[[5., 4.], [7., 2.], [9., 4.]]); l(&[[5., 16.], [7., 18.], [9., 16.]]); l(&[[1., 5.], [7., 5.], [13., 14.]]); o(15., 15.5, 2.6); }
         Act::LyLam(0) => { l(&[[2., 4.], [18., 4.]]); l(&[[2., 9.], [13., 9.]]); l(&[[2., 14.], [16., 14.]]); }
         Act::LyLam(1) => { l(&[[2., 5.], [18., 5.], [18., 15.], [2., 15.], [2., 5.]]); l(&[[6., 8.], [6., 12.]]); l(&[[10., 8.7], [15., 8.7]]); l(&[[10., 11.3], [15., 11.3]]); }
@@ -81,8 +84,8 @@ pub unsafe fn icon(a: Act, l: &dyn Fn(&[P]), o: &dyn Fn(f32, f32, f32)) {
 impl App {
     pub(super) fn lab_strip(&self, add: &mut dyn FnMut(Act, &str, f32)) {
         for &(t, ten, w) in if self.tool == Tool::Ly { LY } else { HOA } { add(Act::Lab(t), ten, w); }
-        if self.ly_dang() { return self.ly_strip(add); }
-        add(Act::LabGiu, "Đặt nhiều lần", -78.0); if self.tool == Tool::Ly { return; }
+        if self.ly_dang() { self.ly_strip(add); if self.tool == Tool::Ly { return; } }
+        else { add(Act::LabGiu, "Đặt nhiều lần", -78.0); } if self.tool == Tool::Ly { return; }
         add(Act::LabGo(0), "Nhập PTHH", -72.0); add(Act::LabGo(2), "Thăng bằng e", 80.0); add(Act::LabGo(3), "Ion rút gọn", 72.0); add(Act::LabGo(4), "Lewis", 54.0); add(Act::LabGo(1), "Nhập tên chất", 78.0);
         if self.lab.tab == BTH { for (i, (t, w)) in [("Ô nguyên tố", -74.0), ("Cấu hình e", 68.0), ("Ô orbital", 62.0), ("Mô hình nguyên tử", 104.0)].into_iter().enumerate() { add(Act::LabNt(i as u8), t, w); } }
         else if la_chat(self.lab.tab) {
@@ -110,15 +113,17 @@ impl App {
     pub(super) unsafe fn lab_act(&mut self, a: Act) -> Result<()> {
         let dong = std::mem::take(&mut self.lab.dong);
         match a {
-            Act::Lab(t) => { let same = self.lab.tab == t; if (self.lab.tab == KEO) != (t == KEO) { self.lab.pick = Pick::Trong; } self.lab.tab = t; self.open_strip()?; if t == DPHAN && self.lab.dp.is_empty() { return self.lab_hoi(); } if !(same && dong) { self.lab_pop()?; } }
+            Act::Lab(t) => { let same = self.lab.tab == t; if matches!(self.lab.tab, KEO | CT) != matches!(t, KEO | CT) { self.lab.pick = Pick::Trong; } self.lab.tab = t; self.open_strip()?; if t == DPHAN && self.lab.dp.is_empty() { return self.lab_hoi(); } if !(same && dong) { self.lab_pop()?; } }
             Act::LabNt(k) => { self.lab.lay = k; if dong { self.lab_pop()?; } }
             Act::LabPick(i) if self.lab.tab == PU => return self.pu_hoi(i as usize),
+            Act::LabPick(i) if self.lab.tab == CT => { let i = i as usize; let Some(b) = lienket::BAI.get(i) else { self.lab.pick = Pick::Ly(ly::PHAN_TU + i - lienket::BAI.len()); self.pop = None; return self.lab_again() }; let k = phanung::LIEN_KET + i;
+                if !b.mau.is_empty() { return self.pu_hoi(k); } self.pop = None; self.lab.bai = k; if let Some(e) = self.pu_ve("")? { self.note = e; self.hud_dirty = true; } return Ok(()); }
             Act::LabPick(i) => { self.lab.pick = if self.lab.tab == BTH { Pick::Nt(i as usize) } else if self.lab.tab == KEO { Pick::Ly(i as usize) } else if la_chat(self.lab.tab) { let Some((t, s)) = self.lab_ds().into_iter().nth(i as usize) else { return Ok(()) }; Pick::Chat(s, t) } else { Pick::Mau(i as usize) }; self.pop = None; }
             Act::LabHuu(PT) => { self.lab.pt = !self.lab.pt; if dong { self.lab_pop()?; } }
             Act::LabHuu(TEN) => { self.lab.ten = !self.lab.ten; if dong { self.lab_pop()?; } }
             Act::LabHuu(HET) => return self.lab_het(),
             Act::LabHuu(TIM) => return self.lab_hoi(),
-            Act::LabHuu(k) => { if self.lab.tab == DPHAN { self.lab.dl = k as usize; self.lab.pick = Pick::Trong; self.lab_dem(); } else { self.lab.lop = k as usize; self.open_strip()?; } self.lab_pop()?; self.hud_dirty = true; return Ok(()); }
+            Act::LabHuu(k) => { if self.lab.tab == DPHAN { self.lab.dl = k as usize; self.lab.pick = Pick::Trong; self.lab_dem(); } else if self.lab.tab == CT { self.lab.ct_the = k as usize; } else { self.lab.lop = k as usize; self.open_strip()?; } self.lab_pop()?; self.hud_dirty = true; return Ok(()); }
             Act::LabKieu(k) => { self.lab.kieu = [Kieu::Khung, Kieu::Gon, Kieu::Du][k as usize % 3]; if dong { self.lab_pop()?; } }
             Act::LabVong => { self.lab.vong = !self.lab.vong; if dong { self.lab_pop()?; } }
             Act::LabLong => { self.lab.long = !self.lab.long; if dong { self.lab_pop()?; } }
@@ -135,9 +140,10 @@ impl App {
         if !self.ui { return Ok(()); } if self.lab.tab == BTH { return self.lab_bang(); }
         let s = self.s; let chat = la_chat(self.lab.tab); let q = Pen { base: 1.25 * s, feel: Feel { kind: 0, direction: false, contrast: 0.0 }, ..self.pen() }; let maxw = (self.g.w as f32 - self.left()) / s - 28.0;
         // thẻ nhóm ở đầu bảng: nhóm chất hữu cơ, hoặc các loại đồng phân
-        let mut the: Vec<(u8, String)> = match self.lab.tab { VONG => LOP.iter().copied().chain(["Polymer", "Phức chất"]).enumerate().map(|(k, t)| (k as u8, t.into())).collect(), DPHAN => self.lab.dp.iter().enumerate().map(|(k, l)| (k as u8, format!("{} ({})", l.0, l.1.len()))).collect(), _ => vec![] };
+        let mut the: Vec<(u8, String)> = match self.lab.tab { VONG => LOP.iter().copied().chain(["Polymer", "Phức chất"]).enumerate().map(|(k, t)| (k as u8, t.into())).collect(), CT => CT_THE.iter().enumerate().map(|(k, t)| (k as u8, t.to_string())).collect(), DPHAN => self.lab.dp.iter().enumerate().map(|(k, l)| (k as u8, format!("{} ({})", l.0, l.1.len()))).collect(), _ => vec![] };
         if self.lab.tab == DPHAN { the.push((HET, "Đặt tất cả".into())); the.push((TIM, "Nhập công thức khác".into())); } let mut ot = vec![]; let (mut x, mut y0) = (8.0, 8.0); for (k, t) in the { let w = t.chars().count() as f32 * 6.6 + 20.0; if x + w > maxw.max(300.0) { x = 8.0; y0 += 30.0; } ot.push(Btn { r: [x * s, y0 * s, (x + w) * s, (y0 + 26.0) * s], a: Act::LabHuu(k), label: t }); x += w + 4.0; } let hdau = if ot.is_empty() { 0.0 } else { y0 + 26.0 }; let rdau = ot.iter().map(|b| b.r[2] / s).fold(0.0, f32::max);
-        let c = Cach { pt: false, ..self.lab_cach() }; let ds: Vec<(u16, String, Option<Vec<Seg>>)> = if chat { self.lab_ds().into_iter().enumerate().map(|(i, (t, k))| (i as u16, if self.the(PHUC) { let d = phuc::dep(&k); if t.is_empty() { d } else { format!("{t}-{d}") } } else { t }, Some(hopchat::ve(&k, c, Pen { base: 3.0, ..q }).unwrap_or_default()))).collect() } else { trong(self.lab.tab).into_iter().map(|i| { let l = i as usize; if self.lab.tab == PU { let b = &phanung::BAI[l]; (i, b.ten.to_string(), Some(phanung::dung(l, b.mau, Pen { base: 3.0, ..q }).ok().and_then(|r| r.vat.into_iter().next()).unwrap_or_default())) } else if self.lab.tab == KEO { (i, ly::HINH[l].ten.to_string(), Some(bangphan::ly_ve::ve(l, &ly::mac_dinh(l), 0, Pen { base: 3.0, ..q }))) } else { (i, MAU[l].ten.to_string(), None) } }).collect() };
+        let c = Cach { pt: false, ..self.lab_cach() }; let ds: Vec<(u16, String, Option<Vec<Seg>>)> = if chat { self.lab_ds().into_iter().enumerate().map(|(i, (t, k))| (i as u16, if self.the(PHUC) { let d = phuc::dep(&k); if t.is_empty() { d } else { format!("{t}-{d}") } } else { t }, Some(hopchat::ve(&k, c, Pen { base: 3.0, ..q }).unwrap_or_default()))).collect() } else { let q3 = Pen { base: 3.0, ..q }; let n = lienket::BAI.len(); let o = if self.lab.tab == CT { match self.lab.ct_the { 0 => 0..CT_CAT, 1 => CT_CAT..n, _ => n..n + ly::HINH.len() - ly::PHAN_TU }.map(|i| i as u16).collect() } else { trong(self.lab.tab) };
+            o.into_iter().map(|i| { let l = i as usize; if self.lab.tab == CT && l >= n { let l = l - n + ly::PHAN_TU; (i, ly::HINH[l].ten.to_string(), Some(bangphan::ly_ve::ve(l, &ly::mac_dinh(l), 0, q3))) } else if matches!(self.lab.tab, PU | CT) { let l = if self.lab.tab == CT { l + phanung::LIEN_KET } else { l }; let Some(b) = phanung::bai(l) else { return (i, String::new(), None) }; (i, b.ten.to_string(), Some(phanung::dung(l, b.mau, Pen { base: 3.0, ..q }).ok().and_then(|r| r.vat.into_iter().next()).unwrap_or_default())) } else if self.lab.tab == KEO { (i, ly::HINH[l].ten.to_string(), Some(bangphan::ly_ve::ve(l, &ly::mac_dinh(l), 0, Pen { base: 3.0, ..q }))) } else { (i, MAU[l].ten.to_string(), None) } }).collect() };
         let maxh = (self.g.h as f32 - self.top() - self.hud.h) / s - 24.0 - hdau; let (mut w, mut h, n0) = if ds.len() < 30 { (134.0f32, 108.0, 6) } else { (100.0, 82.0, 8) };
         // tên dài thì ô rộng hơn
         if chat { let dai = ds.iter().map(|d| d.1.chars().count()).max().unwrap_or(0) as f32; w = w.max((dai * 6.2 + 8.0).min(190.0)); } let hep = if chat { (w * 0.8).max(70.0) } else { 70.0 };
@@ -209,7 +215,7 @@ impl App {
         self.g.draw(pan, |p| {
             p.round([0.0, 0.0, pan.w, pan.h], 4.0 * s, [0.72, 0.74, 0.77, 1.0]); p.round([1.0, 1.0, pan.w - 1.0, pan.h - 1.0], 3.5 * s, BAR);
             for b in &self.pbtns { let r = b.r; let on = match (&self.lab.pick, b.a) { (Pick::Mau(k), Act::LabPick(i)) => !la_chat(self.lab.tab) && *k == i as usize, (Pick::Chat(k, _), Act::LabPick(i)) => la_chat(self.lab.tab) && ds.get(i as usize).is_some_and(|d| d.1 == *k), _ => false };
-                if let Act::LabHuu(k) = b.a { let on = k as usize == if self.lab.tab == DPHAN { self.lab.dl } else { self.lab.lop }; p.round(r, 4.0 * s, if on { SEL } else { LINE }); if !on { p.round([r[0] + 1.0, r[1] + 1.0, r[2] - 1.0, r[3] - 1.0], 3.5 * s, BAR); } p.text(&b.label, &small, [r[0], r[1] + 5.0 * s, r[2], r[3]], if on || k >= HET { ACC } else { TXT }); continue; }
+                if let Act::LabHuu(k) = b.a { let on = k as usize == if self.lab.tab == DPHAN { self.lab.dl } else if self.lab.tab == CT { self.lab.ct_the } else { self.lab.lop }; p.round(r, 4.0 * s, if on { SEL } else { LINE }); if !on { p.round([r[0] + 1.0, r[1] + 1.0, r[2] - 1.0, r[3] - 1.0], 3.5 * s, BAR); } p.text(&b.label, &small, [r[0], r[1] + 5.0 * s, r[2], r[3]], if on || k >= HET { ACC } else { TXT }); continue; }
                 if on { p.round([r[0] - 1.0 * s, r[1] - 1.0 * s, r[2] + 1.0 * s, r[3] + 1.0 * s], 3.0 * s, SEL); } p.round([r[0] + s, r[1] + s, r[2] - s, r[3] - 16.0 * s], 2.0 * s, unit(face().board));
                 p.text(&b.label, &small, [r[0] - 12.0 * s, r[3] - 16.0 * s, r[2] + 12.0 * s, r[3]], if on { ACC } else { TXT }); }
         })?;
@@ -257,7 +263,7 @@ impl App {
         if y + h > e - 10.0 || !free(y) { y = self.b.strokes.iter().filter(see).map(|s| s.bbox.y1).fold(0.0, f32::max) + 34.0; if y + h > e - 10.0 { self.glide_y = (y - 160.0) * self.v.zoom - self.v.oy - self.top(); } } [x, y]
     }
     /// Mở ô nhập của một bài, giữ lại số liệu đã nhập lần trước.
-    unsafe fn pu_hoi(&mut self, i: usize) -> Result<()> { let Some(b) = phanung::BAI.get(i) else { return Ok(()) }; self.pop = None; self.lab.bai = i; let t = self.lab.bai_cu.get(&i).cloned().unwrap_or_else(|| b.mau.into()); self.ask(Ask::PhanUng, b.ten, b.nhac, &t) }
+    unsafe fn pu_hoi(&mut self, i: usize) -> Result<()> { let Some(b) = phanung::bai(i) else { return Ok(()) }; self.pop = None; self.lab.bai = i; let t = self.lab.bai_cu.get(&i).cloned().unwrap_or_else(|| if lewis::noi_doi() { b.mau.replace("cho - nhận", "nối đôi") } else { b.mau.into() }); self.ask(Ask::PhanUng, b.ten, b.nhac, &t) }
     /// Dựng bài vào chỗ trống trên bảng: hình, chữ và từng dòng lời giải là các vật riêng, hoàn tác một lần.
     unsafe fn pu_ve(&mut self, t: &str) -> Result<Option<String>> {
         let i = self.lab.bai; let mut ra = match phanung::dung(i, t, self.pen()) { Ok(r) => r, Err(e) => return Ok(Some(e)) }; self.lab.bai_cu.insert(i, t.into());

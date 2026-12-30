@@ -36,6 +36,7 @@ Nghe thử tiếng phấn: `cargo run --release --example nghe_thu -- thu-muc` g
 - `src/hopchat.rs`: các nhóm chất, đường dạng vòng, chất béo, peptide, polymer kèm phương trình tổng hợp
 - `src/phuc.rs`: phức chất từ công thức `[Cu(NH3)4]2+`, dạng hình học lấy theo bảng, chưa có trong bảng thì báo lỗi
 - `src/phanung.rs`: các bài Năng lượng, điện hóa (danh sách `BAI`, đọc ô nhập, viết lời giải); phần tính ở `src/nhiethoa.rs` (enthalpy, năng lượng hoạt hóa), `src/tocdo.rs` (tốc độ, cân bằng), `src/dienhoa.rs` (pin, điện phân), `src/chuando.rs` (đường chuẩn độ). Xem thử không cần Windows: `cargo run --release --example soat_phanung -- /tmp`
+- `src/lienket.rs`: các bài Nguyên tử, liên kết (danh sách `BAI`, chạy chung ô nhập với `phanung.rs`); `src/bankinh.rs`: số liệu bán kính, năng lượng ion hóa, kèm nguồn; `src/orbital.rs`: orbital, lai hóa, xen phủ; `src/phantu.rs`: phân tử và mạng tinh thể xoay được (là các hình từ số `ly::PHAN_TU` trong `ly.rs`). Xem thử không cần Windows: `cargo run --example soat_lienket -- thu-muc`
 - `src/lab_ui.rs`: nút Hóa và nút Lý (phím K, Y): bảng chọn, đặt hình, ô gõ. Xem trước cả kho: `cargo run --release --example soat_hinh -- thu-muc`
 - `src/ly.rs`: 26 hình Lý kéo được, mỗi hình là một dòng số đo trong bảng `HINH` (số thứ tự ghi trong file bài nên chỉ thêm vào cuối); `src/ly_ve.rs`: công thức và nét vẽ; `src/ly_ui.rs`: nhóm "Hình kéo được" trong nút Lý. Xem thử không cần Windows: `cargo run --example soat_ly -- thu-muc`
 - `src/gpu.rs`, `src/shader.hlsl`: ô mực giữ sẵn, vân phấn, ảnh

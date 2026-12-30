@@ -62,6 +62,9 @@ fn vsepr(p: &Pt, ten: &str) -> Option<String> {
     let goc = match ten { "H2O" => "104,5°", "NH3" => "107°", "CH4" | "CCl4" | "NH4+" | "CF4" | "SiH4" | "SiCl4" | "SO42-" => "109,5°", "CO2" | "BeCl2" | "CS2" | "HCN" | "BeH2" | "N2O" => "180°", "BF3" | "BCl3" | "SO3" | "CO32-" | "NO3-" => "120°", "SF6" | "XeF4" => "90°", "PCl5" => "90° và 120°", _ => "" };
     Some(format!("AX{}{}: dạng {dang}{}", chi(n), if m > 0 { format!("E{}", chi(m)) } else { String::new() }, if goc.is_empty() { String::new() } else { format!(", góc liên kết {goc}") }))
 }
+/// Dòng dạng hình học của một chất đã có công thức Lewis.
+#[cfg(test)]
+pub(crate) fn hinh_hoc(s: &str) -> Option<String> { vsepr(&doc(tim(s).ok()?), s) }
 fn chi(n: usize) -> String { if n < 2 { String::new() } else { "₀₁₂₃₄₅₆₇₈₉".chars().nth(n).unwrap().to_string() } }
 
 /// Công thức electron, công thức Lewis, rồi dòng hình học phân tử.

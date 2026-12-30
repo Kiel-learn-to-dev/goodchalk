@@ -10,7 +10,7 @@ pub mod oxyz; pub mod oxyz_lenh;
 pub mod mopdf; pub mod pdf; pub mod sound;
 pub mod store;
 pub mod telex; pub mod ten; pub mod tex; pub mod trucso;
-pub mod phanung; pub mod nhiethoa; pub mod tocdo; pub mod dienhoa; pub mod chuando;
+pub mod phanung; pub mod phantu; pub mod bankinh; pub mod orbital; pub mod lienket; pub mod nhiethoa; pub mod tocdo; pub mod dienhoa; pub mod chuando;
 use std::rc::Rc;
 use geo::{Geo, NONE};
 
