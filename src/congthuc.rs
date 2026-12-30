@@ -105,7 +105,9 @@ impl Soan {
             '=' | '<' | '>' | '≤' | '≥' | ';' => {
                 while ho(self.truoc()) == 0 && self.cuoi_hang() && !self.con.vao.is_empty() { self.ra(); }
                 if c == '=' { if let Some(C(q @ ('<' | '>'))) = self.truoc().last().cloned() { let at = self.con.at; self.sua()[at - 1] = C(if q == '<' { '≤' } else { '≥' }); return; } } self.them(C(c)); }
-            '+' | '-' => { self.ra_mu(); self.them(C(c)); }
+            '+' | '-' => { self.ra_mu();
+                // x²/25+y²/9: phương trình đường thẳng, elip không có tổng ở mẫu, cần thì gõ ngoặc
+                while self.cach && matches!(self.o(), Some((Phan, 1))) && self.cuoi_hang() && ho(self.truoc()) == 0 && !dau(self.truoc().last()) { self.ra(); } self.them(C(c)); }
             ')' | ']' => {
                 while ho(self.truoc()) == 0 && self.cuoi_hang() && !self.con.vao.is_empty() { self.ra(); } self.them(C(c));
                 // x^(n+1): ngoặc chỉ để gom, gõ xong thì bỏ ngoặc và ra khỏi số mũ
@@ -216,6 +218,7 @@ mod tests {
     #[test] fn giu_dau_cach_khi_co_chu() {
         for (t, w) in [("d: qua A, B", "d: qua A, B"), ("d: x/2 - y = 1", "d: ((x)/(2)) - y = 1"), ("tâm I, bán kính 3/2", "tâm I, bán kính ((3)/(2))"), ("(E): x^2/25 + y^2/9 = 1", "(E): ((x^(2))/(25)) + ((y^(2))/(9)) = 1"), ("A(1; 1/2)\nd: √3x + 1 = 0", "A(1; ((1)/(2)))\nd: √(3)x + 1 = 0")] { let s = Soan::co_chu(t, 6); assert_eq!(s.chuoi(), w); assert_eq!(Soan::co_chu(w, 6).d, s.d); }
         let mut s = Soan::co_chu("", 2); for c in "d: x^2/4 + y = 1".chars() { s.go(c); } assert_eq!(s.chuoi(), "d: ((x^(2))/(4))+ y = 1");
+        for (t, w) in [("x^2/25+y^2/9=1", "((x^(2))/(25))+((y^(2))/(9))=1"), ("x/3-y/2=1", "((x)/(3))-((y)/(2))=1"), ("A(1/-2;1/(2+3))", "A(((1)/(-2));((1)/(2+3)))")] { let mut s = Soan::co_chu("", 2); for c in t.chars() { s.go(c); } assert_eq!(s.chuoi(), w); }
     }
     #[test] fn caret_reaches_every_place() {
         let mut s = Soan::new("x^2+1/2\n√(x/3)-log_2(5)", 6); let n = s.thu_tu(); let h = s.dan(26.0, &mut |t, e, _| t.chars().count() as f32 * e * 0.5); assert_eq!(h.cho.len(), n.len()); for c in &n { assert!(h.cho.iter().any(|q| q.con == *c)); }

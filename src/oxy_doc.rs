@@ -178,6 +178,11 @@ mod tests {
         // đổi khung và bước chia thì số không đổi
         let q = p[ax as usize]; g.set_axes(ax, [q[0] + 90.0, q[1]], [q[0] - 300.0, q[1] - 300.0, q[0] + 500.0, q[1] + 300.0], 30.0, [1.0, 2.0]); let p = g.eval(); assert_eq!(Oxy::new(&g, ax, &p).chu(k as u32, 0).unwrap(), "d=1");
     }
+    /// Hệ số dạng a + √b phải nằm trong ngoặc, và chỉ viết căn khi đúng thật.
+    #[test] fn he_so_co_can() {
+        co("d: x - 2y - 4 = 0\ne: 2x + 2y + 23 = 0\nphân giác(d, e)", "x+(3+\\sqrt{10})y+38{,}17\\approx 0"); co("d: x - 2y - 4 = 0\ne: 2x + 2y + 23 = 0\nphân giác(d, e)", "x-(\\sqrt{10}-3)y+5{,}49\\approx 0");
+        co("d: y = 0\ne: x - y = 0\nphân giác(d, e)", "x-(1+\\sqrt{2})y=0"); co("d: x - 2y = 0\ne: 2x - y = 0\nphân giác(d, e)", "x-y=0");
+    }
     #[test] fn khong_tu_dat_ten() { let (mut g, ax, pen) = bang(); doc(&mut g, ax, "qua (1;2), (3;4)\n(C): tâm (1;1), bán kính 2\nd: y = x", pen).unwrap(); assert!(g.n.iter().all(|n| n.name == 0 || n.name == b'O')); }
     #[test] fn go_sai_thi_bao_va_khong_doi_hinh() {
         for t in ["", "abc", "A(1)", "d: ", "x + y", "xy = 1", "x^2 + y^2 = -1", "góc(a, b)", "d(A, d)", "x^3 + y = 1", "qua A", "tiếp tuyến (C) tại M", "(C): tâm I, bán kính 0", "u +", "=", "(((((", "A(1;2)\nd: qua A, A", "x = 1 + 2t; y = ", "0x + 0y = 0", "1/0 x + y = 1", "AB CD", "trung trực", "vtpt", "2u"] { let (mut g, ax, pen) = bang(); let n = g.n.len(); assert!(doc(&mut g, ax, t, pen).is_err(), "{t}"); assert_eq!(g.n.len(), n, "{t}"); }

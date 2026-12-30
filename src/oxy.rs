@@ -1,7 +1,7 @@
 //! Phương pháp tọa độ trong mặt phẳng: vectơ, đường thẳng, đường tròn, ba đường conic, góc và khoảng cách.
 //! Mọi thứ nằm trên hệ trục `K::Axes` có sẵn và tính theo tọa độ, nên dời hay phóng to hệ trục, kéo một điểm
 //! thì đường, phương trình và số đo đều chạy theo. Không tự đặt tên cho điểm.
-use crate::{chu::Line, de, dist_seg, dothi::so, geo::*, Feel, Seg};
+use crate::{chu::Line, de, dist_seg, dothi::so as so_gan, geo::*, Feel, Seg};
 use std::{cell::RefCell, collections::HashMap, f64::consts::PI, rc::Rc};
 
 pub type V2 = [f64; 2];
@@ -228,7 +228,7 @@ impl<'a> Oxy<'a> {
                 else if s == ve::GOC { let Some((c, u, v)) = self.goc(n.i[1], n.i[2]) else { return vec![] }; let o = self.man(c); let (p, q) = (pn(ps(self.man(add(c, u, 1.0)), o)), pn(ps(self.man(add(c, v, 1.0)), o))); let m = [p[0] + q[0], p[1] + q[1]]; let m = if m[0].hypot(m[1]) < 0.05 { [p[1], -p[0]] } else { pn(m) }; let r = self.ban_kinh(n); { let mut c = vec![]; for k in [0.0f32, 30.0, 70.0, 110.0] { for t in [0.0f32, 0.3, -0.3, 0.55, -0.55] { let (s, e) = t.sin_cos(); let m = [m[0] * e - m[1] * s, m[0] * s + m[1] * e]; c.push((pa(o, m, r + k), m)); } } c } }
                 else if s == ve::VITRI { let c = if self.n(n.i[2]).k == K::Conic { self.conic(n.i[2]).map(|c| self.man(c.c)) } else { self.giao(n.i[1], n.i[2]).map(|c| self.man(c)) }; let f = self.khung(); let g = [(f[0] + f[2]) / 2.0, f[3] - 24.0]; let mut v = vec![(g, [0.0, 1.0]), ([f[0], g[1]], [-1.0, 0.0]), ([f[2], g[1]], [1.0, 0.0])]; if let Some(c) = c { for d in [[0.8, -0.6], [-0.8, -0.6], [0.8, 0.6], [-0.8, 0.6]] { v.push((c, d)); } } v }
                 else { let b = if s == ve::KC { self.hai_chan(n).map(|h| self.man(h)) } else { Some(self.pos[n.i[2] as usize]) }; b.map_or(vec![], |b| hai_ben(self.pos[n.i[1] as usize], b, &[0.5, 0.7, 0.3, 0.85, 0.15])) } }
-            _ => { let p = self.pos[id as usize]; [[0.8, -0.6], [-0.8, -0.6], [0.8, 0.6], [-0.8, 0.6]].iter().map(|d| (p, *d)).collect() }
+            _ => { let p = self.pos[id as usize]; [[0.8, -0.6], [-0.8, -0.6], [0.8, 0.6], [-0.8, 0.6], [1.0, 0.0], [-1.0, 0.0], [0.0, -1.0], [0.0, 1.0]].iter().map(|d| (p, *d)).collect() }
         }
     }
     /// Hộp chữ quanh nhãn: các đường bút theo gốc riêng, gốc trên bảng, hộp trái trên phải dưới.
@@ -264,6 +264,13 @@ fn chu_nho(s: &str) -> (Rc<Vec<Line>>, [f32; 3]) {
 pub fn toi_gian(v: &[f64]) -> Option<Vec<f64>> {
     let q = (1..=240u32).find(|q| v.iter().all(|x| { let y = x * *q as f64; (y - y.round()).abs() < 1e-7 * *q as f64 * (1.0 + x.abs()) && y.abs() < 1e5 }))?; let w: Vec<i64> = v.iter().map(|x| (x * q as f64).round() as i64).collect(); fn uoc(a: i64, b: i64) -> i64 { if b == 0 { a.abs() } else { uoc(b, a % b) } } let g = w.iter().fold(0, |a, b| uoc(a, *b)); if g == 0 { return None; } Some(w.iter().map(|x| (x / g) as f64).collect())
 }
+/// Số viết gọn. Dạng a + b√c có nhiều cách ghép nên phải khớp rất sát mới nhận, không thì ghi số thập phân.
+fn so(v: f64) -> String {
+    let s = so_gan(v); let Some(k) = s.rfind(['+', '-']).filter(|k| *k > 0) else { return s }; if !s.contains('√') { return s; }
+    let ps = |t: &str| -> f64 { let (a, b) = t.split_once('/').unwrap_or((t, "1")); let a = a.replace(',', "."); let n = match a.split_once('√') { Some((k, r)) => (if k.is_empty() { 1.0 } else { k.parse().unwrap_or(f64::NAN) }) * r.parse::<f64>().unwrap_or(f64::NAN).sqrt(), None => a.parse().unwrap_or(f64::NAN) }; n / b.parse::<f64>().unwrap_or(f64::NAN) };
+    let (a, b) = (ps(&s[..k]), ps(&s[k + 1..])); let w = if s.as_bytes()[k] == b'-' { a - b } else { a + b }; if (w - v).abs() < 1e-10 * (1.0 + v.abs()) { return if a < 0.0 && w > 0.0 && s.as_bytes()[k] == b'+' { format!("{}-{}", &s[k + 1..], &s[1..k]) } else { s }; }
+    format!("{}", (v * 100.0).round() / 100.0).replace('.', ",")
+}
 /// Một số viết bằng LaTeX.
 pub fn lx(v: f64) -> String {
     if !v.is_finite() { return "NaN".into(); } let s = so(v); let (neg, t) = match s.strip_prefix('-') { Some(t) => ("-", t), None => ("", &s[..]) }; if t.contains(['+', '-', 'π', 'e']) { return if t.contains(['π', 'e']) { format!("{}", (v * 100.0).round() / 100.0).replace('.', "{,}") } else { can(&s) }; }
@@ -276,7 +283,7 @@ fn can(s: &str) -> String { let mut o = String::new(); let mut c = s.chars().pee
 fn ti_can(p: f64, q: f64) -> String { if q.fract() == 0.0 && p.fract() == 0.0 && q < 4e4 && q > 0.0 { let (mut k, mut r) = (1.0, q); let mut d = 2.0; while d * d <= r { while r % (d * d) == 0.0 { r /= d * d; k *= d; } d += 1.0; } if r > 1.0 { let m = k * r; let v = toi_gian(&[p, m]); if let Some(v) = v { let a = v[0].abs(); let s = if p < 0.0 { "-" } else { "" }; let top = if a == 1.0 { format!("\\sqrt{{{r}}}") } else { format!("{a}\\sqrt{{{r}}}") }; return if a == 0.0 { "0".into() } else if v[1] == 1.0 { format!("{s}{top}") } else { format!("{s}\\dfrac{{{top}}}{{{}}}", v[1]) }; } } } lx(p / q.sqrt()) }
 /// Tổng các số hạng: bỏ hệ số 1, bỏ số hạng 0.
 pub fn tong(v: &[(f64, &str)]) -> String {
-    let mut o = String::new(); for (k, x) in v { if k.abs() < 1e-9 { continue; } let a = lx(k.abs()); let a = if a == "1" && !x.is_empty() { String::new() } else { a }; o += if *k < 0.0 { "-" } else if o.is_empty() { "" } else { "+" }; o += &a; o += x; } if o.is_empty() { "0".into() } else { o }
+    let mut o = String::new(); for (k, x) in v { if k.abs() < 1e-9 { continue; } let a = lx(k.abs()); let a = if a == "1" && !x.is_empty() { String::new() } else if a[1..].contains(['+', '-']) && (!x.is_empty() || *k < 0.0) { format!("({a})") } else { a }; o += if *k < 0.0 { "-" } else if o.is_empty() { "" } else { "+" }; o += &a; o += x; } if o.is_empty() { "0".into() } else { o }
 }
 fn ngoac(v: f64) -> String { if v < 0.0 { format!("({})", lx(v)) } else { lx(v) } }
 /// Phần thay số: 3·1 - 4·2 + 5.
@@ -373,8 +380,8 @@ pub fn bat(g: &Geo, pos: &[P], p: P, rad: f32) -> Option<Snap> {
 /// Dựng khi kéo từ `a` tới `b`.
 pub fn keo(g: &mut Geo, t: T, a: Snap, b: Snap, line: u8, pen: Pen) {
     if [a, b].iter().any(|s| matches!(s, Snap::New(K::Free, ..))) { return; } let cu = g.clone(); let pos = g.eval(); let Some(ax) = g.axes_at(&pos, g.snap_pos(&pos, a)) else { return }; let tam = matches!(t, T::OTron); let a = moc(g, a, pen, tam); let b = moc(g, b, pen, false); let line = if line == 2 { 0 } else { line };
-    // elip, hypebol vẽ bằng bút: a, b lấy tròn vạch cho phương trình đẹp; muốn số khác thì gõ
-    if matches!(t, T::OElip | T::OHyp) && b as usize >= cu.n.len() && g.n[b as usize].k == K::Grid { let s = g.steps(ax); let o = g.eval(); let o = g.value(ax, o[a as usize], &o); let f = &mut g.n[b as usize].f; for i in 0..2 { let d = f[i] - o[i]; f[i] = o[i] + (d / s[i]).round().abs().max(1.0) * s[i] * if d < 0.0 { -1.0 } else { 1.0 }; } }
+    // ba đường conic vẽ bằng bút: tọa độ điểm kéo tới lấy tròn vạch cho phương trình đẹp; muốn số khác thì gõ
+    if matches!(t, T::OElip | T::OHyp | T::OPara) && b as usize >= cu.n.len() && g.n[b as usize].k == K::Grid { let s = g.steps(ax); let o = g.eval(); let o = g.value(ax, o[a as usize], &o); let f = &mut g.n[b as usize].f; for i in 0..2 { let d = f[i] - o[i]; f[i] = o[i] + (d / s[i]).round().abs().max(1.0) * s[i] * if d < 0.0 { -1.0 } else { 1.0 }; } }
     let ok = a != b && { let p = g.eval(); dist(p[a as usize], p[b as usize]) > 1.0 } && match t { T::OVec => { vecto(g, ax, a, b, pen, true); true } T::ODg => { duong(g, ax, a, b, line, pen); true } _ => cong(g, ax, match t { T::OTron => TRON, T::OElip => ELIP, T::OHyp => HYP, _ => PARA }, a, Some(b), [0.0; 2], line, pen).is_some() };
     if !ok { *g = cu; }
 }
