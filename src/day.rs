@@ -1,6 +1,6 @@
 //! Tính năng lúc dạy: giữ yên bút để nắn hình, căn dòng, xoay phần chọn, tấm che, khoanh đáp án, đồng hồ, đồ thị hàm số.
 use super::*;
-use bangphan::{dong, dothi, nan::{self, Hinh}};
+use bangphan::{dong, dothi, trucso, nan::{self, Hinh}};
 
 /// Giữ yên bút chừng này giây ở cuối nét thì nét được nắn.
 const YEN: f32 = 0.45;
@@ -199,6 +199,11 @@ impl App {
         let c = self.cho_trong(z); let Ok((s, _)) = dothi::bang(h, k, [c[0] - z[0] / 2.0, c[1] - z[1] / 2.0], pen) else { return Ok(None) }; let mm = s.iter().flatten().map(|q| dist(q.a, q.b)).sum::<f32>() * bangphan::sound::MM;
         let on: Vec<u32> = s.iter().map(|s| self.b.put(pen.color, pen.feel.kind, s, None)).collect(); let r = self.b.bounds(&on); self.b.push_op(Op { on, ..Default::default() }); self.xong_ve(&[r], mm); Ok(None)
     }
+    pub(super) unsafe fn mot_ve(&mut self, t: &str) -> Result<Option<String>> {
+        let v = match trucso::doc(t) { Ok(v) => v, Err(e) => return Ok(Some(e)) }; let pen = self.pen(); let z = trucso::ve(&v, [0.0; 2], pen).1; if z[0] > PAGE_W - 40.0 { return Ok(Some("Trục số quá dài".into())); }
+        let c = self.cho_trong(z); let (s, _) = trucso::ve(&v, [c[0] - z[0] / 2.0, c[1] - z[1] / 2.0], pen); let mm = s.iter().flatten().map(|q| dist(q.a, q.b)).sum::<f32>() * bangphan::sound::MM;
+        let on: Vec<u32> = s.iter().map(|s| self.b.put(pen.color, pen.feel.kind, s, None)).collect(); let r = self.b.bounds(&on); self.b.push_op(Op { on, ..Default::default() }); self.typed.remove(&Ask::Mot); self.xong_ve(&[r], mm); Ok(None)
+    }
     unsafe fn xong_ve(&mut self, r: &[Rect], mm: f32) { if let Some(d) = &self.snd { d.send(Cmd::Auto(self.pen().feel.kind, mm.min(900.0))); } self.redraw(r); self.flush(); self.thumb_dirty = true; self.last_edit = qpc(); self.entry = None; self.bar_dirty = true; }
 
     pub(super) unsafe fn act_day(&mut self, a: Act) -> Result<()> {
@@ -207,8 +212,9 @@ impl App {
             Act::Hold => { self.d.giu = !self.d.giu; self.d.save(); self.note = if self.d.giu { "Tự nắn hình: bật. Vẽ xong giữ bút nửa giây" } else { "Tự nắn hình: tắt" }.into(); }
             Act::Line2 => { self.d.tu = !self.d.tu; self.d.save(); self.note = if self.d.tu { "Tự căn dòng: bật" } else { "Tự căn dòng: tắt" }.into(); }
             Act::Curtain => self.bat_che(), Act::Timer(m) => self.hen(m as u32 * 60)?,
-            Act::Ham => return self.ask(Ask::Ham, "Hàm số (mỗi dòng một hàm số)", "Ví dụ: y = x^3 - 3x + 1 hoặc y = sin x [0; 2π]. Ctrl+Enter: vẽ", ""),
-            Act::Bien => return self.ask(Ask::Bien, "Bảng biến thiên", "Ví dụ: y = (2x + 1)/(x - 1) hoặc y = x^2 [0; 3]", ""),
+            Act::Ham => return self.ask(Ask::Ham, "Hàm số (mỗi dòng một hàm số)", "Phím: / phân số, ^ số mũ, → ra khỏi ô. Xét trên đoạn: sin x [0; 2π]. Ctrl+Enter: vẽ", ""),
+            Act::Mot => return self.ask(Ask::Mot, "Hệ bất phương trình một ẩn (mỗi dòng một bất phương trình)", "Ví dụ: 2x - 3 ≤ 5 hoặc 1 < x ≤ 3. Ctrl+Enter: vẽ", ""),
+            Act::Bien => return self.ask(Ask::Bien, "Bảng biến thiên", "Phím: / phân số, ^ số mũ, → ra khỏi ô. Xét trên đoạn: x^2 [0; 3]. Enter: vẽ", ""),
             _ => {}
         }
         Ok(())
@@ -229,6 +235,7 @@ pub(super) unsafe fn icon_day(p: &Paint, a: Act, x: f32, y: f32, k: f32, c: [f32
         Act::Mark => { o(8., 10., 6.5); l(&[[5.5, 13.], [8., 6.5], [10.5, 13.]]); l(&[[6.5, 10.8], [9.5, 10.8]]); l(&[[16.5, 7.], [18.5, 7.]]); l(&[[16.5, 13.], [18.5, 13.]]); }
         Act::Timer(_) => { o(10., 11., 7.); l(&[[10., 7.], [10., 11.], [13., 12.5]]); l(&[[8., 1.8], [12., 1.8]]); }
         Act::Ham => { l(&[[1., 12.], [19., 12.]]); l(&[[10., 18.], [10., 2.]]); let v: Vec<P> = (0..=20).map(|i| { let t = i as f32 / 20.0 * 3.4 - 1.7; [10. + 4.6 * t, 11. - 3.2 * (t * t * t - 2.2 * t)] }).collect(); l(&v); }
+        Act::Mot => { l(&[[1., 10.], [19., 10.]]); l(&[[16., 7.], [19., 10.], [16., 13.]]); l(&[[10., 5.], [8., 5.], [8., 15.], [10., 15.]]); for x in [2.5, 5.5] { l(&[[x + 1., 7.], [x - 1., 13.]]); } }
         Act::Truc(0) => { l(&[[2., 13.], [18., 13.]]); l(&[[7., 18.], [7., 2.]]); o(7., 13., 3.2); l(&[[12., 8.], [17., 3.]]); l(&[[13.5, 3.], [17., 3.], [17., 6.5]]); }
         Act::Truc(k @ (1 | 2)) => { o(8.5, 8.5, 6.); l(&[[13., 13.], [18., 18.]]); l(&[[5.5, 8.5], [11.5, 8.5]]); if k == 1 { l(&[[8.5, 5.5], [8.5, 11.5]]); } }
         Act::Truc(k @ 3..=6) => { let (y, out) = (k > 4, k % 2 == 1); for s in [-1.0f32, 1.0] { let (a, b): (f32, f32) = if out { (3.0, 8.5) } else { (8.5, 3.0) }; let e = b - (b - a).signum() * 3.0; let f = |u: f32, v: f32| if y { [10. + v, 10. + s * u] } else { [10. + s * u, 10. + v] }; l(&[f(a, 0.), f(b, 0.)]); l(&[f(e, -3.), f(b, 0.), f(e, 3.)]); } if y { l(&[[4., 10.], [16., 10.]]) } else { l(&[[10., 4.], [10., 16.]]) } }

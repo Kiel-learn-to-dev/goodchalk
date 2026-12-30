@@ -22,6 +22,7 @@ Nghe thử tiếng phấn: `cargo run --release --example nghe_thu -- thu-muc` g
 - `src/tex.rs`: đọc mã LaTeX thành câu hỏi, phương án, bảng, công thức; `src/tex/tikz.rs`: đọc hình TikZ, tkz-euclide, trục pgfplots
 - `src/chu.rs`, `src/chu.txt`: chữ viết tay một nét, có đủ dấu tiếng Việt và ký hiệu Toán (giấy phép ở `src/chu-GIAY-PHEP.txt`)
 - `src/de.rs`: chép đề lên bảng bằng cây bút đang chọn, chừa dòng giữa các câu, thêm bớt dòng
+- `src/oxy.rs`: phương pháp tọa độ trong mặt phẳng (vectơ, đường thẳng, đường tròn, ba đường conic, góc, khoảng cách), các nút `K::Loc`, `K::Conic`, `K::Oxy`, `K::Nhan` có cha là hệ trục; `src/oxy_doc.rs` đọc ô nhập từng dòng; `src/oxy_ui.rs` là hàng nút. Xem thử không cần Windows: `cargo run --example xem_oxy -- /tmp`
 - `src/pdf.rs`: lưu bài thành PDF nền bảng hoặc nền trắng. Xem thử không cần Windows: `cargo run --example xem_de -- de-mau.tex ra.svg`
 - `src/hinhmau.rs`, `src/mau.rs`: kho 176 hình Lý, Hóa vẽ bằng nét phấn; thêm hình mới là thêm một dòng trong `mau.rs`
 - `src/hoa.rs`: phương trình hóa học tự cân bằng, hàng số mol, khối lượng mol (`M CuSO4`), cấu hình electron (`e Fe`)

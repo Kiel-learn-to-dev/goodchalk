@@ -8,7 +8,7 @@ pub mod oxy; pub mod oxy_doc; pub mod geo; pub mod khong_gian;
 pub mod dong; pub mod dothi; pub mod nan;
 pub mod mopdf; pub mod pdf; pub mod sound;
 pub mod store;
-pub mod tex;
+pub mod tex; pub mod trucso;
 use std::rc::Rc;
 use geo::{Geo, NONE};
 
