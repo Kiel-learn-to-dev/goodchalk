@@ -133,10 +133,19 @@ pub fn write_all(p: &Path, d: &[u8]) -> std::io::Result<()> {
 
 /// Luồng ghi riêng: tay viết không bao giờ phải chờ ổ đĩa.
 pub struct Saver { tx: Option<std::sync::mpsc::Sender<Vec<u8>>>, h: Option<std::thread::JoinHandle<()>>, pub err: std::sync::Arc<std::sync::Mutex<Option<String>>>, pub path: PathBuf }
+/// Mở file để ghi, không cho cửa sổ khác cùng ghi: hai bên cùng ghi thì hỏng bài.
+fn khoa(p: &Path) -> std::io::Result<std::fs::File> {
+    let mut o = std::fs::OpenOptions::new(); o.write(true);
+    #[cfg(windows)] { use std::os::windows::fs::OpenOptionsExt; o.share_mode(1); } // chỉ cho đọc chung
+    let mut n = 0; loop { match o.open(p) {
+        // app cũ vừa hỏng có thể chưa kịp nhả file
+        Err(e) if e.raw_os_error() == Some(32) && cfg!(windows) => { n += 1; if n > 10 { return Err(std::io::Error::other("Bài đang mở ở cửa sổ khác")); } std::thread::sleep(std::time::Duration::from_millis(200)); }
+        r => return r } }
+}
 impl Saver {
     /// `keep`: số byte lành của file có sẵn, phần sau đó bị cắt bỏ trước khi ghi tiếp.
     pub fn new(path: PathBuf, keep: u64) -> std::io::Result<Saver> {
-        use std::io::{Seek, SeekFrom}; let mut f = std::fs::OpenOptions::new().write(true).open(&path)?; f.set_len(keep)?; f.seek(SeekFrom::End(0))?;
+        use std::io::{Seek, SeekFrom}; let mut f = khoa(&path)?; f.set_len(keep)?; f.seek(SeekFrom::End(0))?;
         let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>(); let err = std::sync::Arc::new(std::sync::Mutex::new(None)); let e = err.clone();
         let h = std::thread::spawn(move || while let Ok(mut b) = rx.recv() {
             while let Ok(m) = rx.try_recv() { b.extend(m); }

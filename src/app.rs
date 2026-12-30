@@ -10,7 +10,7 @@ use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 use windows::Win32::System::ProcessStatus::*;
-use windows::Win32::System::Threading::GetCurrentProcess;
+use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL};
 use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::Memory::*;
 use windows::Win32::UI::Controls::Dialogs::*;
@@ -56,6 +56,20 @@ unsafe fn pen_in(h: HWND, i: &POINTER_PEN_INFO) -> In {
 }
 unsafe fn mouse_in(l: LPARAM, erase: bool) -> In { In { x: lo(l), y: hi(l), p: 0.5, t: qpc(), pen: false, pressure: false, erase } }
 
+// Điểm chuột đã xử lý gần nhất, tính theo màn hình.
+thread_local! { static CHUOT: std::cell::Cell<(i32, i32, u32)> = const { std::cell::Cell::new((0, 0, 0)) }; }
+fn diem_man() -> (i32, i32, u32) { unsafe { let p = GetMessagePos(); (p as i16 as i32, (p >> 16) as i16 as i32, GetMessageTime() as u32) } }
+/// Bảng vẽ chạy ở chế độ chuột: Windows gộp các lần di chuyển trong lúc app đang vẽ khung.
+/// Lấy lại những điểm bị gộp để nét cong không thành gãy khúc. Có gì không khớp thì chỉ dùng điểm cuối.
+unsafe fn chuot_giua(h: HWND, l: LPARAM, erase: bool) -> Vec<In> {
+    let cuoi = mouse_in(l, erase); let truoc = CHUOT.with(|c| c.get()); let nay = diem_man(); CHUOT.with(|c| c.set(nay));
+    let hoi = MOUSEMOVEPOINT { x: nay.0 & 0xffff, y: nay.1 & 0xffff, time: nay.2, dwExtraInfo: 0 }; let mut b = [MOUSEMOVEPOINT::default(); 64];
+    let n = GetMouseMovePointsEx(std::mem::size_of::<MOUSEMOVEPOINT>() as u32, &hoi, &mut b, GMMP_USE_DISPLAY_POINTS); if n < 2 { return vec![cuoi]; }
+    let am = |v: i32| if v > 32767 { v - 65536 } else { v }; let v: Vec<(i32, i32, u32)> = b[..(n as usize).min(64)].iter().map(|q| (am(q.x), am(q.y), q.time)).collect();
+    let mut fr = 0; let _ = QueryPerformanceFrequency(&mut fr);
+    bangphan::giua_hai_diem(truoc, nay, &v).into_iter().map(|q| { let mut p = POINT { x: q.0, y: q.1 }; let _ = ScreenToClient(h, &mut p); In { x: p.x as f32, y: p.y as f32, t: cuoi.t - nay.2.wrapping_sub(q.2) as i64 * fr / 1000, ..mouse_in(l, erase) } }).chain([cuoi]).collect()
+}
+
 unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRESULT {
     // chuột do Windows suy ra từ bút hoặc cảm ứng: bỏ qua
     if (WM_MOUSEFIRST..=WM_MOUSELAST).contains(&m) && m != WM_MOUSEWHEEL && (GetMessageExtraInfo().0 as u32 & 0xFFFFFF00) == 0xFF515700 { return LRESULT(0); }
@@ -79,10 +93,10 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRE
         }
         WM_POINTERCAPTURECHANGED => { post(Ev::Up); return LRESULT(0); }
         0x02CC => return LRESULT(0x0001_0019), // tắt nhấn giữ, gợn sóng và vuốt nhanh của bút
-        WM_LBUTTONDOWN | WM_RBUTTONDOWN => { SetCapture(h); post(Ev::Down(mouse_in(l, m == WM_RBUTTONDOWN))); return LRESULT(0); }
+        WM_LBUTTONDOWN | WM_RBUTTONDOWN => { SetCapture(h); CHUOT.with(|c| c.set(diem_man())); post(Ev::Down(mouse_in(l, m == WM_RBUTTONDOWN))); return LRESULT(0); }
         WM_MBUTTONDOWN => { SetCapture(h); post(Ev::MidDown(lo(l), hi(l))); return LRESULT(0); }
         WM_MOUSEMOVE => {
-            if wp.0 & 0x3 != 0 { post(Ev::Move(mouse_in(l, wp.0 & 0x2 != 0))); } else if wp.0 & 0x10 != 0 { post(Ev::MidMove(lo(l), hi(l))); } else { post(Ev::Hover(lo(l), hi(l))); }
+            if wp.0 & 0x3 != 0 { for i in chuot_giua(h, l, wp.0 & 0x2 != 0) { post(Ev::Move(i)); } } else if wp.0 & 0x10 != 0 { post(Ev::MidMove(lo(l), hi(l))); } else { post(Ev::Hover(lo(l), hi(l))); }
             return LRESULT(0);
         }
         WM_LBUTTONUP | WM_RBUTTONUP => { let _ = ReleaseCapture(); post(Ev::Up); return LRESULT(0); }
@@ -117,7 +131,7 @@ pub enum Act {
 }
 pub struct Btn { pub r: [f32; 4], pub a: Act, pub label: String }
 #[derive(PartialEq, Clone, Copy, Debug)]
-pub enum Tool { Pen, Eraser, Select, Shape, Plot, Oxy, Solid, Oxyz, Lab, Gear, Space, Laser, Teach }
+pub enum Tool { Pen, Eraser, Select, Shape, Plot, Oxy, Solid, Oxyz, Lab, Ly, Gear, Space, Laser, Teach }
 /// Mép dụng cụ mà nét đang bám theo.
 #[derive(Clone, Copy)]
 enum Edge { Line(P, P) }
@@ -433,7 +447,7 @@ impl App {
         let mut items: Vec<(Act, &str, f32)> = vec![(Act::Menu, "Bài", 44.0), (Act::Side, "Trang", 48.0), (Act::Undo, "Hoàn tác", -60.0), (Act::Redo, "Làm lại", 56.0)];
         // số âm: khoảng ngăn nhóm phía trước nút
         for i in 0..10 { items.push((Act::Slot(i), "", if i == 0 { -34.0 } else { 34.0 })); }
-        items.extend([(Act::Tool(Tool::Eraser), "Tẩy", -52.0), (Act::Tool(Tool::Select), "Chọn", 52.0), (Act::Tool(Tool::Space), "Chèn dòng", 66.0), (Act::Tool(Tool::Shape), "Hình", -52.0), (Act::Tool(Tool::Solid), "Hình khối", 60.0), (Act::Tool(Tool::Plot), "Đồ thị", 52.0), (Act::Tool(Tool::Oxy), "Oxy", 46.0), (Act::Tool(Tool::Oxyz), "Oxyz", 48.0), (Act::Tool(Tool::Lab), "Lý Hóa", 52.0), (Act::Tool(Tool::Gear), "Dụng cụ", 58.0), (Act::Tool(Tool::Teach), "Dạy", 48.0), (Act::Image, "Ảnh, PDF", 58.0), (Act::Tool(Tool::Laser), "Laser", -52.0), (Act::Sound, "Tiếng", 52.0), (Act::Hide, "Ẩn (Tab)", 60.0)]);
+        items.extend([(Act::Tool(Tool::Eraser), "Tẩy", -52.0), (Act::Tool(Tool::Select), "Chọn", 52.0), (Act::Tool(Tool::Space), "Chèn dòng", 66.0), (Act::Tool(Tool::Shape), "Hình", -52.0), (Act::Tool(Tool::Solid), "Hình khối", 60.0), (Act::Tool(Tool::Plot), "Đồ thị", 52.0), (Act::Tool(Tool::Oxy), "Oxy", 46.0), (Act::Tool(Tool::Oxyz), "Oxyz", 48.0), (Act::Tool(Tool::Lab), "Hóa", 44.0), (Act::Tool(Tool::Ly), "Lý", 42.0), (Act::Tool(Tool::Gear), "Dụng cụ", 58.0), (Act::Tool(Tool::Teach), "Dạy", 48.0), (Act::Image, "Ảnh, PDF", 58.0), (Act::Tool(Tool::Laser), "Laser", -52.0), (Act::Sound, "Tiếng", 52.0), (Act::Hide, "Ẩn (Tab)", 60.0)]);
         let (mut x, mut y) = (8.0 * s, 4.0 * s); let maxw = self.g.w as f32 - 8.0 * s; self.seps.clear();
         // thiếu chút ít bề rộng thì co nút lại cho vừa một hàng
         let k = ((maxw - x - 1.0) / items.iter().map(|i| (i.2.abs() + if i.2 < 0.0 { 17.0 } else { 0.0 }) * s).sum::<f32>()).min(1.0); let k = if k < 0.9 { 1.0 } else { k }; let gap = 17.0 * s * k;
@@ -459,7 +473,7 @@ impl App {
             Tool::Space => { add(Act::Rows(1), "Mỗi câu +1", 74.0); add(Act::Rows(5), "Mỗi câu +5", 74.0); add(Act::Rows(-1), "Mỗi câu -1", 74.0); add(Act::Rows(0), "Bỏ dòng thừa", 84.0); }
             Tool::Plot if self.d.chinh => { add(Act::Truc(0), "Xong", 56.0); add(Act::Truc(1), "Phóng to", -62.0); add(Act::Truc(2), "Thu nhỏ", 60.0); for (k, l) in [(3, "Giãn x"), (4, "Co x"), (5, "Giãn y"), (6, "Co y")] { add(Act::Truc(k), l, if k == 3 { -52.0 } else { 52.0 }); } add(Act::Truc(7), "Khoảng x, y", -80.0); add(Act::Truc(8), "Vừa khung", 72.0); }
             Tool::Plot => { add(Act::Shape(T::Axes), "Hệ trục", 60.0); add(Act::Shape(T::Half), "Gạch miền", 88.0); add(Act::System, "Nhập hệ BPT", 78.0); add(Act::Mot, "Trục số", 60.0); add(Act::Corners, "Đỉnh miền", -66.0); add(Act::Edge, "Gạch sát biên", 80.0); add(Act::Shape(T::Move), "Di chuyển", -60.0); add(Act::Ham, "Hàm số", -60.0); add(Act::Truc(0), "Chỉnh trục", 70.0); add(Act::Bien, "Bảng biến thiên", 96.0); }
-            Tool::Lab => self.lab_strip(&mut add),
+            Tool::Lab | Tool::Ly => self.lab_strip(&mut add),
             Tool::Oxy => self.oxy_strip(&mut add),
             Tool::Oxyz => self.xyz_strip(&mut add),
             Tool::Gear => { add(Act::Ruler, "Thước thẳng", 74.0); add(Act::Protractor, "Thước đo góc", 80.0); add(Act::Compass, "Compa", 60.0); add(Act::Magnet, "Bắt điểm", -60.0); }
@@ -496,7 +510,7 @@ impl App {
                 for b in &self.btns {
                     let r = b.r; let (cx, cy) = ((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0); let Act::Slot(i) = b.a else { btn(p, b); continue };
                     let q = &self.slots[i as usize]; let rad = (4.5 + 6.5 * ((q.base - SIZE_MIN) / 9.0).clamp(0.0, 1.0).sqrt()) * s; let col = COLORS[q.color as usize];
-                    if self.cur == i as usize { p.ring(cx, cy, rad + 3.5 * s, 2.0 * s, if matches!(self.tool, Tool::Pen | Tool::Shape | Tool::Plot | Tool::Oxy | Tool::Solid | Tool::Oxyz | Tool::Lab | Tool::Gear | Tool::Teach) { ACC } else { [0.6, 0.63, 0.68, 1.0] }); }
+                    if self.cur == i as usize { p.ring(cx, cy, rad + 3.5 * s, 2.0 * s, if matches!(self.tool, Tool::Pen | Tool::Shape | Tool::Plot | Tool::Oxy | Tool::Solid | Tool::Oxyz | Tool::Lab | Tool::Ly | Tool::Gear | Tool::Teach) { ACC } else { [0.6, 0.63, 0.68, 1.0] }); }
                     p.dot(cx, cy, rad, col); p.ring(cx, cy, rad - 0.5, 1.0, [col[0] * 0.62, col[1] * 0.62, col[2] * 0.62, 1.0]);
                     // vạch nhỏ dưới ô bút báo bút này đang ở nét đứt, chấm hay chấm gạch
                     let v: &[(f32, f32)] = match q.dash { 1 => &[(-9.0, -4.0), (-2.5, 2.5), (4.0, 9.0)], 2 => &[(-7.0, -5.5), (-0.7, 0.8), (5.5, 7.0)], 3 => &[(-9.0, -3.0), (-0.7, 0.8), (3.0, 9.0)], _ => &[] }; for (a, b) in v { p.poly(&[[cx + a * s, r[3] - 5.0 * s], [cx + b * s, r[3] - 5.0 * s]], 2.0 * s, TXT); }
@@ -523,7 +537,7 @@ impl App {
             let err = self.saver.as_ref().and_then(|v| v.err.lock().ok().and_then(|e| e.clone())); let mut t = String::new();
             let _ = write!(t, "{}     Trang {}/{}     ", self.saver.as_ref().map_or("Bài mới".into(), |v| stem(&v.path)), self.p + 1, self.l.pages.len());
             if let Some(e) = &err { let _ = write!(t, "CHƯA LƯU ĐƯỢC, đang lưu lại: {e}     "); }
-            let hint = if !self.note.is_empty() { self.note.clone() } else { match self.tool { Tool::Lab => self.lab_hint(), Tool::Oxy => self.oxy_hint(), Tool::Oxyz => self.xyz_hint(), Tool::Plot if self.d.chinh => "Kéo gốc O, cạnh hoặc góc khung để chỉnh. Kéo trong khung: dời hệ trục".into(), Tool::Shape | Tool::Plot | Tool::Solid => hint(self.shape, self.got.len()).to_string(), Tool::Select if self.sel.is_empty() => "Khoanh vùng cần chọn, hoặc bấm vào nét, ảnh".into(), Tool::Select => "Kéo để di chuyển. Góc dưới: đổi cỡ. Nút tròn phía trên: xoay".into(), Tool::Teach => "Bấm vào đáp án, hoặc kéo khung để khoanh".into(), Tool::Space if !de::parts(&self.b).is_empty() => "Bấm + hoặc - ở cuối câu, hoặc kéo xuống để thêm dòng".into(), Tool::Space => "Kéo xuống: thêm dòng. Kéo lên: bớt dòng".into(),
+            let hint = if !self.note.is_empty() { self.note.clone() } else { match self.tool { Tool::Lab | Tool::Ly => self.lab_hint(), Tool::Oxy => self.oxy_hint(), Tool::Oxyz => self.xyz_hint(), Tool::Plot if self.d.chinh => "Kéo gốc O, cạnh hoặc góc khung để chỉnh. Kéo trong khung: dời hệ trục".into(), Tool::Shape | Tool::Plot | Tool::Solid => hint(self.shape, self.got.len()).to_string(), Tool::Select if self.sel.is_empty() => "Khoanh vùng cần chọn, hoặc bấm vào nét, ảnh".into(), Tool::Select => "Kéo để di chuyển. Góc dưới: đổi cỡ. Nút tròn phía trên: xoay".into(), Tool::Teach => "Bấm vào đáp án, hoặc kéo khung để khoanh".into(), Tool::Space if !de::parts(&self.b).is_empty() => "Bấm + hoặc - ở cuối câu, hoặc kéo xuống để thêm dòng".into(), Tool::Space => "Kéo xuống: thêm dòng. Kéo lên: bớt dòng".into(),
                 Tool::Gear if self.gear.comp.is_some() => "Kéo mũi nhọn: đặt tâm. Kéo chân phấn: chỉnh bán kính. Vẽ trên vòng mờ: quay cung. Xoay núm: cả đường tròn".into(), Tool::Gear => "Kéo thước để di chuyển. Nút tròn: xoay. Vẽ sát mép để kẻ".into(), _ => String::new() } };
             t.push_str(&hint); if !hint.is_empty() { t.push_str("     "); }
             t.push_str(match self.pen_seen { 1 => "Không nhận lực nhấn bút", 2 => "Không nhận lực nhấn bút", _ => "" });
@@ -797,13 +811,13 @@ impl App {
         match a {
             Act::Pen => self.set_tool(Tool::Pen)?,
             // chạm ô đang dùng lần nữa thì mở bảng chọn bút. Trong chế độ hình, đổi ô chỉ đổi phấn, không thoát chế độ
-            Act::Slot(i) => { let same = self.cur == i as usize; self.cur = i as usize; if matches!(self.tool, Tool::Pen | Tool::Shape | Tool::Plot | Tool::Oxy | Tool::Solid | Tool::Oxyz | Tool::Lab | Tool::Gear | Tool::Teach) { if same && self.ui { self.open_pop()?; } } else if self.sel.is_empty() { self.set_tool(Tool::Pen)?; } self.cursor(); }
+            Act::Slot(i) => { let same = self.cur == i as usize; self.cur = i as usize; if matches!(self.tool, Tool::Pen | Tool::Shape | Tool::Plot | Tool::Oxy | Tool::Solid | Tool::Oxyz | Tool::Lab | Tool::Ly | Tool::Gear | Tool::Teach) { if same && self.ui { self.open_pop()?; } } else if self.sel.is_empty() { self.set_tool(Tool::Pen)?; } self.cursor(); }
             Act::Kind(k) => { self.slots[self.cur].feel.kind = k; save_slots(&self.slots); }
             Act::Dash(k) => { self.slots[self.cur].dash = k; save_slots(&self.slots); }
             Act::Color(c) => { self.slots[self.cur].color = c; save_slots(&self.slots); self.cursor(); }
             Act::Dir => { let f = &mut self.slots[self.cur].feel; f.direction = !f.direction; save_slots(&self.slots); }
             Act::SizeBar | Act::ThickBar => {}
-            Act::Tool(t) => { if self.tool == t { self.set_tool(Tool::Pen)?; } else { self.lock = false; if t == Tool::Gear && self.gear.ruler.is_none() && self.gear.pro.is_none() && self.gear.comp.is_none() { self.gear.ruler = Some((self.middle(), 0.0)); } self.set_tool(t)?; if t == Tool::Lab { self.lab_pop()?; } if t == Tool::Oxyz { self.xyz_vao()?; } } }
+            Act::Tool(t) => { if self.tool == t { self.set_tool(Tool::Pen)?; } else { self.lock = false; if t == Tool::Gear && self.gear.ruler.is_none() && self.gear.pro.is_none() && self.gear.comp.is_none() { self.gear.ruler = Some((self.middle(), 0.0)); } self.set_tool(t)?; if matches!(t, Tool::Lab | Tool::Ly) { self.lab_vao(t)?; } if t == Tool::Oxyz { self.xyz_vao()?; } } }
             Act::EraseSize(z) => { self.erase = z; self.cursor(); }
             Act::Lasso(l) => self.lasso = l,
             Act::Shape(t) => { self.lock = if self.shape == t { !self.lock } else { self.lock || matches!(t, T::Dot | T::Trace | T::Locus | T::Run | T::Name) }; let row = (self.shape == T::Name) != (t == T::Name); self.shape = t; self.got.clear(); self.cursor(); if row { self.open_strip()?; } }
@@ -971,7 +985,7 @@ impl App {
         match self.tool {
             Tool::Pen | Tool::Gear => { let mut q = Self::hold(&edge, w); if edge.is_some() && self.bat { if let Some(k) = dung::near(&self.b, q, self.px(16.0)) { if dist(k, Self::hold(&edge, k)) < 2.0 { q = k; } } } let pen = self.pen(); self.hear(q, &i, Some(pen.feel.kind)); self.yen_moi(q); self.drag = Drag::Ink(Builder::new(pen.base, pen.feel, Pt { x: q[0], y: q[1], p: i.p }).dashed(self.slots[self.cur].dash), vec![], pen.color, edge); self.newest = i.t; self.last_present = 0; }
             Tool::Teach => self.drag = Drag::Mark(w, w),
-            Tool::Lab => self.drag = self.lab_down(w), Tool::Oxyz => return self.xyz_down(w),
+            Tool::Lab | Tool::Ly => self.drag = self.lab_down(w), Tool::Oxyz => return self.xyz_down(w),
             Tool::Laser => { self.laser.push(([f32::NAN; 2], qpc())); self.laser.push((w, qpc())); self.drag = Drag::Laser; }
             Tool::Space => { if let Some((k, q)) = self.row_hit(i.x, i.y) { return self.rows(Some(q), k); } self.drag = Drag::Space(w[1], w[1]); }
             Tool::Select => {
@@ -1112,7 +1126,7 @@ impl App {
                 if !matches!(self.drag, Drag::None) { self.up()?; } let sel = !self.sel.is_empty();
                 let a = match (k as u8, ctrl) {
                     (b'Z', true) => Some(Act::Undo), (b'Y', true) => Some(Act::Redo), (b'N', true) => Some(Act::New), (b'O', true) => Some(Act::Open), (b'S', true) => Some(Act::SaveAs), (b'L', true) => Some(Act::Tex), (b'P', true) => Some(Act::Pdf(false)), (b'M', true) => Some(Act::AddPage), (b'C', true) if sel => Some(Act::SelCopy),
-                    (b'I', false) => Some(Act::Pen), (b'E', false) => Some(Act::Tool(Tool::Eraser)), (b'V', false) => Some(Act::Tool(Tool::Select)), (b'H', false) => Some(Act::Tool(Tool::Shape)), (b'D', false) => Some(Act::Dash(if self.slots[self.cur].dash == 0 { 1 } else { 0 })), (b'L', false) => Some(Act::Tool(Tool::Laser)), (b'K', false) => Some(Act::Tool(Tool::Lab)), (0x2E, _) if sel => Some(Act::SelDel),
+                    (b'I', false) => Some(Act::Pen), (b'E', false) => Some(Act::Tool(Tool::Eraser)), (b'V', false) => Some(Act::Tool(Tool::Select)), (b'H', false) => Some(Act::Tool(Tool::Shape)), (b'D', false) => Some(Act::Dash(if self.slots[self.cur].dash == 0 { 1 } else { 0 })), (b'L', false) => Some(Act::Tool(Tool::Laser)), (b'K', false) => Some(Act::Tool(Tool::Lab)), (b'Y', false) => Some(Act::Tool(Tool::Ly)), (0x2E, _) if sel => Some(Act::SelDel),
                     (b'1'..=b'9', false) => Some(Act::Slot(k as u8 - b'1')), (b'0', false) => Some(Act::Slot(9)), (0x09, false) => Some(Act::Hide), _ => None };
                 if let Some(a) = a { return self.act(a); }
                 match VIRTUAL_KEY(k) {
@@ -1412,7 +1426,23 @@ unsafe fn toggle_full(h: HWND) {
     }
 }
 
+/// Trang đang dạy, để mở lại đúng chỗ khi app phải khởi động lại.
+static TRANG: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+const LAI: &str = "BANGPHAN_LAI";
+fn giay() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) }
+/// App hỏng giữa giờ dạy thì mở lại đúng bài, đúng trang. Hỏng liên tiếp trong 30 giây thì thôi, để còn đọc được lỗi.
+pub fn mo_lai() -> bool {
+    if std::env::var(LAI).ok().and_then(|t| t.split(' ').next()?.parse::<u64>().ok()).is_some_and(|t| giay().saturating_sub(t) < 30) { return false; }
+    let Ok(e) = std::env::current_exe() else { return false }; std::process::Command::new(e).env(LAI, format!("{} {}", giay(), TRANG.load(std::sync::atomic::Ordering::Relaxed))).spawn().is_ok()
+}
+pub fn ghi_loi(t: &str) { if let Ok(p) = std::env::current_exe() { let _ = std::fs::write(p.with_file_name("loi.txt"), t); } }
+
 pub unsafe fn run() -> Result<()> {
+    let lai = std::env::var(LAI).ok();
+    // mở app lần thứ hai: đưa cửa sổ đang dạy lên, không mở thêm
+    if lai.is_none() && std::env::args().len() < 2 { if let Ok(h) = FindWindowW(w!("BangPhan"), None) { if IsIconic(h).as_bool() { let _ = ShowWindow(h, SW_RESTORE); } let _ = SetForegroundWindow(h); return Ok(()); } }
+    // Zoom chia sẻ màn hình rất tốn CPU; luồng vẽ được ưu tiên hơn một bậc để nét không khựng
+    let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
     let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED).ok()?;
     let inst: HINSTANCE = GetModuleHandleW(None)?.into();
@@ -1444,7 +1474,11 @@ pub unsafe fn run() -> Result<()> {
     a.layout()?; a.fit(); a.v.oy = -1e9; a.clamp_view(); a.title(); let args: Vec<String> = std::env::args().skip(1).collect();
     // mở lại đúng bài đang dạy dở lần trước
     if args.iter().any(|x| x == "--do") { a.bench_start()?; } else { let f = args.first().map(PathBuf::from).filter(|p| p.exists()); let pdf = f.as_ref().is_some_and(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))); if pdf { a.drop_files(f.into_iter().collect())?; } else if let Some(f) = f.or_else(|| recents().first().cloned()) { a.open(&f)?; } }
-    let mut ready = a.g.wait.is_invalid();
+    if let Some(t) = lai { if let Some(p) = t.split(' ').nth(1).and_then(|p| p.parse().ok()) { a.goto(p)?; } a.note = "Vừa có lỗi, đã mở lại bài".into(); a.hud_dirty = true; }
+    match a.chay() { Ok(()) => Ok(()), Err(e) => { let _ = a.up(); a.close_lesson(); ghi_loi(&e.to_string()); if mo_lai() { Ok(()) } else { Err(e) } } }
+}
+impl App { unsafe fn chay(&mut self) -> Result<()> {
+    let a = self; let hwnd = a.hwnd; let mut ready = a.g.wait.is_invalid();
     loop {
         // không có việc thì ngủ hẳn, CPU về 0; chỉ hẹn giờ khi ảnh thu nhỏ còn chờ vẽ lại
         let hen = a.tick()?;
@@ -1459,6 +1493,6 @@ pub unsafe fn run() -> Result<()> {
         }
         let evs = EV.with(|q| std::mem::take(&mut *q.borrow_mut()));
         for e in evs { a.event(e)?; }
-        if a.dirty && ready { if IsIconic(hwnd).as_bool() { a.dirty = false; continue; } a.render()?; ready = a.g.wait.is_invalid(); }
+        if a.dirty && ready { if IsIconic(hwnd).as_bool() { a.dirty = false; continue; } a.render()?; ready = a.g.wait.is_invalid(); TRANG.store(a.p, std::sync::atomic::Ordering::Relaxed); }
     }
-}
+} }
