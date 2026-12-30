@@ -74,7 +74,7 @@ impl App {
         let Some(e) = &mut self.entry else { return Ok(()) }; let hoa = e.kind.hoa(); e.tu.ten = e.kind == Ask::HuuCo; if !hoa && !e.tu.ten && e.toan.is_none() { return self.type_char(c); }
         if e.het && c.is_alphanumeric() { e.het = false; e.tu.het(); if let Some(t) = &mut e.toan { t.xoa_het(); } else { e.text.clear(); e.at = 0; } }
         if !e.tu.dang() { e.dau = (e.toan.clone(), e.text.clone(), e.at); } let Some(r) = e.tu.nhan(c, ms, hoa) else { return self.type_char(c) }; VNI.store(e.tu.vni, Relaxed);
-        let r = if e.kind.co_chu() { e.tu.chu_toan() } else { r }; (e.toan, e.text, e.at) = e.dau.clone(); e.err.clear(); e.dirty = true; self.dirty = true; for c in r.chars() { self.type_char(c)?; } Ok(())
+        let r = if e.tu.ten { e.tu.chu_ten(r) } else if e.kind.co_chu() { e.tu.chu_toan() } else { r }; (e.toan, e.text, e.at) = e.dau.clone(); e.err.clear(); e.dirty = true; self.dirty = true; for c in r.chars() { self.type_char(c)?; } Ok(())
     }
     /// Một ký tự từ phím bấm trên ô, hoặc từ `type_key`.
     pub unsafe fn type_char(&mut self, c: char) -> Result<()> {
