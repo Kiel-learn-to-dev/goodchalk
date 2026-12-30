@@ -700,7 +700,7 @@ impl App {
     pub unsafe fn answer(&mut self, k: Ask, t: &str) -> Result<Option<String>> {
         match k {
             Ask::PdfPages => { let n = self.pdf.as_ref().map_or(0, |p| p.1); match mopdf::ranges(t, n) { Some(v) => self.add_pdf(&v), None => Ok(Some(format!("Nhập trang từ 1 đến {n}, ví dụ 1-3, 7"))) } }
-            Ask::HoaPt | Ask::HuuCo => self.lab_answer(k, t), Ask::Ly => self.ly_answer(t), Ask::Oxy => self.oxy_ve(t), Ask::Ham => self.ham_ve(t), Ask::Bien => self.bang_ve(t), Ask::Khung => self.khung_dat(t), Ask::Mot => self.mot_ve(t), Ask::Xyz => self.xyz_answer(t), Ask::Goc | Ask::DienTich | Ask::TronXoay | Ask::Cot | Ask::NhomSo | Ask::Hop | Ask::Cay | Ask::Ven => self.bd_answer(k, t),
+            Ask::HoaPt | Ask::HuuCo | Ask::PhanUng => self.lab_answer(k, t), Ask::Ly => self.ly_answer(t), Ask::Oxy => self.oxy_ve(t), Ask::Ham => self.ham_ve(t), Ask::Bien => self.bang_ve(t), Ask::Khung => self.khung_dat(t), Ask::Mot => self.mot_ve(t), Ask::Xyz => self.xyz_answer(t), Ask::Goc | Ask::DienTich | Ask::TronXoay | Ask::Cot | Ask::NhomSo | Ask::Hop | Ask::Cay | Ask::Ven => self.bd_answer(k, t),
             Ask::System => {
                 let v = match bpt::parse(t) { Ok(v) => v, Err(e) => return Ok(Some(e)) }; let mode = self.edge as u8; let pen = self.pen();
                 // hệ trục vừa đặt mà còn trống thì vẽ vào đó; không thì tìm chỗ trống trên bảng cho hệ mới
