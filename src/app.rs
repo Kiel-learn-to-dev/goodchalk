@@ -130,7 +130,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRE
 pub enum Act {
     Slot(u8), Pen, Kind(u8), Dash(u8), Color(u8), SizeBar, FadeBar, ThickBar, Dir, Tool(Tool), Undo, Redo, Fill, Bench, Clear, Hide, Side, Menu, Image,
     EraseSize(u8), Lasso(bool), SelDel, SelCopy, SelColor, Shape(T), Line(u8), Ruler, Protractor, Compass, Page(usize), AddPage, DelPage, New, Open, SaveAs, Tex, TexSample, TexSize(u8), TexBlank(u8), Rows(i32), Pdf(bool), Png, Folder, Recent(usize), Stats, Full, Sound, Vol(u8), Voice(u8), Type(char), EntryEnd(bool), Paper, System, Corners, Edge, Neat(u8), Hold, Line2, Curtain, Mark, Timer(u8), Ham, Bien, Oxy, Mot, Letter(u8), Prime, Magnet, Face(u8), AutoName, Tip(u8), Truc(u8),
-    Lab(u8), LabPick(u16), LabKieu(u8), LabVong, LabLong, LabGiu, LabGo(u8), LyLam(u8), LabNt(u8), Xyz(u8), XyzBai(u8), /// biểu đồ, lượng giác, tích phân (bieudo_ui.rs)
+    Lab(u8), LabPick(u16), LabKieu(u8), LabVong, LabLong, LabGiu, LabGo(u8), LyLam(u8), LabNt(u8), LabHuu(u8), Xyz(u8), XyzBai(u8), /// biểu đồ, lượng giác, tích phân (bieudo_ui.rs)
     Bd(u8), /// tô màu (to_ui.rs)
     To(u8),
 }
@@ -705,7 +705,7 @@ impl App {
     pub unsafe fn answer(&mut self, k: Ask, t: &str) -> Result<Option<String>> {
         match k {
             Ask::PdfPages => { let n = self.pdf.as_ref().map_or(0, |p| p.1); match mopdf::ranges(t, n) { Some(v) => self.add_pdf(&v), None => Ok(Some(format!("Nhập trang từ 1 đến {n}, ví dụ 1-3, 7"))) } }
-            Ask::HoaPt | Ask::HuuCo | Ask::PhanUng => self.lab_answer(k, t), Ask::Ly => self.ly_answer(t), Ask::Oxy => self.oxy_ve(t), Ask::Ham => self.ham_ve(t), Ask::Bien => self.bang_ve(t), Ask::Khung => self.khung_dat(t), Ask::Mot => self.mot_ve(t), Ask::Xyz => self.xyz_answer(t), Ask::Goc | Ask::DienTich | Ask::TronXoay | Ask::Cot | Ask::NhomSo | Ask::Hop | Ask::Cay | Ask::Ven => self.bd_answer(k, t),
+            Ask::HoaPt | Ask::HuuCo | Ask::DongPhan | Ask::PhanUng => self.lab_answer(k, t), Ask::Ly => self.ly_answer(t), Ask::Oxy => self.oxy_ve(t), Ask::Ham => self.ham_ve(t), Ask::Bien => self.bang_ve(t), Ask::Khung => self.khung_dat(t), Ask::Mot => self.mot_ve(t), Ask::Xyz => self.xyz_answer(t), Ask::Goc | Ask::DienTich | Ask::TronXoay | Ask::Cot | Ask::NhomSo | Ask::Hop | Ask::Cay | Ask::Ven => self.bd_answer(k, t),
             Ask::System => {
                 let v = match bpt::parse(t) { Ok(v) => v, Err(e) => return Ok(Some(e)) }; let mode = self.edge as u8; let pen = self.pen();
                 // hệ trục vừa đặt mà còn trống thì vẽ vào đó; không thì tìm chỗ trống trên bảng cho hệ mới
@@ -818,7 +818,7 @@ impl App {
         if let Some(s) = &self.snd { let pos = g.eval(); let mut v = vec![]; for i in old.n.len()..g.n.len() { if g.n[i].vis { g.build(i as u32, &pos, &mut v); } } let mm = v.iter().map(|q| dist(q.a, q.b)).sum::<f32>() * bangphan::sound::MM; if mm > 1.0 { s.send(Cmd::Auto(self.pen().feel.kind, mm)); } }
         let r = self.b.set_geo(g, &d, op); self.redraw(&r);
     }
-    unsafe fn set_tool(&mut self, t: Tool) -> Result<()> { self.d.chinh = false; self.thpt.lg = false; if t == Tool::Plot && !matches!(self.shape, T::Axes | T::Half) { self.shape = if self.axes_seen().is_some() { T::Half } else { T::Axes }; } if t == Tool::Oxy && !self.shape.oxy() { self.shape = if self.axes_seen().is_some() { T::OVec } else { T::Axes }; } if t == Tool::Shape && (matches!(self.shape, T::Axes | T::Half) || self.shape.oxy() || self.shape.solid() || matches!(self.shape, T::Spin | T::Cut | T::Drop | T::Flip | T::Plane)) { self.shape = T::Seg; } if t == Tool::Solid && !SOLIDS.iter().any(|q| q.0 == self.shape) || t == Tool::Solid && self.shape == T::Seg { self.shape = if self.b.geo.has_space() { T::Spin } else { T::Pyr4 }; } self.sel.clear(); self.got.clear(); self.note.clear(); self.tool = t; self.open_strip() }
+    unsafe fn set_tool(&mut self, t: Tool) -> Result<()> { if self.lab.pop { self.pop = None; } self.d.chinh = false; self.thpt.lg = false; if t == Tool::Plot && !matches!(self.shape, T::Axes | T::Half) { self.shape = if self.axes_seen().is_some() { T::Half } else { T::Axes }; } if t == Tool::Oxy && !self.shape.oxy() { self.shape = if self.axes_seen().is_some() { T::OVec } else { T::Axes }; } if t == Tool::Shape && (matches!(self.shape, T::Axes | T::Half) || self.shape.oxy() || self.shape.solid() || matches!(self.shape, T::Spin | T::Cut | T::Drop | T::Flip | T::Plane)) { self.shape = T::Seg; } if t == Tool::Solid && !SOLIDS.iter().any(|q| q.0 == self.shape) || t == Tool::Solid && self.shape == T::Seg { self.shape = if self.b.geo.has_space() { T::Spin } else { T::Pyr4 }; } self.sel.clear(); self.got.clear(); self.note.clear(); self.tool = t; self.open_strip() }
     unsafe fn act(&mut self, a: Act) -> Result<()> {
         self.note.clear(); if !matches!(a, Act::SelDel | Act::SelCopy | Act::SelColor | Act::Neat(_) | Act::Color(_) | Act::Hide | Act::Slot(_)) && !self.sel.is_empty() { self.sel.clear(); self.open_strip()?; }
         match a {
@@ -877,7 +877,7 @@ impl App {
             Act::Edge => { self.edge = !self.edge; if let Some(a) = self.axes_seen() { let mut g = (*self.b.geo).clone(); let m = self.edge as u8 as f32; let v: Vec<usize> = (0..g.n.len()).filter(|&i| g.n[i].k == K::Hatch && g.n[i].vis && g.axes_of(i as u32) == a && g.n[i].f[1] != m).collect(); if !v.is_empty() { for i in v { g.n[i].f[1] = m; } self.geo_commit(g); } } }
             Act::Neat(_) | Act::Hold | Act::Line2 | Act::Curtain | Act::Mark | Act::Timer(_) | Act::Ham | Act::Mot | Act::Bien | Act::Truc(_) => self.act_day(a)?,
             Act::Xyz(k) => { self.xyz_act(k)?; if self.entry.is_some() { return Ok(()); } } Act::XyzBai(i) => return self.xyz_bai(i), Act::Bd(k) => { self.bd_act(k)?; if self.entry.is_some() { return Ok(()); } }
-            Act::Lab(_) | Act::LabPick(_) | Act::LabKieu(_) | Act::LabVong | Act::LabLong | Act::LabGiu | Act::LabGo(_) | Act::LabNt(_) => { self.lab_act(a)?; if self.entry.is_some() { return Ok(()); } }
+            Act::Lab(_) | Act::LabPick(_) | Act::LabKieu(_) | Act::LabVong | Act::LabLong | Act::LabGiu | Act::LabGo(_) | Act::LabNt(_) | Act::LabHuu(_) => { self.lab_act(a)?; if self.entry.is_some() { return Ok(()); } }
             Act::To(k) => self.to_act(k)?,
             Act::LyLam(k) => if self.ly_act(k)? { return Ok(()); },
             Act::Paper => { self.board_pdf = !self.board_pdf; let _ = std::fs::write(pdf_conf(), if self.board_pdf { "bang" } else { "giay" }); self.asked.clear(); self.bad.clear(); self.thumb_ok.clear(); for i in 0..self.l.images.len() { if mopdf::read_entry(&self.l.images[i]).is_some() { self.g.drop_image(i as u32); self.g.drop_image(i as u32 | SMALL); } } self.g.forget_all(); self.thumbs.clear(); }
