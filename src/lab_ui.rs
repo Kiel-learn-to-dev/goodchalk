@@ -13,7 +13,7 @@ impl Default for Lab { fn default() -> Self { Lab { tab: 0, khac: 2, pick: Pick:
 /// Hai trang chất hữu cơ nằm sau các nhóm hình.
 const VONG: u8 = NHOM.len() as u8; const HO: u8 = VONG + 1;
 /// Nhóm Năng lượng, điện hóa: chọn hình thì mở ô nhập số liệu.
-const PU: u8 = 20;
+const PU: u8 = 21;
 /// Các nhóm ở hàng nút của Hóa và của Lý: số nhóm, tên ngắn, bề rộng (số âm: có vạch ngăn phía trước).
 /// Thêm nhóm mới thì thêm một dòng vào đúng môn, không thêm nút lên hàng trên cùng.
 const HOA: &[(u8, &str, f32)] = &[(0, "Dụng cụ Hóa", 76.0), (1, "Thí nghiệm", 66.0), (VONG, "Benzen, vòng", -84.0), (HO, "Mạch hở", 66.0), (PU, "Năng lượng, điện hóa", -128.0)];
@@ -162,7 +162,7 @@ impl App {
     unsafe fn pu_ve(&mut self, t: &str) -> Result<Option<String>> {
         let i = self.lab.bai; let mut ra = match phanung::dung(i, t, self.pen()) { Ok(r) => r, Err(e) => return Ok(Some(e)) }; self.lab.bai_cu.insert(i, t.into());
         let r = ra.vat.iter().filter(|v| !v.is_empty()).map(|v| hinhmau::khung(v)).reduce(|mut a, b| { a.join(&b); a }).unwrap_or(Rect::EMPTY); let [w, h] = lon(&r); let mut at = self.lab_cho(w, h); at[0] = at[0].min(PAGE_W - 60.0 - w).max(40.0); for v in &mut ra.vat { doi(v, at); }
-        self.lab_put(ra.vat); self.typed.remove(&Ask::PhanUng); self.set_tool(Tool::Pen)?; self.note = ra.nhac; self.flush(); self.thumb_dirty = true; self.last_edit = qpc(); self.hud_dirty = true; self.entry = None; Ok(None)
+        self.lab_put(ra.vat); self.typed.remove(&Ask::PhanUng); self.set_tool(Tool::Pen)?; self.flush(); if self.note.is_empty() { self.note = ra.nhac; } self.thumb_dirty = true; self.last_edit = qpc(); self.hud_dirty = true; self.entry = None; Ok(None)
     }
     pub(super) unsafe fn lab_answer(&mut self, k: Ask, t: &str) -> Result<Option<String>> {
         let t = t.trim(); if t.is_empty() { return Ok(Some("Chưa nhập".into())); }
