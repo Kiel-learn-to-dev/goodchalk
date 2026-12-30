@@ -18,10 +18,11 @@ impl Ask {
     fn keys(self) -> &'static [&'static str] { match self { Ask::PdfPages => &["12345⌫", "67890-,"], Ask::System => &["xyⒻ 789 +⌫", "≤≥√ 456 -↵", "<>( 123 *◀", "=;) 0,. .▶"], Ask::Ham => &["xyⒻ²Ⓟ 789 +[⌫", "√ⓇⒷ() 456 -]↵", "ⓢⓒⓣⓞⒺ 123 *;◀", "Ⓛⓖⓛeπ 0,= ..▶"], Ask::Bien => &["xyⒻ²Ⓟ 789 +[⌫", "√ⓇⒷ() 456 -].", "ⓢⓒⓣⓞⒺ 123 *;◀", "Ⓛⓖⓛeπ 0,= ..▶"],
         Ask::Oxy => &["xyⒻ²√ 789 +⌫", "()tⓅ: 456 -↵", "ABCMI 123 =◀", "duvEH 0,; *▶"], Ask::Mot => &["xⒻ² 789 +⌫", "≤≥√ 456 -↵", "<>( 123 *◀", ".;) 0,. .▶"], Ask::Khung => &["789x:⌫", "456y;↵", "1230-,/π"], Ask::HoaPt => &["CHONSPKFI⌫", "ABMZaeglnu", "0123456789", "+→⇌|()[]^v", "°,x "], Ask::HuuCo => &["qwertyuiop⌫", "asdfghjkl-", "zxcvbnm, ", "CONBFS=#()", "0123456789"] } }
     /// Nhiều dòng thì Enter là xuống dòng, xong bấm nút hoặc Ctrl+Enter.
-    fn lines(self) -> usize { match self { Ask::System | Ask::Oxy | Ask::Mot => 6, Ask::Ham => 3, Ask::Khung => 2, _ => 1 } }
+    fn lines(self) -> usize { match self { Ask::Oxy => 14, Ask::System | Ask::Mot => 8, Ask::Ham => 6, Ask::Khung => 2, _ => 1 } }
 }
 pub struct Entry { pub kind: Ask, pub p: Panel, title: String, hint: String, pub text: Vec<char>, at: usize, err: String, pub keys: Vec<Btn>, pub dirty: bool, /// ô công thức, hình đã dàn và chiều cao khung gõ
-    pub toan: Option<Soan>, hinh: Hinh, goc: [f32; 2], cao: f32 }
+    pub toan: Option<Soan>, hinh: Hinh, goc: [f32; 2], cao: f32, /// Ctrl+A: phím sau thay cả ô
+    het: bool }
 const EM: f32 = 25.0;
 
 impl App {
@@ -29,7 +30,7 @@ impl App {
     pub unsafe fn ask(&mut self, kind: Ask, title: &str, hint: &str, start: &str) -> Result<()> {
         let text: Vec<char> = if start.is_empty() { self.typed.get(&kind).cloned().unwrap_or_default() } else { start.into() }.chars().collect();
         let toan = kind.toan().then(|| { let t = text.iter().collect::<String>(); if kind == Ask::Oxy { Soan::co_chu(&t, kind.lines()) } else { Soan::new(&t, kind.lines()) } }); let cao = if toan.is_some() { if kind.lines() > 1 { 92.0 } else { 62.0 } } else { kind.lines() as f32 * 28.0 + 14.0 };
-        let (p, keys) = self.xep(kind, cao)?; self.pop = None; self.entry = Some(Entry { kind, p, title: title.into(), hint: hint.into(), at: text.len(), text, err: String::new(), keys, dirty: true, toan, hinh: Hinh::default(), goc: [0.0; 2], cao }); self.dirty = true; Ok(())
+        let (p, keys) = self.xep(kind, cao)?; self.pop = None; self.entry = Some(Entry { kind, p, title: title.into(), hint: hint.into(), at: text.len(), text, err: String::new(), keys, dirty: true, toan, hinh: Hinh::default(), goc: [0.0; 2], cao, het: false }); self.dirty = true; Ok(())
     }
     /// Xếp phím và dựng tấm nền cho khung gõ cao `box_h`.
     unsafe fn xep(&self, kind: Ask, box_h: f32) -> Result<(Panel, Vec<Btn>)> {
@@ -40,13 +41,13 @@ impl App {
         add(w - 240.0, h - 50.0, 106.0, 38.0, Act::EntryEnd(false), "Thôi".into()); add(w - 126.0, h - 50.0, 112.0, 38.0, Act::EntryEnd(true), "Xong".into());
         Ok((self.g.panel(w * s, h * s)?, keys))
     }
-    pub fn entry_tap(&mut self, x: f32, y: f32) { if let Some(e) = &mut self.entry { if let Some(t) = &mut e.toan { if y < (44.0 + e.cao) * self.s { t.cham(&e.hinh, [x - e.goc[0], y - e.goc[1]]); e.dirty = true; self.dirty = true; } } } }
-    pub fn entry_paste(&mut self, t: &str) { if let Some(e) = &mut self.entry { if let Some(q) = &mut e.toan { q.dan_vao(&t.chars().filter(|c| *c != '\r').take(300).collect::<String>()); e.err.clear(); e.dirty = true; self.dirty = true; } } }
+    pub fn entry_tap(&mut self, x: f32, y: f32) { if let Some(e) = &mut self.entry { if let Some(t) = &mut e.toan { if y < (44.0 + e.cao) * self.s { e.het = false; t.cham(&e.hinh, [x - e.goc[0], y - e.goc[1]]); e.dirty = true; self.dirty = true; } } } }
+    pub fn entry_paste(&mut self, t: &str) { if let Some(e) = &mut self.entry { if let Some(q) = &mut e.toan { if std::mem::take(&mut e.het) { q.xoa_het(); } q.dan_vao(&t.chars().filter(|c| *c != '\r').take(300).collect::<String>()); e.err.clear(); e.dirty = true; self.dirty = true; } } }
     pub fn entry_pos(&self) -> (f32, f32) { self.entry.as_ref().map_or((0.0, 0.0), |e| (((self.g.w as f32 + self.left() - e.p.w) / 2.0).floor(), (self.top() + 26.0 * self.s).floor())) }
     /// Một ký tự từ bàn phím hoặc từ phím bấm trên ô.
     pub unsafe fn type_char(&mut self, c: char) -> Result<()> {
         let Some(e) = &mut self.entry else { return Ok(()) }; e.err.clear(); e.dirty = true; self.dirty = true;
-        if let Some(t) = &mut e.toan { match c { '\u{8}' | '⌫' => t.xoa(), '\u{1b}' => return self.entry_end(false), '\n' => return self.entry_end(true), '\r' | '↵' => if e.kind.lines() == 1 { return self.entry_end(true); } else { t.xuong_dong(); }, '◀' => t.dich(-1), '▶' => t.dich(1), '\t' => t.go(' '), c => t.go(c) } return Ok(()); }
+        if let Some(t) = &mut e.toan { if c == '\u{1}' { e.het = true; return Ok(()); } if std::mem::take(&mut e.het) && !matches!(c, '\u{1b}' | '\n' | '\r' | '◀' | '▶') { t.xoa_het(); if matches!(c, '\u{8}' | '⌫') { return Ok(()); } } match c { '\u{8}' | '⌫' => t.xoa(), '\u{1b}' => return self.entry_end(false), '\n' => return self.entry_end(true), '\r' | '↵' => if e.kind.lines() == 1 { return self.entry_end(true); } else { t.xuong_dong(); }, '◀' => t.dich(-1), '▶' => t.dich(1), '\t' => t.go(' '), c => t.go(c) } return Ok(()); }
         match c {
             '\u{8}' | '⌫' => if e.at > 0 { e.at -= 1; e.text.remove(e.at); }, '\u{1b}' => return self.entry_end(false), '\n' => return self.entry_end(true),
             '\r' | '↵' => { if e.kind.lines() == 1 { return self.entry_end(true); } if e.text.iter().filter(|c| **c == '\n').count() + 1 < e.kind.lines() { e.text.insert(e.at, '\n'); e.at += 1; } }
@@ -56,7 +57,7 @@ impl App {
         Ok(())
     }
     pub fn entry_key(&mut self, k: u16) { let Some(e) = &mut self.entry else { return };
-        if let Some(t) = &mut e.toan { match k { 0x25 => t.dich(-1), 0x27 => t.dich(1), 0x24 => t.dau_dong(), 0x23 => t.cuoi_dong(), 0x2E => t.xoa_sau(), 0x26 => t.len_xuong(&e.hinh, false), 0x28 => t.len_xuong(&e.hinh, true), _ => return } e.dirty = true; self.dirty = true; return; }
+        if let Some(t) = &mut e.toan { if matches!(k, 0x23..=0x28 | 0x2E) && std::mem::take(&mut e.het) && k == 0x2E { t.xoa_het(); e.dirty = true; self.dirty = true; return; } match k { 0x25 => t.dich(-1), 0x27 => t.dich(1), 0x24 => t.dau_dong(), 0x23 => t.cuoi_dong(), 0x2E => t.xoa_sau(), 0x26 => t.len_xuong(&e.hinh, false), 0x28 => t.len_xuong(&e.hinh, true), _ => return } e.dirty = true; self.dirty = true; return; }
         let line = |e: &Entry, i: usize| e.text[..i].iter().rposition(|c| *c == '\n').map_or(0, |p| p + 1); match k { 0x25 => e.at = e.at.saturating_sub(1), 0x27 => e.at = (e.at + 1).min(e.text.len()), 0x24 => e.at = line(e, e.at), 0x23 => e.at = e.text[e.at..].iter().position(|c| *c == '\n').map_or(e.text.len(), |p| e.at + p), 0x2E => if e.at < e.text.len() { e.text.remove(e.at); }, 0x26 => { let a = line(e, e.at); if a > 0 { let b = line(e, a - 1); e.at = (b + e.at - a).min(a - 1); } } 0x28 => if let Some(p) = e.text[e.at..].iter().position(|c| *c == '\n') { let c = e.at - line(e, e.at); let b = e.at + p + 1; let end = e.text[b..].iter().position(|c| *c == '\n').map_or(e.text.len(), |p| b + p); e.at = (b + c).min(end); }, _ => return } e.dirty = true; self.dirty = true; }
     pub unsafe fn entry_end(&mut self, ok: bool) -> Result<()> {
         let Some(e) = &mut self.entry else { return Ok(()) }; let (kind, t) = (e.kind, e.toan.as_ref().map_or_else(|| e.text.iter().collect::<String>(), |t| t.chuoi()));
@@ -87,6 +88,7 @@ impl App {
         self.g.draw(&e.p, |p| {
             p.round([0.0, 0.0, w, h], 5.0 * s, [0.6, 0.62, 0.65, 1.0]); p.round([1.0, 1.0, w - 1.0, h - 1.0], 4.5 * s, BAR); p.text(&e.title, &mid, [16.0 * s, 13.0 * s, w - 10.0, 40.0 * s], TXT);
             p.round([14.0 * s, 40.0 * s, w - 14.0 * s, 40.0 * s + box_h], 2.0 * s, ACC); p.round([14.0 * s + 1.5, 40.0 * s + 1.5, w - 14.0 * s - 1.5, 40.0 * s + box_h - 1.5], 2.0 * s, [1.0; 4]);
+            if e.het { p.round([e.goc[0] - 3.0 * s, e.goc[1], e.goc[0] + e.hinh.w + 3.0 * s, e.goc[1] + e.hinh.h], 2.0 * s, SEL); }
             if e.toan.is_none() { for (i, l) in e.text.split(|c| *c == '\n').enumerate() { let t: String = l.iter().collect(); let y = (45.0 + 28.0 * i as f32) * s; p.text(&t, &big, [24.0 * s, y, w - 18.0 * s, y + 28.0 * s], TXT); }
             let y = (47.0 + 28.0 * row) * s; p.poly(&[[cx + 1.0, y], [cx + 1.0, y + 23.0 * s]], 1.6 * s, ACC); }
             let (t, c) = if e.err.is_empty() { (&e.hint, SUB) } else { (&e.err, [0.75, 0.12, 0.1, 1.0]) }; p.text(t, &small, [16.0 * s, 45.0 * s + box_h, w - 10.0, 70.0 * s + box_h], c);
