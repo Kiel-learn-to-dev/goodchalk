@@ -10,14 +10,15 @@ use windows::core::Result;
 pub enum Ask { PdfPages, System, Ham, Bien, Khung, /// hệ bất phương trình một ẩn trên trục số
     Mot, /// phương trình hóa học
     HoaPt, /// tên chất hữu cơ
-    HuuCo }
+    HuuCo, /// hình tọa độ phẳng
+    Oxy }
 impl Ask {
-    pub fn toan(self) -> bool { matches!(self, Ask::System | Ask::Ham | Ask::Bien | Ask::Mot) }
+    pub fn toan(self) -> bool { matches!(self, Ask::System | Ask::Ham | Ask::Bien | Ask::Oxy | Ask::Mot) }
     /// Các hàng phím bấm. `⌫` xóa, `↵` xuống dòng. Ở ô toán: dấu cách là khe hở, dấu chấm là chỗ trống, chữ khoanh tròn là khuôn (xem `Soan::go`).
     fn keys(self) -> &'static [&'static str] { match self { Ask::PdfPages => &["12345⌫", "67890-,"], Ask::System => &["xyⒻ 789 +⌫", "≤≥√ 456 -↵", "<>( 123 *◀", "=;) 0,. .▶"], Ask::Ham => &["xyⒻ²Ⓟ 789 +[⌫", "√ⓇⒷ() 456 -]↵", "ⓢⓒⓣⓞⒺ 123 *;◀", "Ⓛⓖⓛeπ 0,= ..▶"], Ask::Bien => &["xyⒻ²Ⓟ 789 +[⌫", "√ⓇⒷ() 456 -].", "ⓢⓒⓣⓞⒺ 123 *;◀", "Ⓛⓖⓛeπ 0,= ..▶"],
-        Ask::Mot => &["xⒻ² 789 +⌫", "≤≥√ 456 -↵", "<>( 123 *◀", ".;) 0,. .▶"], Ask::Khung => &["789x:⌫", "456y;↵", "1230-,/π"], Ask::HoaPt => &["CHONSPKFI⌫", "ABMZaeglnu", "0123456789", "+→⇌|()[]^v", "°,x "], Ask::HuuCo => &["qwertyuiop⌫", "asdfghjkl-", "zxcvbnm, ", "CONBFS=#()", "0123456789"] } }
+        Ask::Oxy => &["xyⒻ²√ 789 +⌫", "()tⓅ: 456 -↵", "ABCMI 123 =◀", "duvEH 0,; *▶"], Ask::Mot => &["xⒻ² 789 +⌫", "≤≥√ 456 -↵", "<>( 123 *◀", ".;) 0,. .▶"], Ask::Khung => &["789x:⌫", "456y;↵", "1230-,/π"], Ask::HoaPt => &["CHONSPKFI⌫", "ABMZaeglnu", "0123456789", "+→⇌|()[]^v", "°,x "], Ask::HuuCo => &["qwertyuiop⌫", "asdfghjkl-", "zxcvbnm, ", "CONBFS=#()", "0123456789"] } }
     /// Nhiều dòng thì Enter là xuống dòng, xong bấm nút hoặc Ctrl+Enter.
-    fn lines(self) -> usize { match self { Ask::System | Ask::Mot => 6, Ask::Ham => 3, Ask::Khung => 2, _ => 1 } }
+    fn lines(self) -> usize { match self { Ask::System | Ask::Oxy | Ask::Mot => 6, Ask::Ham => 3, Ask::Khung => 2, _ => 1 } }
 }
 pub struct Entry { pub kind: Ask, pub p: Panel, title: String, hint: String, pub text: Vec<char>, at: usize, err: String, pub keys: Vec<Btn>, pub dirty: bool, /// ô công thức, hình đã dàn và chiều cao khung gõ
     pub toan: Option<Soan>, hinh: Hinh, goc: [f32; 2], cao: f32, /// Ctrl+A: phím sau thay cả ô
@@ -28,7 +29,7 @@ impl App {
     /// Mở ô gõ. Chữ gõ dở lần trước được giữ lại nếu `start` trống.
     pub unsafe fn ask(&mut self, kind: Ask, title: &str, hint: &str, start: &str) -> Result<()> {
         let text: Vec<char> = if start.is_empty() { self.typed.get(&kind).cloned().unwrap_or_default() } else { start.into() }.chars().collect();
-        let toan = kind.toan().then(|| Soan::new(&text.iter().collect::<String>(), kind.lines())); let cao = if toan.is_some() { if kind.lines() > 1 { 92.0 } else { 62.0 } } else { kind.lines() as f32 * 28.0 + 14.0 };
+        let toan = kind.toan().then(|| { let t = text.iter().collect::<String>(); if kind == Ask::Oxy { Soan::co_chu(&t, kind.lines()) } else { Soan::new(&t, kind.lines()) } }); let cao = if toan.is_some() { if kind.lines() > 1 { 92.0 } else { 62.0 } } else { kind.lines() as f32 * 28.0 + 14.0 };
         let (p, keys) = self.xep(kind, cao)?; self.pop = None; self.entry = Some(Entry { kind, p, title: title.into(), hint: hint.into(), at: text.len(), text, err: String::new(), keys, dirty: true, toan, hinh: Hinh::default(), goc: [0.0; 2], cao, het: false }); self.dirty = true; Ok(())
     }
     /// Xếp phím và dựng tấm nền cho khung gõ cao `box_h`.

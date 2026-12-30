@@ -22,6 +22,7 @@ use windows::Win32::UI::Input::Pointer::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[path = "lab_ui.rs"] mod lab_ui;
+#[path = "oxy_ui.rs"] mod oxy_ui;
 
 #[derive(Clone, Copy)]
 struct In { x: f32, y: f32, p: f32, t: i64, pen: bool, pressure: bool, erase: bool }
@@ -110,12 +111,12 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRE
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Act {
     Slot(u8), Pen, Kind(u8), Dash(u8), Color(u8), SizeBar, ThickBar, Dir, Tool(Tool), Undo, Redo, Fill, Bench, Clear, Hide, Side, Menu, Image,
-    EraseSize(u8), Lasso(bool), SelDel, SelCopy, SelColor, Shape(T), Line(u8), Ruler, Protractor, Compass, Page(usize), AddPage, DelPage, New, Open, SaveAs, Tex, TexSample, TexSize(u8), TexBlank(u8), Rows(i32), Pdf(bool), Png, Folder, Recent(usize), Stats, Full, Sound, Vol(u8), Voice(u8), Type(char), EntryEnd(bool), Paper, System, Corners, Edge, Neat(u8), Hold, Line2, Curtain, Mark, Timer(u8), Ham, Bien, Mot, Letter(u8), Prime, Magnet, Face(u8), AutoName, Tip(u8), Truc(u8),
+    EraseSize(u8), Lasso(bool), SelDel, SelCopy, SelColor, Shape(T), Line(u8), Ruler, Protractor, Compass, Page(usize), AddPage, DelPage, New, Open, SaveAs, Tex, TexSample, TexSize(u8), TexBlank(u8), Rows(i32), Pdf(bool), Png, Folder, Recent(usize), Stats, Full, Sound, Vol(u8), Voice(u8), Type(char), EntryEnd(bool), Paper, System, Corners, Edge, Neat(u8), Hold, Line2, Curtain, Mark, Timer(u8), Ham, Bien, Oxy, Mot, Letter(u8), Prime, Magnet, Face(u8), AutoName, Tip(u8), Truc(u8),
     Lab(u8), LabPick(u16), LabKieu(u8), LabVong, LabLong, LabGiu, LabGo(u8),
 }
 pub struct Btn { pub r: [f32; 4], pub a: Act, pub label: String }
 #[derive(PartialEq, Clone, Copy, Debug)]
-pub enum Tool { Pen, Eraser, Select, Shape, Plot, Solid, Lab, Gear, Space, Laser, Teach }
+pub enum Tool { Pen, Eraser, Select, Shape, Plot, Oxy, Solid, Lab, Gear, Space, Laser, Teach }
 /// Mép dụng cụ mà nét đang bám theo.
 #[derive(Clone, Copy)]
 enum Edge { Line(P, P) }
@@ -263,6 +264,7 @@ unsafe fn icon(p: &Paint, a: Act, x: f32, y: f32, k: f32, c: [f32; 4]) {
         Act::Lasso(true) => { l(&[[6., 14.], [3., 10.], [4., 5.5], [9., 3.], [15., 4.5], [17., 9.], [14., 13.], [8., 14.], [6., 16.], [8., 18.]]); }
         Act::Tool(Tool::Shape) => { l(&[[2., 17.], [8., 6.], [14., 17.], [2., 17.]]); o(13., 7., 4.5); }
         Act::Tool(Tool::Solid) => { l(&[[2.5, 14.5], [8.5, 17.5], [17.5, 13.], [10., 2.5], [2.5, 14.5]]); l(&[[10., 2.5], [8.5, 17.5]]); for i in 0..4 { let t = i as f32 * 0.27; l(&[[2.5 + 15. * t, 14.5 - 1.5 * t], [2.5 + 15. * (t + 0.15), 14.5 - 1.5 * (t + 0.15)]]); } }
+        Act::Tool(Tool::Oxy) => oxy_ui::icon_lon(p, false, x, y, k, c), Act::Oxy => oxy_ui::icon_lon(p, true, x, y, k, c),
         Act::Tool(Tool::Plot) => { l(&[[2., 16.], [18., 16.]]); l(&[[5., 18.], [5., 2.]]); let v: Vec<P> = (0..=12).map(|i| { let t = i as f32 / 12.0 * 2.0 - 1.0; [11. + 5.5 * t, 13. - 9.0 * t * t] }).collect(); l(&v); }
         Act::System => { l(&[[7., 2.], [4.5, 4.], [4.5, 8.], [2.5, 10.], [4.5, 12.], [4.5, 16.], [7., 18.]]); for t in [4., 10., 16.] { l(&[[9., t], [18., t]]); } }
         Act::Corners => { l(&[[3., 16.], [6., 4.], [17., 9.], [14., 17.], [3., 16.]]); for q in [[3., 16.], [6., 4.], [17., 9.], [14., 17.]] { d(q[0], q[1]); } }
@@ -311,6 +313,7 @@ unsafe fn icon(p: &Paint, a: Act, x: f32, y: f32, k: f32, c: [f32; 4]) {
             T::InC => { l(&[[1., 17.], [10., 2.], [19., 17.], [1., 17.]]); o(10., 12., 4.6); } T::OutC => { o(10., 10., 8.); l(&[[3.4, 14.5], [10., 2.], [16.6, 14.5], [3.4, 14.5]]); }
             T::MarkR => { l(&[[4., 3.], [4., 16.], [17., 16.]]); l(&[[4., 10.], [10., 10.], [10., 16.]]); } T::MarkA => { l(&[[15., 3.], [3., 16.], [18., 16.]]); l(&[[8.5, 10.], [10.6, 12.6], [11., 16.]]); }
             T::MarkE => { l(&[[2., 10.], [18., 10.]]); l(&[[8.5, 6.], [8.5, 14.]]); l(&[[11.5, 6.], [11.5, 14.]]); }
+            _ => oxy_ui::icon(p, t, x, y, k, c),
         },
         _ => { day::icon_day(p, a, x, y, k, c); lab_ui::icon(a, &l, &o); }
     }
@@ -401,7 +404,7 @@ impl App {
 
     /// Con trỏ là viên phấn đúng màu ô bút đang chọn. Windows tự vẽ con trỏ nên nó không trễ theo app.
     unsafe fn cursor(&mut self) {
-        let t = match self.tool { Tool::Eraser => 1, Tool::Select => 2, Tool::Space => 3, Tool::Laser => 4, Tool::Shape | Tool::Plot | Tool::Solid if matches!(self.shape, T::Move | T::Spin) => 2, _ => 0 };
+        let t = match self.tool { Tool::Eraser => 1, Tool::Select => 2, Tool::Space => 3, Tool::Laser => 4, Tool::Shape | Tool::Plot | Tool::Solid | Tool::Oxy if matches!(self.shape, T::Move | T::Spin | T::OMove) => 2, _ => 0 };
         let r = if t == 1 { (self.erase_px() * 4.0) as u32 } else { (self.s * 100.0) as u32 }; let key = (t, if t == 0 { self.slots[self.cur].color } else { 0 }, self.tip, r);
         let mut c = CUR.with(|c| c.get());
         if key != self.cursor_key || c.0.is_invalid() {
@@ -426,7 +429,7 @@ impl App {
         let mut items: Vec<(Act, &str, f32)> = vec![(Act::Menu, "Bài", 44.0), (Act::Side, "Trang", 48.0), (Act::Undo, "Hoàn tác", -60.0), (Act::Redo, "Làm lại", 56.0)];
         // số âm: khoảng ngăn nhóm phía trước nút
         for i in 0..10 { items.push((Act::Slot(i), "", if i == 0 { -34.0 } else { 34.0 })); }
-        items.extend([(Act::Tool(Tool::Eraser), "Tẩy", -52.0), (Act::Tool(Tool::Select), "Chọn", 52.0), (Act::Tool(Tool::Space), "Chèn dòng", 66.0), (Act::Tool(Tool::Shape), "Hình", -52.0), (Act::Tool(Tool::Solid), "Hình khối", 60.0), (Act::Tool(Tool::Plot), "Đồ thị", 52.0), (Act::Tool(Tool::Lab), "Lý Hóa", 52.0), (Act::Tool(Tool::Gear), "Dụng cụ", 58.0), (Act::Tool(Tool::Teach), "Dạy", 48.0), (Act::Image, "Ảnh, PDF", 58.0), (Act::Tool(Tool::Laser), "Laser", -52.0), (Act::Sound, "Tiếng", 52.0), (Act::Hide, "Ẩn (Tab)", 60.0)]);
+        items.extend([(Act::Tool(Tool::Eraser), "Tẩy", -52.0), (Act::Tool(Tool::Select), "Chọn", 52.0), (Act::Tool(Tool::Space), "Chèn dòng", 66.0), (Act::Tool(Tool::Shape), "Hình", -52.0), (Act::Tool(Tool::Solid), "Hình khối", 60.0), (Act::Tool(Tool::Plot), "Đồ thị", 52.0), (Act::Tool(Tool::Oxy), "Oxy", 46.0), (Act::Tool(Tool::Lab), "Lý Hóa", 52.0), (Act::Tool(Tool::Gear), "Dụng cụ", 58.0), (Act::Tool(Tool::Teach), "Dạy", 48.0), (Act::Image, "Ảnh, PDF", 58.0), (Act::Tool(Tool::Laser), "Laser", -52.0), (Act::Sound, "Tiếng", 52.0), (Act::Hide, "Ẩn (Tab)", 60.0)]);
         let gap = 17.0 * s; let (mut x, mut y) = (8.0 * s, 4.0 * s); let maxw = self.g.w as f32 - 8.0 * s; self.seps.clear();
         for (a, l, w) in items {
             let new = w < 0.0; let w = w.abs() * s;
@@ -451,6 +454,7 @@ impl App {
             Tool::Plot if self.d.chinh => { add(Act::Truc(0), "Xong", 56.0); add(Act::Truc(1), "Phóng to", -62.0); add(Act::Truc(2), "Thu nhỏ", 60.0); for (k, l) in [(3, "Giãn x"), (4, "Co x"), (5, "Giãn y"), (6, "Co y")] { add(Act::Truc(k), l, if k == 3 { -52.0 } else { 52.0 }); } add(Act::Truc(7), "Khoảng x, y", -80.0); add(Act::Truc(8), "Vừa khung", 72.0); }
             Tool::Plot => { add(Act::Shape(T::Axes), "Hệ trục", 60.0); add(Act::Shape(T::Half), "Gạch miền", 88.0); add(Act::System, "Nhập hệ BPT", 78.0); add(Act::Mot, "Trục số", 60.0); add(Act::Corners, "Đỉnh miền", -66.0); add(Act::Edge, "Gạch sát biên", 80.0); add(Act::Shape(T::Move), "Di chuyển", -60.0); add(Act::Ham, "Hàm số", -60.0); add(Act::Truc(0), "Chỉnh trục", 70.0); add(Act::Bien, "Bảng biến thiên", 96.0); }
             Tool::Lab => self.lab_strip(&mut add),
+            Tool::Oxy => self.oxy_strip(&mut add),
             Tool::Gear => { add(Act::Ruler, "Thước thẳng", 74.0); add(Act::Protractor, "Thước đo góc", 80.0); add(Act::Compass, "Compa", 60.0); add(Act::Magnet, "Bắt điểm", -60.0); }
             Tool::Teach => { add(Act::Mark, "Khoanh đáp án", 90.0); add(Act::Curtain, "Che bảng", 60.0); for m in [1, 3, 5, 10, 15] { add(Act::Timer(m), &format!("{m} phút"), if m == 1 { -56.0 } else { 56.0 }); } add(Act::Hold, "Tự nắn hình", -104.0); add(Act::Line2, "Tự căn dòng", 92.0); }
             _ => {}
@@ -472,7 +476,7 @@ impl App {
         let s = self.s; if !self.ui { return Ok(()); }
         if self.bar_dirty {
             let small = self.g.font(11.0 * s, true)?; let big = self.g.font(17.0 * s, true)?;
-            let on = |a: Act| match a { Act::Tool(t) => self.tool == t, Act::Sound => self.snd.as_ref().is_some_and(|q| q.on), Act::Side => self.side_on, Act::EraseSize(z) => self.erase == z, Act::Lasso(l) => self.lasso == l, Act::Shape(t) => self.shape == t, Act::Line(l) => self.line == l, Act::Edge => self.edge, Act::Truc(k) => k == 0 && self.d.chinh || k == 7 && self.entry.as_ref().is_some_and(|e| e.kind == Ask::Khung), Act::Letter(c) => self.letter & 0x7f == c, Act::Prime => self.letter & 0x80 != 0, Act::Magnet => self.bat, Act::System => self.entry.as_ref().is_some_and(|e| e.kind == Ask::System), Act::Ruler => self.gear.ruler.is_some(), Act::Protractor => self.gear.pro.is_some(), Act::Compass => self.gear.comp.is_some(), Act::Hold => self.d.giu, Act::Line2 => self.d.tu, Act::Curtain => self.d.che.is_some(), Act::Mark => self.tool == Tool::Teach, Act::Ham => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Ham), Act::Bien => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Bien), Act::Mot => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Mot), _ => self.lab_on(a) };
+            let on = |a: Act| match a { Act::Tool(t) => self.tool == t, Act::Sound => self.snd.as_ref().is_some_and(|q| q.on), Act::Side => self.side_on, Act::EraseSize(z) => self.erase == z, Act::Lasso(l) => self.lasso == l, Act::Shape(t) => self.shape == t, Act::Line(l) => self.line == l, Act::Edge => self.edge, Act::Truc(k) => k == 0 && self.d.chinh || k == 7 && self.entry.as_ref().is_some_and(|e| e.kind == Ask::Khung), Act::Letter(c) => self.letter & 0x7f == c, Act::Prime => self.letter & 0x80 != 0, Act::Magnet => self.bat, Act::System => self.entry.as_ref().is_some_and(|e| e.kind == Ask::System), Act::Ruler => self.gear.ruler.is_some(), Act::Protractor => self.gear.pro.is_some(), Act::Compass => self.gear.comp.is_some(), Act::Hold => self.d.giu, Act::Line2 => self.d.tu, Act::Curtain => self.d.che.is_some(), Act::Mark => self.tool == Tool::Teach, Act::Oxy => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Oxy), Act::Ham => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Ham), Act::Bien => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Bien), Act::Mot => self.entry.as_ref().is_some_and(|e| e.kind == Ask::Mot), _ => self.lab_on(a) };
             let btn = |p: &Paint, b: &Btn| { let r = b.r; let cx = (r[0] + r[2]) / 2.0; let on = on(b.a);
                 if on { p.round([r[0] + 1.0, r[1], r[2] - 1.0, r[3] - 1.0], 3.0 * s, SEL); }
                 // gạch dưới: công cụ đang được giữ để dùng nhiều lần
@@ -485,7 +489,7 @@ impl App {
                 for b in &self.btns {
                     let r = b.r; let (cx, cy) = ((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0); let Act::Slot(i) = b.a else { btn(p, b); continue };
                     let q = &self.slots[i as usize]; let rad = (4.5 + 6.5 * ((q.base - SIZE_MIN) / 9.0).clamp(0.0, 1.0).sqrt()) * s; let col = COLORS[q.color as usize];
-                    if self.cur == i as usize { p.ring(cx, cy, rad + 3.5 * s, 2.0 * s, if matches!(self.tool, Tool::Pen | Tool::Shape | Tool::Plot | Tool::Solid | Tool::Lab | Tool::Gear | Tool::Teach) { ACC } else { [0.6, 0.63, 0.68, 1.0] }); }
+                    if self.cur == i as usize { p.ring(cx, cy, rad + 3.5 * s, 2.0 * s, if matches!(self.tool, Tool::Pen | Tool::Shape | Tool::Plot | Tool::Oxy | Tool::Solid | Tool::Lab | Tool::Gear | Tool::Teach) { ACC } else { [0.6, 0.63, 0.68, 1.0] }); }
                     p.dot(cx, cy, rad, col); p.ring(cx, cy, rad - 0.5, 1.0, [col[0] * 0.62, col[1] * 0.62, col[2] * 0.62, 1.0]);
                     // vạch nhỏ dưới ô bút báo bút này đang ở nét đứt, chấm hay chấm gạch
                     let v: &[(f32, f32)] = match q.dash { 1 => &[(-9.0, -4.0), (-2.5, 2.5), (4.0, 9.0)], 2 => &[(-7.0, -5.5), (-0.7, 0.8), (5.5, 7.0)], 3 => &[(-9.0, -3.0), (-0.7, 0.8), (3.0, 9.0)], _ => &[] }; for (a, b) in v { p.poly(&[[cx + a * s, r[3] - 5.0 * s], [cx + b * s, r[3] - 5.0 * s]], 2.0 * s, TXT); }
@@ -512,7 +516,7 @@ impl App {
             let err = self.saver.as_ref().and_then(|v| v.err.lock().ok().and_then(|e| e.clone())); let mut t = String::new();
             let _ = write!(t, "{}     Trang {}/{}     ", self.saver.as_ref().map_or("Bài mới".into(), |v| stem(&v.path)), self.p + 1, self.l.pages.len());
             if let Some(e) = &err { let _ = write!(t, "CHƯA LƯU ĐƯỢC, đang lưu lại: {e}     "); }
-            let hint = if !self.note.is_empty() { self.note.clone() } else { match self.tool { Tool::Lab => self.lab_hint(), Tool::Plot if self.d.chinh => "Kéo gốc O, cạnh hoặc góc khung để chỉnh. Kéo trong khung: dời hệ trục".into(), Tool::Shape | Tool::Plot | Tool::Solid => hint(self.shape, self.got.len()).to_string(), Tool::Select if self.sel.is_empty() => "Khoanh vùng cần chọn, hoặc bấm vào nét, ảnh".into(), Tool::Select => "Kéo để di chuyển. Góc dưới: đổi cỡ. Nút tròn phía trên: xoay".into(), Tool::Teach => "Bấm vào đáp án, hoặc kéo khung để khoanh".into(), Tool::Space if !de::parts(&self.b).is_empty() => "Bấm + hoặc - ở cuối câu, hoặc kéo xuống để thêm dòng".into(), Tool::Space => "Kéo xuống: thêm dòng. Kéo lên: bớt dòng".into(),
+            let hint = if !self.note.is_empty() { self.note.clone() } else { match self.tool { Tool::Lab => self.lab_hint(), Tool::Oxy => self.oxy_hint(), Tool::Plot if self.d.chinh => "Kéo gốc O, cạnh hoặc góc khung để chỉnh. Kéo trong khung: dời hệ trục".into(), Tool::Shape | Tool::Plot | Tool::Solid => hint(self.shape, self.got.len()).to_string(), Tool::Select if self.sel.is_empty() => "Khoanh vùng cần chọn, hoặc bấm vào nét, ảnh".into(), Tool::Select => "Kéo để di chuyển. Góc dưới: đổi cỡ. Nút tròn phía trên: xoay".into(), Tool::Teach => "Bấm vào đáp án, hoặc kéo khung để khoanh".into(), Tool::Space if !de::parts(&self.b).is_empty() => "Bấm + hoặc - ở cuối câu, hoặc kéo xuống để thêm dòng".into(), Tool::Space => "Kéo xuống: thêm dòng. Kéo lên: bớt dòng".into(),
                 Tool::Gear if self.gear.comp.is_some() => "Kéo mũi nhọn: đặt tâm. Kéo chân phấn: chỉnh bán kính. Vẽ trên vòng mờ: quay cung. Xoay núm: cả đường tròn".into(), Tool::Gear => "Kéo thước để di chuyển. Nút tròn: xoay. Vẽ sát mép để kẻ".into(), _ => String::new() } };
             t.push_str(&hint); if !hint.is_empty() { t.push_str("     "); }
             t.push_str(match self.pen_seen { 1 => "Không nhận lực nhấn bút", 2 => "Không nhận lực nhấn bút", _ => "" });
@@ -669,7 +673,7 @@ impl App {
     pub unsafe fn answer(&mut self, k: Ask, t: &str) -> Result<Option<String>> {
         match k {
             Ask::PdfPages => { let n = self.pdf.as_ref().map_or(0, |p| p.1); match mopdf::ranges(t, n) { Some(v) => self.add_pdf(&v), None => Ok(Some(format!("Nhập trang từ 1 đến {n}, ví dụ 1-3, 7"))) } }
-            Ask::HoaPt | Ask::HuuCo => self.lab_answer(k, t), Ask::Ham => self.ham_ve(t), Ask::Bien => self.bang_ve(t), Ask::Khung => self.khung_dat(t), Ask::Mot => self.mot_ve(t),
+            Ask::HoaPt | Ask::HuuCo => self.lab_answer(k, t), Ask::Oxy => self.oxy_ve(t), Ask::Ham => self.ham_ve(t), Ask::Bien => self.bang_ve(t), Ask::Khung => self.khung_dat(t), Ask::Mot => self.mot_ve(t),
             Ask::System => {
                 let v = match bpt::parse(t) { Ok(v) => v, Err(e) => return Ok(Some(e)) }; let mode = self.edge as u8; let pen = self.pen();
                 // hệ trục vừa đặt mà còn trống thì vẽ vào đó; không thì tìm chỗ trống trên bảng cho hệ mới
@@ -779,13 +783,13 @@ impl App {
         if let Some(s) = &self.snd { let pos = g.eval(); let mut v = vec![]; for i in old.n.len()..g.n.len() { if g.n[i].vis { g.build(i as u32, &pos, &mut v); } } let mm = v.iter().map(|q| dist(q.a, q.b)).sum::<f32>() * bangphan::sound::MM; if mm > 1.0 { s.send(Cmd::Auto(self.pen().feel.kind, mm)); } }
         let r = self.b.set_geo(g, &d, Op::default()); self.redraw(&r);
     }
-    unsafe fn set_tool(&mut self, t: Tool) -> Result<()> { self.d.chinh = false; if t == Tool::Plot && !matches!(self.shape, T::Axes | T::Half) { self.shape = if self.axes_seen().is_some() { T::Half } else { T::Axes }; } if t == Tool::Shape && (matches!(self.shape, T::Axes | T::Half) || self.shape.solid() || matches!(self.shape, T::Spin | T::Cut | T::Drop | T::Flip)) { self.shape = T::Seg; } if t == Tool::Solid && !SOLIDS.iter().any(|q| q.0 == self.shape) || t == Tool::Solid && self.shape == T::Seg { self.shape = if self.b.geo.has_space() { T::Spin } else { T::Pyr4 }; } self.sel.clear(); self.got.clear(); self.note.clear(); self.tool = t; self.open_strip() }
+    unsafe fn set_tool(&mut self, t: Tool) -> Result<()> { self.d.chinh = false; if t == Tool::Plot && !matches!(self.shape, T::Axes | T::Half) { self.shape = if self.axes_seen().is_some() { T::Half } else { T::Axes }; } if t == Tool::Oxy && !self.shape.oxy() { self.shape = if self.axes_seen().is_some() { T::OVec } else { T::Axes }; } if t == Tool::Shape && (matches!(self.shape, T::Axes | T::Half) || self.shape.oxy() || self.shape.solid() || matches!(self.shape, T::Spin | T::Cut | T::Drop | T::Flip)) { self.shape = T::Seg; } if t == Tool::Solid && !SOLIDS.iter().any(|q| q.0 == self.shape) || t == Tool::Solid && self.shape == T::Seg { self.shape = if self.b.geo.has_space() { T::Spin } else { T::Pyr4 }; } self.sel.clear(); self.got.clear(); self.note.clear(); self.tool = t; self.open_strip() }
     unsafe fn act(&mut self, a: Act) -> Result<()> {
         self.note.clear(); if !matches!(a, Act::SelDel | Act::SelCopy | Act::SelColor | Act::Neat(_) | Act::Color(_) | Act::Hide | Act::Slot(_)) && !self.sel.is_empty() { self.sel.clear(); self.open_strip()?; }
         match a {
             Act::Pen => self.set_tool(Tool::Pen)?,
             // chạm ô đang dùng lần nữa thì mở bảng chọn bút. Trong chế độ hình, đổi ô chỉ đổi phấn, không thoát chế độ
-            Act::Slot(i) => { let same = self.cur == i as usize; self.cur = i as usize; if matches!(self.tool, Tool::Pen | Tool::Shape | Tool::Plot | Tool::Solid | Tool::Lab | Tool::Gear | Tool::Teach) { if same && self.ui { self.open_pop()?; } } else if self.sel.is_empty() { self.set_tool(Tool::Pen)?; } self.cursor(); }
+            Act::Slot(i) => { let same = self.cur == i as usize; self.cur = i as usize; if matches!(self.tool, Tool::Pen | Tool::Shape | Tool::Plot | Tool::Oxy | Tool::Solid | Tool::Lab | Tool::Gear | Tool::Teach) { if same && self.ui { self.open_pop()?; } } else if self.sel.is_empty() { self.set_tool(Tool::Pen)?; } self.cursor(); }
             Act::Kind(k) => { self.slots[self.cur].feel.kind = k; save_slots(&self.slots); }
             Act::Dash(k) => { self.slots[self.cur].dash = k; save_slots(&self.slots); }
             Act::Color(c) => { self.slots[self.cur].color = c; save_slots(&self.slots); self.cursor(); }
@@ -832,6 +836,7 @@ impl App {
             Act::Hide => { self.ui = !self.ui; self.pop = None; self.open_strip()?; }
             Act::Bench => self.bench_start()?,
             Act::Type(c) => return self.type_char(c), Act::EntryEnd(ok) => return self.entry_end(ok),
+            Act::Oxy => return self.oxy_ask(),
             Act::System => return self.ask(Ask::System, "Hệ bất phương trình (mỗi dòng một bất phương trình)", "Phím: / phân số, <= dấu ≤, → ra khỏi phân số. Ctrl+Enter: vẽ", ""),
             Act::Corners => match self.axes_seen() { Some(a) => { let mut g = (*self.b.geo).clone(); let c = corners(&mut g, a, self.pen()); if c.is_empty() { self.note = "Miền nghiệm không có đỉnh trong khung".into(); } else { self.geo_commit(g); } } None => self.note = "Chưa có hệ trục".into() },
             Act::Edge => { self.edge = !self.edge; if let Some(a) = self.axes_seen() { let mut g = (*self.b.geo).clone(); let m = self.edge as u8 as f32; let v: Vec<usize> = (0..g.n.len()).filter(|&i| g.n[i].k == K::Hatch && g.n[i].vis && g.axes_of(i as u32) == a && g.n[i].f[1] != m).collect(); if !v.is_empty() { for i in v { g.n[i].f[1] = m; } self.geo_commit(g); } } }
@@ -844,11 +849,11 @@ impl App {
     }
     /// Hệ trục đang nằm trong tầm nhìn, vẽ sau cùng.
     fn axes_seen(&self) -> Option<u32> { let g = &self.b.geo; let pos = g.eval(); let (a, b) = (self.world(self.left(), self.top()), self.world(self.g.w as f32, self.g.h as f32)); (0..g.n.len() as u32).rev().find(|&i| g.n[i as usize].k == K::Axes && g.n[i as usize].vis && { let f = g.frame(i, &pos); f[2] > a[0] && f[0] < b[0] && f[3] > a[1] && f[1] < b[1] }) }
-    fn aim(&self, pos: &[P], p: P, rad: f32) -> Snap { let g = &self.b.geo; match self.shape { T::Half => g.grid_snap(pos, p).unwrap_or(Snap::New(K::Free, [0; 4], p)), T::Axes => Snap::New(K::Free, [0; 4], p), t if t.solid() => Snap::New(K::Free, [0; 4], p), _ if !self.bat => Snap::New(K::Free, [0; 4], p), _ => g.snap(pos, p, rad) } }
+    fn aim(&self, pos: &[P], p: P, rad: f32) -> Snap { let g = &self.b.geo; match self.shape { t if t.oxy() => bangphan::oxy::bat(g, pos, p, rad).unwrap_or(Snap::New(K::Free, [0; 4], p)), T::Half => g.grid_snap(pos, p).unwrap_or(Snap::New(K::Free, [0; 4], p)), T::Axes => Snap::New(K::Free, [0; 4], p), t if t.solid() => Snap::New(K::Free, [0; 4], p), _ if !self.bat => Snap::New(K::Free, [0; 4], p), _ => g.snap(pos, p, rad) } }
     /// Nhấc bút trong chế độ đồ thị: kéo dài là kẻ, chạm là gạch bỏ một phía.
     fn plot_up(&mut self, pos: &[P], a: Snap, b: Snap, pa: P, now: P) {
         let mut g = (*self.b.geo).clone(); let pen = self.pen(); let short = dist(pa, now) < self.px(if self.shape == T::Half { 26.0 } else { 60.0 });
-        if self.shape == T::Axes { let f = |p: P| Snap::New(K::Free, [0; 4], p); if short { make(&mut g, T::Axes, f([now[0] - 385.0, now[1] - 330.0]), f([now[0] + 385.0, now[1] + 330.0]), 0, pen); } else { make(&mut g, T::Axes, a, b, 0, pen); } self.shape = T::Half; self.bar_dirty = true; self.cursor_key.0 = 255; return self.geo_commit(g); }
+        if self.shape == T::Axes { let f = |p: P| Snap::New(K::Free, [0; 4], p); if short { make(&mut g, T::Axes, f([now[0] - 385.0, now[1] - 330.0]), f([now[0] + 385.0, now[1] + 330.0]), 0, pen); } else { make(&mut g, T::Axes, a, b, 0, pen); } self.shape = if self.tool == Tool::Oxy { T::OVec } else { T::Half }; self.bar_dirty = true; self.cursor_key.0 = 255; return self.geo_commit(g); }
         let Some(ax) = g.axes_at(pos, now) else { self.note = "Vẽ hệ trục trước, rồi kẻ đường thẳng trong khung".into(); return };
         if !short { let n = g.n.len(); make(&mut g, T::Half, a, b, self.geo_line(), pen); if g.n.len() > n { self.geo_commit(g); } return; }
         if let Some(h) = g.half_at(pos, now, self.px(9.0)) { let n = &mut g.n[h as usize]; n.line = (n.line == 0) as u8; return self.geo_commit(g); }
@@ -966,6 +971,7 @@ impl App {
                 if !self.sel.is_empty() { self.sel.clear(); self.open_strip()?; } self.drag = Drag::Lasso(vec![w]);
             }
             Tool::Plot if self.d.chinh => return self.truc_cham(w),
+            Tool::Oxy => self.oxy_down(w),
             Tool::Shape | Tool::Plot | Tool::Solid => {
                 let pos = self.b.geo.eval(); let rad = self.px(18.0);
                 if self.shape == T::Move || self.shape == T::Spin {
@@ -1056,7 +1062,7 @@ impl App {
             Drag::Mark(a, b) => self.khoanh(a, b)?, Drag::Che(_) => if self.d.che.is_some_and(|y| self.screen([0.0, y])[1] > self.g.h as f32 - self.hud.h - 6.0 * self.s) { self.d.che = None; self.bar_dirty = true; },
             Drag::Shape { a, pa, now } => {
                 let pos = self.b.geo.eval(); let b = self.aim(&pos, now, self.px(18.0));
-                if self.tool == Tool::Plot { self.plot_up(&pos, a, b, pa, now); }
+                if self.tool == Tool::Plot || self.shape == T::Axes { self.plot_up(&pos, a, b, pa, now); } else if self.tool == Tool::Oxy { self.oxy_up(a, b, pa, now); }
                 else if dist(pa, now) < self.px(14.0) { 
                     // chạm vào một đoạn đã vẽ: đổi nét liền thành nét đứt hoặc ngược lại
                     let hit = if self.shape == T::Seg { self.b.geo.seg_at(&pos, now, self.px(16.0)) } else { None };
@@ -1322,7 +1328,7 @@ impl App {
         if let Some((p, _)) = &self.msg { ps.push(p.at(((self.g.w as f32 - p.w) / 2.0).floor(), ((self.g.h as f32 - p.h) / 2.0).floor())); }
         // lớp dụng cụ nằm dưới thanh công cụ, nên có dụng cụ thì vẽ bảng trước rồi mới dán thanh
         let now = qpc(); self.laser.retain(|q| ((now - q.1) as f64 / self.freq) < 0.9 || matches!(self.drag, Drag::Laser) && ((now - q.1) as f64 / self.freq) < 1.2); if self.laser.iter().all(|q| q.0[0].is_nan()) && !matches!(self.drag, Drag::Laser) { self.laser.clear(); }
-        let gear = self.gear.ruler.is_some() || self.gear.pro.is_some() || self.gear.comp.is_some(); let deco = !bench && (gear || !self.laser.is_empty() || !self.sel.is_empty() || !self.got.is_empty() || !self.trace.is_empty() || ring.is_some() || self.d.che.is_some() || self.d.chinh && self.tool == Tool::Plot || matches!(self.drag, Drag::Mark(..) | Drag::Lasso(_) | Drag::Space(..)) || self.tool == Tool::Space);
+        let gear = self.gear.ruler.is_some() || self.gear.pro.is_some() || self.gear.comp.is_some(); let deco = !bench && (gear || !self.laser.is_empty() || !self.sel.is_empty() || !self.got.is_empty() || !self.trace.is_empty() || ring.is_some() || self.tool == Tool::Oxy || self.d.che.is_some() || self.d.chinh && self.tool == Tool::Plot || matches!(self.drag, Drag::Mark(..) | Drag::Lasso(_) | Drag::Space(..)) || self.tool == Tool::Space);
         let mut sides: Vec<(u32, &Board, View)> = vec![];
         if !bench { let h = self.g.h as f32;
             let (mut oy, mut ph) = (v.oy, v.page_h); for q in &self.l.pages[self.p + 1..] { oy -= self.span(ph); if -oy >= h { break; } ph = page_height(q.1.bottom); sides.push((q.0, &q.1, View { oy, page_h: ph, ..v })); if sides.len() > 1 { break; } }
@@ -1332,7 +1338,7 @@ impl App {
         if deco {
             let f = self.g.font(12.0 * self.s, true)?; let s = self.s; let blue = [0.45, 0.75, 1.0, 1.0];
             self.g.overlay(|p| {
-                self.draw_gear(p, &f); self.ve_truc(p); self.ve_che(p, &f); if let Drag::Mark(a, b) = &self.drag { if dist(*a, *b) > self.px(18.0) { let (a, b) = (self.screen(*a), self.screen(*b)); p.frame([a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])], 1.2 * s, blue); } }
+                self.draw_gear(p, &f); self.ve_truc(p); self.oxy_tay(p); self.ve_che(p, &f); if let Drag::Mark(a, b) = &self.drag { if dist(*a, *b) > self.px(18.0) { let (a, b) = (self.screen(*a), self.screen(*b)); p.frame([a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])], 1.2 * s, blue); } }
                 if self.tool == Tool::Space && !matches!(self.drag, Drag::Space(..)) { for (b, oy) in std::iter::once((&self.b, v.oy)).chain(sides2.iter().map(|q| (q.1, q.2.oy))) { for q in de::parts(b) { let y = (q.y1 * v.zoom - oy).round(); if y < 0.0 || y > self.g.h as f32 + 60.0 * s { continue; } let t = self.row_btns(&q, oy); let x0 = LEFT_LINE * v.zoom - v.ox; p.poly(&[[x0, y], [t[3].1[2], y]], 1.0 * s, [0.45, 0.75, 1.0, 0.55]); p.text(&format!("{} dòng trống", q.blank()), &f, [t[0].1[0] - 110.0 * s, t[0].1[1] + 8.0 * s, t[0].1[0] - 8.0 * s, t[0].1[3]], [0.8, 0.92, 1.0, 1.0]);
                     for (k, r) in t { p.round(r, 3.0 * s, BAR); let (cx, cy) = ((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0); let d = 6.5 * s; match k { 1 | -1 => { p.poly(&[[cx - d, cy], [cx + d, cy]], 1.8 * s, TXT); if k == 1 { p.poly(&[[cx, cy - d], [cx, cy + d]], 1.8 * s, TXT); } } 5 => p.text("+5", &f, [r[0], r[1] + 8.0 * s, r[2], r[3]], TXT), _ => p.text("Gọn", &f, [r[0], r[1] + 8.0 * s, r[2], r[3]], TXT) } } } } }
                 if let Drag::Turn { c, a0, a } = &self.drag { let q = self.screen(*c); let r = 34.0 * s; let t = [q[0] + (a0 + a).cos() * r * 2.0, q[1] + (a0 + a).sin() * r * 2.0]; p.ring(q[0], q[1], 4.0 * s, 1.5 * s, blue); p.poly(&[q, t], 1.2 * s, blue); p.dot(t[0], t[1], 8.0 * s, ACC); p.round([q[0] - 26.0 * s, q[1] + 10.0 * s, q[0] + 26.0 * s, q[1] + 30.0 * s], 3.0, BAR); p.text(&format!("{:.0}°", -a.to_degrees()), &f, [q[0] - 26.0 * s, q[1] + 10.0 * s, q[0] + 26.0 * s, q[1] + 30.0 * s], TXT); }
@@ -1344,7 +1350,7 @@ impl App {
                     _ => {}
                 }
                 if !self.trace.is_empty() { let g = if let Drag::Geo { g, .. } = &self.drag { g } else { &*self.b.geo }; let pos = g.eval(); for &i in &self.trace { if let Some(q) = pos.get(i as usize).filter(|q| q[0].is_finite() && g.n[i as usize].vis) { let q = self.screen(*q); p.ring(q[0], q[1], 9.0 * s, 1.6 * s, [1.0, 0.75, 0.3, 1.0]); } } }
-                let pos = self.b.geo.eval(); for q in self.got.iter().filter_map(|&i| pos.get(i as usize)).chain(ring.iter()).chain(self.hits.iter().filter(|_| !matches!(self.drag, Drag::None))) { let q = self.screen(*q); p.ring(q[0], q[1], 13.0 * s, 2.0 * s, blue); }
+                let pos = self.b.geo.eval(); let chon: Vec<P> = self.got.iter().filter(|&&i| (i as usize) < pos.len()).map(|&i| bangphan::oxy::giua(&self.b.geo, i, &pos)).collect(); for q in chon.iter().chain(ring.iter()).chain(self.hits.iter().filter(|_| !matches!(self.drag, Drag::None))) { let q = self.screen(*q); p.ring(q[0], q[1], 13.0 * s, 2.0 * s, blue); }
                 // vệt laser mờ dần rồi tự mất
                 for w in self.laser.windows(2) { if w[0].0[0].is_nan() || w[1].0[0].is_nan() { continue; } let k = (1.0 - ((now - w[1].1) as f64 / self.freq / 0.9) as f32).clamp(0.0, 1.0); let (a, b) = (self.screen(w[0].0), self.screen(w[1].0)); p.poly(&[a, b], (2.0 + 5.0 * k) * s, [1.0, 0.15, 0.12, 0.85 * k]); }
                 if let (Drag::Laser, Some(q)) = (&self.drag, self.laser.last()) { let q = self.screen(q.0); p.dot(q[0], q[1], 11.0 * s, [1.0, 0.15, 0.12, 0.3]); p.dot(q[0], q[1], 6.0 * s, [1.0, 0.2, 0.15, 1.0]); }

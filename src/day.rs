@@ -119,7 +119,7 @@ impl App {
     }
     // ---- đồ thị ----
     /// Tâm của một chỗ trống cỡ `z` trên phần bảng đang nhìn; hết chỗ thì xuống dưới bài và cuộn tới đó.
-    fn cho_trong(&mut self, z: P) -> P {
+    pub(super) fn cho_trong(&mut self, z: P) -> P {
         let (a, b) = (self.world(self.left(), self.top()), self.world(self.g.w as f32, self.g.h as f32 - self.hud.h)); let x0 = a[0].max(0.0); let (w, h) = (b[0].min(PAGE_W) - x0, b[1] - a[1]);
         let free = |c: P| { let r = Rect { x0: c[0] - z[0] / 2.0 - 25.0, y0: c[1] - z[1] / 2.0 - 20.0, x1: c[0] + z[0] / 2.0 + 25.0, y1: c[1] + z[1] / 2.0 + 20.0 }; let mut o = vec![]; self.b.query(&r, &mut o); r.x0 > 30.0 && r.x1 < PAGE_W - 30.0 && r.y0 > a[1] - 1.0 && r.y1 < b[1] + 1.0 && o.iter().all(|&i| self.b.strokes[i as usize].kind == NEN) };
         for fy in [0.5, 0.42, 0.58, 0.35, 0.65, 0.25, 0.75] { for fx in [0.5, 0.7, 0.3, 0.8, 0.2, 0.62, 0.38] { let c = [x0 + w * fx, a[1] + h * fy]; if free(c) { return c; } } }
