@@ -22,7 +22,7 @@ const BTH: u8 = 20;
 const PU: u8 = 21;
 /// Các nhóm ở hàng nút của Hóa và của Lý: số nhóm, tên ngắn, bề rộng (số âm: có vạch ngăn phía trước).
 /// Thêm nhóm mới thì thêm một dòng vào đúng môn, không thêm nút lên hàng trên cùng.
-const HOA: &[(u8, &str, f32)] = &[(0, "Dụng cụ Hóa", 76.0), (1, "Thí nghiệm", 66.0), (BTH, "Bảng tuần hoàn", 98.0), (VONG, "Benzen, vòng", -84.0), (HO, "Mạch hở", 66.0), (PU, "Năng lượng, điện hóa", -128.0)];
+const HOA: &[(u8, &str, f32)] = &[(0, "Dụng cụ Hóa", 76.0), (1, "Thí nghiệm", 66.0), (BTH, "Bảng tuần hoàn", 98.0), (VONG, "Benzen, vòng", -84.0), (HO, "Mạch hở", 66.0), (PU, "Năng lượng, điện hóa", -78.0)];
 const LY: &[(u8, &str, f32)] = &[(2, "Cơ học", 60.0), (3, "Mạch điện", 66.0), (4, "Điện từ", 60.0), (5, "Quang, sóng", 76.0), (6, "Nhiệt, hạt nhân", 94.0), (KEO, "Hình kéo được", -86.0)];
 fn trong(tab: u8) -> Vec<u16> {
     if tab == PU { return (0..phanung::BAI.len() as u16).collect(); }
