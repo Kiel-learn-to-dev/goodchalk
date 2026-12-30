@@ -28,7 +28,7 @@ const BTH: u8 = 20;
 const PU: u8 = 21;
 /// Các nhóm ở hàng nút của Hóa và của Lý: số nhóm, tên ngắn, bề rộng (số âm: có vạch ngăn phía trước).
 /// Thêm nhóm mới thì thêm một dòng vào đúng môn, không thêm nút lên hàng trên cùng.
-const HOA: &[(u8, &str, f32)] = &[(0, "Dụng cụ Hóa", 76.0), (1, "Thí nghiệm", 66.0), (BTH, "Bảng tuần hoàn", 66.0), (VONG, "Hữu cơ, phức chất", -66.0), (DPHAN, "Đồng phân", 66.0), (PU, "Năng lượng, điện hóa", -78.0)];
+const HOA: &[(u8, &str, f32)] = &[(0, "Dụng cụ Hóa", 76.0), (1, "Thí nghiệm", 66.0), (BTH, "Bảng tuần hoàn", 66.0), (VONG, "Hữu cơ, phức chất", -78.0), (DPHAN, "Đồng phân", 66.0), (PU, "Năng lượng, điện hóa", -78.0)];
 const LY: &[(u8, &str, f32)] = &[(2, "Cơ học", 60.0), (3, "Mạch điện", 66.0), (4, "Điện từ", 60.0), (5, "Quang, sóng", 76.0), (6, "Nhiệt, hạt nhân", 94.0), (KEO, "Hình kéo được", -86.0)];
 /// Các nút riêng của phần hữu cơ; số nhỏ hơn là thẻ trong bảng chọn.
 const PT: u8 = 100; const TEN: u8 = 101; const HET: u8 = 102; const TIM: u8 = 103;
