@@ -240,12 +240,12 @@ impl Geo {
     /// Hệ cần xét che khuất chung: có hệ trục, hoặc khối đã được thêm mặt phẳng, đường thẳng.
     pub(crate) fn he_cua(&self, b: u32) -> Option<u32> { if b == NONE { return None; } self.oxyz_of(b).or_else(|| self.n.iter().any(|n| n.vis && n.k == K::Pl3p && n.i[3] == b).then_some(b)) }
     pub(crate) fn build_oxyz(&self, id: u32, out: &mut Vec<Seg>) -> bool {
-        let n = &self.n[id as usize]; let mine = n.k as u8 >= K::Ax3 as u8; if !(mine || n.k.is_point() || n.k == K::Seg) || !self.n.iter().any(|n| n.k as u8 >= K::Ax3 as u8) { return false; } let s = self.space();
+        let n = &self.n[id as usize]; let mine = n.k.oxyz(); if !(mine || n.k.is_point() || n.k == K::Seg) || !self.n.iter().any(|n| n.k.oxyz()) { return false; } let s = self.space();
         let b = if n.k.is_point() || mine { s.base[id as usize] } else { owner(n, &s.base) }; let Some(ax) = self.he_cua(b) else { return mine }; if self.n[ax as usize].k == K::Base && n.k.is_point() { return false; } He::new(self, ax).build(id, out)
     }
     /// Một vật trong hệ đổi thì phần khuất và chỗ đặt chữ của cả hệ đổi theo.
     pub(crate) fn lan_oxyz(&self, m: &mut [bool]) {
-        if !self.n.iter().any(|n| n.k as u8 >= K::Ax3 as u8) { return; } let s = self.space(); let he = |i: usize| { let n = &self.n[i]; if n.k == K::Base { i as u32 } else if s.base[i] != NONE { s.base[i] } else { owner(n, &s.base) } };
+        if !self.n.iter().any(|n| n.k.oxyz()) { return; } let s = self.space(); let he = |i: usize| { let n = &self.n[i]; if n.k == K::Base { i as u32 } else if s.base[i] != NONE { s.base[i] } else { owner(n, &s.base) } };
         for ax in 0..self.n.len() { let n = &self.n[ax]; let b = match n.k { K::Ax3 => n.i[0], K::Pl3p if self.n[n.i[3] as usize].k == K::Base => n.i[3], _ => continue }; if (0..self.n.len()).any(|i| m[i] && he(i) == b) { for i in 0..self.n.len() { if he(i) == b { m[i] = true; } } } }
     }
     /// Kéo điểm có tọa độ: chạy dọc theo trục gần hướng kéo nhất, dừng ở nửa đơn vị.
