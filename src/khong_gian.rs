@@ -192,17 +192,6 @@ impl Geo {
         if n.line != TOP { return None; } let (x, y) = (n.i[0], n.i[1]); let (nx, ny) = (&self.n[x as usize], &self.n[y as usize]); if ny.k != K::P3 { return None; }
         if ny.i[3] != 0 { self.keo_p3(y, d); } else if nx.k == K::P3 { let h = [d[0] / 2.0, d[1] / 2.0]; self.keo_p3(x, h); self.keo_p3(y, h); } else { return None; } Some(vec![b])
     }
-    /// Mặt của khối ngay dưới chỗ bấm, không kể mặt chứa điểm `tru`. Nhiều mặt chồng nhau thì lấy mặt quay về phía mắt.
-    pub(crate) fn mat_tai(&self, pos: &[P], p: P, tru: u32) -> Option<[u32; 3]> {
-        if !self.has_space() { return None; } let s = self.space(); let b = s.base[tru as usize]; if b == NONE { return None; } let to = self.eye(b).toward(); let v: Vec<usize> = (0..self.n.len()).filter(|&i| self.n[i].vis && self.n[i].line == TOP && self.n[i].k.is_point() && s.base[i] == b && s.at[i][0].is_finite()).collect(); if v.len() > 24 { return None; }
-        let g = |a: P, b: P| (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); let mut best: Option<(f32, [u32; 3])> = None;
-        for i in 0..v.len() { for j in i + 1..v.len() { for k in j + 1..v.len() {
-            let t = [v[i], v[j], v[k]]; let q = t.map(|i| pos[i]); let e = [g(q[0], q[1]), g(q[1], q[2]), g(q[2], q[0])]; if !(e.iter().all(|x| *x >= 0.0) || e.iter().all(|x| *x <= 0.0)) { continue; }
-            let a = t.map(|i| s.at[i]); let m = vcross(vsub(a[1], a[0]), vsub(a[2], a[0])); if vlen(m) < 1.0 { continue; } let m = vnorm(m); let h = |x: V| vdot(vsub(x, a[0]), m); if h(s.at[tru as usize]).abs() < 1.0 { continue; }
-            let (lo, hi) = v.iter().fold((0.0f32, 0.0f32), |r, &i| (r.0.min(h(s.at[i])), r.1.max(h(s.at[i])))); if lo < -0.5 && hi > 0.5 { continue; } let f = vdot(m, to) * if hi > 0.5 { -1.0 } else { 1.0 }; if best.is_none_or(|b| f > b.0 + 1e-4) { best = Some((f, t.map(|i| i as u32))); }
-        } } }
-        best.map(|b| b.1)
-    }
     /// Kéo một đỉnh của khối theo mặt đáy hoặc theo chiều cao.
     pub(crate) fn drag3(&mut self, id: u32, d: P) -> bool {
         let n = self.n[id as usize].clone(); if n.i[2] != 0 { return false; } let e = self.eye(n.i[0]); let (s, c) = e.yaw.sin_cos(); let (u, w) = e.up.sin_cos(); let m = &mut self.n[id as usize];
@@ -333,10 +322,6 @@ mod tests {
             let y = if t == T::Ball { b[1] } else { b[1] + h / 2.0 * 0.32f32.cos() }; let p = [b[0] + r, y]; assert_eq!(g.vanh_tai(&pos, p, 10.0), Some(q)); g.drag(q, [p[0] + 50.0, p[1]], [50.0, 0.0]); assert!((g.n[q as usize].f[0] - r - 50.0).abs() < 1.0);
             if t != T::Ball { let c = if t == T::Cone { b'S' } else { b'O' | 0x80 }; let i = by(&g, c); let day = by(&g, b'O'); let p = g.eval(); let (s, o) = (p[i as usize], p[day as usize]); g.drag(i, [s[0], s[1] - 80.0], [0.0, -80.0]); let p = g.eval(); assert!((p[i as usize][1] - s[1] + 80.0).abs() < 0.6 && dist(p[day as usize], o) < 0.6, "{:?} {s:?} {:?} {o:?}", p[i as usize], p[day as usize]); }
         }
-    }
-    #[test] fn perpendicular_to_a_plane_by_pressing_inside_the_face() {
-        let mut g = Geo::default(); solid(&mut g, T::Pyr4, [0.0, 0.0], [500.0, 500.0], PEN); let p = g.eval(); let v = |c: u8| p[by(&g, c) as usize]; let trong = [v(b'A')[0] * 0.3 + v(b'C')[0] * 0.7, v(b'A')[1] * 0.3 + v(b'C')[1] * 0.7]; let (s, tam) = (v(b'S'), [trong[0] + 9.0, trong[1]]);
-        let mut got = vec![]; assert!(tap(&mut g, T::Drop, s, 12.0, 0, PEN, &mut got)); assert!(tap(&mut g, T::Drop, tam, 12.0, 0, PEN, &mut got), "{got:?}"); assert!(got.is_empty()); let h = g.n.iter().position(|n| n.k == K::Drop).unwrap(); let q = g.space(); assert!((q.at[h][2] - q.at[by(&g, b'A') as usize][2]).abs() < 0.5 && q.at[h][0].hypot(q.at[h][1]) < 1.0);
     }
     #[test] fn an_added_plane_hides_what_is_behind_it() {
         let mut g = Geo::default(); solid(&mut g, T::Cube, [0.0, 0.0], [500.0, 500.0], PEN); let v = |g: &Geo, c: u8, d: u8, t: f32| g.clone().push(K::OnSeg, [by(g, c), by(g, d), 0, 0], [t, 0.0], PEN) as usize; let _ = v;

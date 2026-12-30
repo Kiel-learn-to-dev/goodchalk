@@ -538,9 +538,7 @@ pub fn tap(g: &mut Geo, t: T, p: P, rad: f32, line: u8, pen: Pen, got: &mut Vec<
             if got.len() == 3 { let v = [got[0], got[1], got[2]]; got.clear(); return them_mat(g, v, pen); } true
         }
         T::Drop => {
-            // đã có điểm, bấm vào trong một mặt của khối: lấy luôn mặt đó
-            if got.len() == 1 && matches!(s, Snap::New(K::Free | K::Grid, ..)) { let Some(m) = g.mat_tai(&pos, p, got[0]) else { return false }; got.extend(m); }
-            else { if matches!(s, Snap::New(K::Free | K::Grid, ..)) { return false; } need_pt(g, got); } if got.len() < 4 { return true; } let v = [got[0], got[1], got[2], got[3]]; got.clear(); let h = g.push(K::Drop, v, z, pen); let q = g.eval(); if !q[h as usize][0].is_finite() { return false; }
+            if matches!(s, Snap::New(K::Free | K::Grid, ..)) { return false; } need_pt(g, got); if got.len() < 4 { return true; } let v = [got[0], got[1], got[2], got[3]]; got.clear(); let h = g.push(K::Drop, v, z, pen); let q = g.eval(); if !q[h as usize][0].is_finite() { return false; }
             g.name(h, b'H'); if dist(q[h as usize], q[v[0] as usize]) < 1.0 { return true; } g.seg(v[0], h, 0, pen); let e = v[1..].iter().copied().max_by(|a, b| dist(q[*a as usize], q[h as usize]).total_cmp(&dist(q[*b as usize], q[h as usize]))).unwrap(); if !g.n.iter().any(|n| n.k == K::Seg && n.vis && (n.i[..2] == [h, e] || n.i[..2] == [e, h])) { g.seg(h, e, 0, pen); } g.push(K::Right, [v[0], h, e, 0], z, pen); true
         }
         T::Circle3 => { need_pt(g, got); got.dedup(); if got.len() == 3 { let o = g.push(K::Circum, [got[0], got[1], got[2], 0], z, pen); g.name(o, b'O'); let c = g.push(K::Circle, [o, got[0], 0, 0], z, pen); g.n[c as usize].line = line; got.clear(); } true }

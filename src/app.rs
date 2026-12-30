@@ -268,7 +268,7 @@ fn hint(t: T, got: usize) -> &'static str {
         (T::Spin, _) => "Kéo đỉnh: mở rộng hình. Kéo chỗ khác: xoay", (T::Flip, _) => "Bấm vào cạnh để đổi nét liền, nét đứt. Bấm lại: tự động",
         (T::Cut, 0) => "Chọn 3 điểm của mặt phẳng cắt", (T::Cut, 1) => "Chọn điểm thứ hai", (T::Cut, _) => "Chọn điểm thứ ba",
         (T::Plane, 0) => "Chọn 3 điểm của mặt phẳng", (T::Plane, 1) => "Chọn điểm thứ hai", (T::Plane, _) => "Chọn điểm thứ ba",
-        (T::Drop, 0) => "Chọn điểm kẻ đường vuông góc", (T::Drop, 1) => "Bấm vào trong mặt phẳng, hoặc chọn 3 điểm của mặt phẳng", (T::Drop, 2) => "Chọn điểm thứ hai của mặt phẳng", (T::Drop, _) => "Chọn điểm thứ ba của mặt phẳng",
+        (T::Drop, 0) => "Chọn điểm kẻ đường vuông góc", (T::Drop, 1) => "Chọn điểm thứ nhất của mặt phẳng", (T::Drop, 2) => "Chọn điểm thứ hai của mặt phẳng", (T::Drop, _) => "Chọn điểm thứ ba của mặt phẳng",
         (T::Name, _) => "Chọn chữ, rồi bấm vào điểm",
         (T::Dot, _) => "Bấm để lấy điểm trên bảng, trên đoạn thẳng hoặc trên đường tròn", (T::Trace, _) => "Chọn điểm cần để lại vết, rồi di chuyển hình. Chọn lại: tắt", (T::Locus, _) => "Chọn điểm cần tìm quỹ tích", (T::Run, _) => "Chọn điểm trên đoạn thẳng hoặc đường tròn. Bấm ra bảng: dừng",
         (T::Axes, _) => "Bấm hoặc kéo khung để vẽ hệ trục", (T::Half, _) => "Kéo qua hai điểm để kẻ đường thẳng. Bấm vào nửa mặt phẳng cần gạch bỏ", _ => "Bấm hoặc kéo khung để vẽ khối", 
