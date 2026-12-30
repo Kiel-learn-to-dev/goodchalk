@@ -10,9 +10,9 @@ fn but(c: u8) -> Pen { Pen { color: c, base: 3.0, feel: F } }
 fn main() {
     let d = std::env::args().nth(1).unwrap_or(".".into());
     // đường tròn lượng giác
-    let mut g = Geo::default(); let v = lg::vong(&mut g, [420.0, 420.0], 250.0, but(0)); g.n[v as usize].i[3] |= lg::TAN | lg::COT; let a = lg::them(&mut g, v, v, lg::GOC, 60.0, None, but(1)); lg::them(&mut g, v, a, lg::BU, 0.0, None, but(3));
-    let v = lg::vong(&mut g, [1420.0, 420.0], 250.0, but(0)); g.n[v as usize].i[3] |= lg::DAC; lg::them(&mut g, v, v, lg::GOC, 405.0, None, but(1));
-    let v = lg::vong(&mut g, [420.0, 1150.0], 220.0, but(0)); for (l, x, t) in lg::doc("sin x = 1/2").unwrap() { lg::them(&mut g, v, v, l, x, Some(&t), but(1)); } let v = lg::vong(&mut g, [1420.0, 1150.0], 220.0, but(0)); for (l, x, t) in lg::doc("cos x = -0.3\ntan x = 1").unwrap() { lg::them(&mut g, v, v, l, x, Some(&t), but(1 + (l % 2) as u8 * 2)); } g.n[v as usize].i[3] |= lg::TAN; ghi(&d, "luonggiac", &g, 1980.0, 1550.0);
+    let mut g = Geo::default(); let v = lg::vong(&mut g, [480.0, 480.0], 250.0, but(0)); g.n[v as usize].i[3] |= lg::TAN | lg::COT; let a = lg::them(&mut g, v, v, lg::GOC, 60.0, None, but(1)); lg::them(&mut g, v, a, lg::BU, 0.0, None, but(3));
+    let v = lg::vong(&mut g, [1720.0, 480.0], 250.0, but(0)); g.n[v as usize].i[3] |= lg::DAC; lg::them(&mut g, v, v, lg::GOC, 405.0, None, but(1));
+    let v = lg::vong(&mut g, [480.0, 1240.0], 220.0, but(0)); for (l, x, t) in lg::doc("sin x = 1/2").unwrap() { lg::them(&mut g, v, v, l, x, Some(&t), but(1)); } let v = lg::vong(&mut g, [1720.0, 1240.0], 220.0, but(0)); for (l, x, t) in lg::doc("cos x = -0.3\ntan x = 1").unwrap() { lg::them(&mut g, v, v, l, x, Some(&t), but(1 + (l % 2) as u8 * 2)); } g.n[v as usize].i[3] |= lg::TAN; ghi(&d, "luonggiac", &g, 2500.0, 1660.0);
     // tích phân
     let mut g = Geo::default(); let (mut x, mut y, mut hang) = (40.0f32, 40.0f32, 0.0f32); for (t, l) in [("y = x^2\ny = x + 2", tp::DT), ("y = x^3 - x", tp::DT), ("sin x [0; 2π]", tp::DT), ("sin x\ncos x\nx = π/4\nx = 5π/4", tp::DT), ("√x\nx = 0\nx = 4", tp::XOAY), ("x^2\ny = x", tp::XOAY), ("x^2/4+1\ny=x/2\nx=0\nx=2", tp::XOAY)] {
         let q = tp::doc(t).unwrap_or_else(|e| panic!("{t}: {e}")); let (k, s, u) = tp::truc(&q, l); let (w, h) = (k[1] - k[0], k[3] - k[2]); if x + w + 420.0 > 1920.0 { x = 40.0; y += hang + 40.0; hang = 0.0; }
