@@ -89,8 +89,8 @@ impl App {
             Act::LabVong => { self.lab.vong = !self.lab.vong; if dong { self.lab_pop()?; } }
             Act::LabLong => { self.lab.long = !self.lab.long; if dong { self.lab_pop()?; } }
             Act::LabGiu => { self.lab.giu = !self.lab.giu; if dong { self.lab_pop()?; } }
-            Act::LabGo(k @ 2..=4) => { self.lab.go = k; let (t, v) = [("Lập phương trình theo thăng bằng electron", "Ví dụ: Cu + HNO3 -> Cu(NO3)2 + NO + H2O. Nhập một chất: chỉ ghi số oxi hóa"), ("Phương trình ion rút gọn", "Nhập phương trình phân tử, ví dụ: BaCl2 + Na2SO4 -> BaSO4 + NaCl"), ("Công thức electron và công thức Lewis", "Nhập phân tử hoặc ion, ví dụ: H2O, SO2, NH4+, SO42-")][k as usize - 2]; return self.ask(Ask::HoaPt, t, v, ""); }
-            Act::LabGo(0) => { self.lab.go = 0; return self.ask(Ask::HoaPt, "Phương trình hóa học", "Ví dụ: Fe + HCl ->[t°] FeCl2 + H2^ | 0,1 (số mol). Khí: ^, kết tủa: v. Ba dòng mol: | bd 0,1 0,3", ""); }
+            Act::LabGo(k @ 2..=4) => { if k != self.lab.go { self.typed.remove(&Ask::HoaPt); } self.lab.go = k; let (t, v) = [("Lập phương trình theo thăng bằng electron", "Ví dụ: Cu + HNO3 -> Cu(NO3)2 + NO + H2O. Nhập một chất: chỉ ghi số oxi hóa"), ("Phương trình ion rút gọn", "Nhập phương trình phân tử, ví dụ: BaCl2 + Na2SO4 -> BaSO4 + NaCl"), ("Công thức electron và công thức Lewis", "Nhập phân tử hoặc ion, ví dụ: H2O, SO2, NH4+, SO42-")][k as usize - 2]; return self.ask(Ask::HoaPt, t, v, ""); }
+            Act::LabGo(0) => { if self.lab.go != 0 { self.typed.remove(&Ask::HoaPt); } self.lab.go = 0; return self.ask(Ask::HoaPt, "Phương trình hóa học", "Ví dụ: Fe + HCl ->[t°] FeCl2 + H2^ | 0,1 (số mol). Khí: ^, kết tủa: v. Ba dòng mol: | bd 0,1 0,3", ""); }
             Act::LabGo(_) => return self.ask(Ask::HuuCo, "Tên chất hữu cơ hoặc mã SMILES", "Ví dụ: toluene, axit axetic, CC(C)CO", ""),
             _ => {}
         }

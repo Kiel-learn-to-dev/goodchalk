@@ -43,7 +43,7 @@ pub fn cho(z: usize) -> (usize, usize) {
     match z { 1 => (0, 0), 2 => (17, 0), 57..=71 => (z - 57 + 2, 7), 89..=103 => (z - 89 + 2, 8), _ => { let (row, dau) = match z { 3..=10 => (1, 3), 11..=18 => (2, 11), 19..=36 => (3, 19), 37..=54 => (4, 37), 55..=86 => (5, 55), _ => (6, 87) }; let k = z - dau; let c = match row { 1 | 2 => if k < 2 { k } else { k + 10 }, 3 | 4 => k, _ => if k < 2 { k } else { k - 14 } }; (c, row) } }
 }
 /// Khối nguyên tố: s, p, d, f.
-pub fn khoi(z: usize) -> char { let (c, r) = cho(z); if z == 2 || c < 2 { 's' } else if r > 6 { if c == 16 { 'd' } else { 'f' } } else if c < 12 { 'd' } else { 'p' } }
+pub fn khoi(z: usize) -> char { let (c, r) = cho(z); if z == 2 || c < 2 { 's' } else if r > 6 { 'f' } else if c < 12 { 'd' } else { 'p' } }
 /// Phân lớp electron của nguyên tử, xếp theo lớp.
 pub fn phan_lop(z: usize) -> Vec<(u8, char, u8)> {
     if z == 0 || z > 118 { return vec![]; } let n = &NT[z - 1]; let mut o = phan_lop(n.4); o.extend(n.5.split(' ').map(|t| (t.as_bytes()[0] - b'0', t.as_bytes()[1] as char, t[2..].parse::<u8>().unwrap()))); xep(&mut o); o
@@ -76,7 +76,7 @@ pub fn orbital(z: usize, d: i64, at: P, pen: Pen) -> Option<Vec<Seg>> {
 pub fn o_nguyen_to(z: usize, pen: Pen) -> Vec<Seg> {
     let n = &NT[z - 1]; let mut b = But::new(pen, true); let (w, h) = (236.0, 250.0); b.net(&[[0.0, 0.0], [w, 0.0], [w, h], [0.0, h], [0.0, 0.0]], 0.9, 0);
     ghi(&mut b, &thuong(&z.to_string()), 14.0, 14.0, 32.0); let m = thuong(n.2); let l = rong(&m, 26.0); ghi(&mut b, &m, w - 14.0 - l, 16.0, 26.0); let mut giua = |t: Chu, y: f32, h: f32| { let l = rong(&t, h); let k = ((w - 24.0) / l).min(1.0); ghi(&mut b, &t, (w - l * k) / 2.0, y + h * (1.0 - k) / 2.0, h * k); };
-    giua(thuong(n.0), 56.0, 58.0); giua(thuong(n.1), 132.0, 27.0); if n.3 > 0.0 { giua(thuong(&format!("{:.2}", n.3).replace('.', ",")), 177.0, 22.0); } giua(gon(z), 214.0, 21.0); b.out
+    giua(thuong(n.0), 62.0, 55.0); giua(thuong(n.1), 134.0, 27.0); if n.3 > 0.0 { giua(thuong(&format!("{:.2}", n.3).replace('.', ",")), 177.0, 22.0); } giua(gon(z), 214.0, 21.0); b.out
 }
 /// Mô hình nguyên tử theo lớp electron.
 pub fn mo_hinh(z: usize, pen: Pen) -> Vec<Seg> {

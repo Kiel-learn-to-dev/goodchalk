@@ -31,7 +31,7 @@ fn doc(s: &str) -> Pt {
     Pt { n, l, dien }
 }
 fn khoa(s: &str) -> Option<String> { let c = chat(s).ok()?; Some(c.thuan.replace(['^', '-', '+'], "") + if c.dien > 0 { "+" } else if c.dien < 0 { "-" } else { "" }) }
-fn tim(s: &str) -> Result<&'static str, String> { let k = khoa(s).ok_or_else(|| format!("Chưa đọc được \"{s}\""))?; CHAT.iter().find(|c| khoa(c.0).as_deref() == Some(&k)).map(|c| c.1).ok_or_else(|| format!("Chưa có công thức Lewis của {s}. Có sẵn các phân tử, ion thường gặp như H2O, NH3, CO2, SO2, HNO3, H2SO4, NH4+, SO42-")) }
+fn tim(s: &str) -> Result<&'static str, String> { let k = khoa(s).ok_or_else(|| format!("Chưa đọc được \"{s}\""))?; CHAT.iter().find(|c| khoa(c.0).as_deref() == Some(&k)).map(|c| c.1).ok_or_else(|| format!("Chưa có công thức Lewis của {s}")) }
 
 const CAO: f32 = 38.0;
 fn net(p: &Pt, cham: bool, pen: Pen) -> Vec<Seg> {
