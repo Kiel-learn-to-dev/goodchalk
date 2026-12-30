@@ -127,7 +127,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRE
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Act {
-    Slot(u8), Pen, Kind(u8), Dash(u8), Color(u8), SizeBar, ThickBar, Dir, Tool(Tool), Undo, Redo, Fill, Bench, Clear, Hide, Side, Menu, Image,
+    Slot(u8), Pen, Kind(u8), Dash(u8), Color(u8), SizeBar, FadeBar, ThickBar, Dir, Tool(Tool), Undo, Redo, Fill, Bench, Clear, Hide, Side, Menu, Image,
     EraseSize(u8), Lasso(bool), SelDel, SelCopy, SelColor, Shape(T), Line(u8), Ruler, Protractor, Compass, Page(usize), AddPage, DelPage, New, Open, SaveAs, Tex, TexSample, TexSize(u8), TexBlank(u8), Rows(i32), Pdf(bool), Png, Folder, Recent(usize), Stats, Full, Sound, Vol(u8), Voice(u8), Type(char), EntryEnd(bool), Paper, System, Corners, Edge, Neat(u8), Hold, Line2, Curtain, Mark, Timer(u8), Ham, Bien, Oxy, Mot, Letter(u8), Prime, Magnet, Face(u8), AutoName, Tip(u8), Truc(u8),
     Lab(u8), LabPick(u16), LabKieu(u8), LabVong, LabLong, LabGiu, LabGo(u8), LyLam(u8), LabNt(u8), Xyz(u8), XyzBai(u8), /// biểu đồ, lượng giác, tích phân (bieudo_ui.rs)
     Bd(u8),
@@ -204,7 +204,7 @@ fn load_slots() -> [Slot; 10] {
     for (q, l) in o.iter_mut().zip(t.lines()) {
         let v: Vec<f32> = l.split_whitespace().filter_map(|x| x.parse().ok()).collect();
         if let [c, b, k, t, d, ref z @ ..] = v[..] { if (0.0..30.0).contains(&c) && (0.0..5.0).contains(&k) && b.is_finite() && t.is_finite() {
-            *q = Slot { dash: z.first().map_or(0, |z| z.clamp(0.0, 3.0) as u8), color: c as u8, base: b.clamp(SIZE_MIN, SIZE_MAX), feel: Feel { contrast: t.clamp(0.0, 1.0), direction: d > 0.5, kind: k as u8 } };
+            *q = Slot { dash: z.first().map_or(0, |z| z.clamp(0.0, 3.0) as u8), color: tron(c as u8, z.get(1).map_or(0, |z| z.clamp(0.0, 7.0) as u8)), base: b.clamp(SIZE_MIN, SIZE_MAX), feel: Feel { contrast: t.clamp(0.0, 1.0), direction: d > 0.5, kind: k as u8 } };
         } }
     }
     o
@@ -226,7 +226,7 @@ fn sound_conf() -> std::path::PathBuf { conf().with_file_name("BangPhan-tieng.tx
 fn load_sound() -> Option<crate::audio::Sound> { let v: Vec<u8> = std::fs::read_to_string(sound_conf()).unwrap_or_default().split_whitespace().filter_map(|x| x.parse().ok()).collect(); let (o, a, b) = if let [o, a, b] = v[..] { (o != 0, a.min(2), b.min(2)) } else { (true, 1, 0) }; crate::audio::Sound::new(o, a, b).ok() }
 fn load_tex() -> (u8, u8) { let v: Vec<u8> = std::fs::read_to_string(conf().with_file_name("BangPhan-de.txt")).unwrap_or_default().split_whitespace().filter_map(|x| x.parse().ok()).collect(); if let [a, b] = v[..] { (a.min(2), b.min(3)) } else { (1, 1) } }
 fn save_slots(v: &[Slot; 10]) {
-    let t: String = v.iter().map(|q| format!("{} {} {} {} {} {}\n", q.color, q.base, q.feel.kind, q.feel.contrast, q.feel.direction as u8, q.dash)).collect(); let _ = std::fs::write(conf(), t);
+    let t: String = v.iter().map(|q| format!("{} {} {} {} {} {} {}\n", mau_so(q.color), q.base, q.feel.kind, q.feel.contrast, q.feel.direction as u8, q.dash, muc(q.color))).collect(); let _ = std::fs::write(conf(), t);
 }
 /// Nét mẫu: đưa lên nhẹ, kéo xuống mạnh, để thấy rõ thanh đậm.
 fn sample(q: &Slot, x0: f32, x1: f32, y: f32, amp: f32, k: f32) -> Vec<Seg> {
@@ -432,7 +432,7 @@ impl App {
         if key != self.cursor_key || c.0.is_invalid() {
             let old = c.0; let custom = matches!(self.cursor_key.0, 0 | 1 | 4) && !old.is_invalid(); let s = self.s;
             let new = match t {
-                0 => { let n = ((TIPS[self.tip as usize] * s).round() as usize).clamp(24, 200); let q = COLORS[self.slots[self.cur].color as usize]; make_cursor(&chalk_cursor(n, n as f32 / 76.0, [q[0], q[1], q[2]]), n as i32, (CHALK_TIP[0] * n as f32) as u32, (CHALK_TIP[1] * n as f32) as u32) }
+                0 => { let n = ((TIPS[self.tip as usize] * s).round() as usize).clamp(24, 200); let q = COLORS[mau_so(self.slots[self.cur].color) as usize]; make_cursor(&chalk_cursor(n, n as f32 / 76.0, [q[0], q[1], q[2]]), n as i32, (CHALK_TIP[0] * n as f32) as u32, (CHALK_TIP[1] * n as f32) as u32) }
                 1 | 4 => { let r = if t == 1 { self.erase_px() } else { 5.0 * s }; let n = ((r * 2.0 + 8.0) as usize).div_ceil(2) * 2; make_cursor(&round_cursor(n, r, t == 4), n as i32, n as u32 / 2, n as u32 / 2) }
                 3 => LoadCursorW(None, IDC_SIZENS).ok(), _ => LoadCursorW(None, IDC_ARROW).ok(),
             };
@@ -515,7 +515,7 @@ impl App {
                 for q in &self.seps { p.round([q[0].floor(), q[1], q[0].floor() + 1.0, q[2]], 0.0, LINE); }
                 for b in &self.btns {
                     let r = b.r; let (cx, cy) = ((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0); let Act::Slot(i) = b.a else { btn(p, b); continue };
-                    let q = &self.slots[i as usize]; let rad = (4.5 + 6.5 * ((q.base - SIZE_MIN) / 9.0).clamp(0.0, 1.0).sqrt()) * s; let col = COLORS[q.color as usize];
+                    let q = &self.slots[i as usize]; let rad = (4.5 + 6.5 * ((q.base - SIZE_MIN) / 9.0).clamp(0.0, 1.0).sqrt()) * s; let col = COLORS[mau_so(q.color) as usize];
                     if self.cur == i as usize { p.ring(cx, cy, rad + 3.5 * s, 2.0 * s, if matches!(self.tool, Tool::Pen | Tool::Shape | Tool::Plot | Tool::Oxy | Tool::Solid | Tool::Oxyz | Tool::Stat | Tool::Lab | Tool::Ly | Tool::Gear | Tool::Teach) { ACC } else { [0.6, 0.63, 0.68, 1.0] }); }
                     p.dot(cx, cy, rad, col); p.ring(cx, cy, rad - 0.5, 1.0, [col[0] * 0.62, col[1] * 0.62, col[2] * 0.62, 1.0]);
                     // vạch nhỏ dưới ô bút báo bút này đang ở nét đứt, chấm hay chấm gạch
@@ -822,9 +822,9 @@ impl App {
             Act::Slot(i) => { let same = self.cur == i as usize; self.cur = i as usize; if matches!(self.tool, Tool::Pen | Tool::Shape | Tool::Plot | Tool::Oxy | Tool::Solid | Tool::Oxyz | Tool::Stat | Tool::Lab | Tool::Ly | Tool::Gear | Tool::Teach) { if same && self.ui { self.open_pop()?; } } else if self.sel.is_empty() { self.set_tool(Tool::Pen)?; } self.cursor(); }
             Act::Kind(k) => { self.slots[self.cur].feel.kind = k; save_slots(&self.slots); }
             Act::Dash(k) => { self.slots[self.cur].dash = k; save_slots(&self.slots); }
-            Act::Color(c) => { self.slots[self.cur].color = c; save_slots(&self.slots); self.cursor(); }
+            Act::Color(c) => { let q = &mut self.slots[self.cur]; q.color = tron(c, muc(q.color)); save_slots(&self.slots); self.cursor(); }
             Act::Dir => { let f = &mut self.slots[self.cur].feel; f.direction = !f.direction; save_slots(&self.slots); }
-            Act::SizeBar | Act::ThickBar => {}
+            Act::SizeBar | Act::FadeBar | Act::ThickBar => {}
             Act::Tool(t) => { if self.tool == t { self.set_tool(Tool::Pen)?; } else { self.lock = false; if t == Tool::Gear && self.gear.ruler.is_none() && self.gear.pro.is_none() && self.gear.comp.is_none() { self.gear.ruler = Some((self.middle(), 0.0)); } self.set_tool(t)?; if matches!(t, Tool::Lab | Tool::Ly) { self.lab_vao(t)?; } if t == Tool::Oxyz { self.xyz_vao()?; } } }
             Act::EraseSize(z) => { self.erase = z; self.cursor(); }
             Act::Lasso(l) => self.lasso = l,
@@ -970,7 +970,7 @@ impl App {
             let (px, py) = self.pop_pos(); let (x, y) = (i.x - px, i.y - py);
             if x >= 0.0 && y >= 0.0 && x <= p.w && y <= p.h {
                 let Some(a) = self.pbtns.iter().find(|b| x >= b.r[0] && x < b.r[2] && y >= b.r[1] && y < b.r[3]).map(|b| b.a) else { return Ok(()) };
-                if matches!(a, Act::SizeBar | Act::ThickBar) { self.drag = Drag::Slider(a); self.slide(a, i.x); return Ok(()); } return self.act(a);
+                if matches!(a, Act::SizeBar | Act::FadeBar | Act::ThickBar) { self.drag = Drag::Slider(a); self.slide(a, i.x); return Ok(()); } return self.act(a);
             }
             self.pop = None; self.dirty = true; let lab = std::mem::take(&mut self.lab.pop); self.lab.dong = lab && i.y > self.bar.h && i.y <= self.top(); let xyz = std::mem::take(&mut self.xyz.pop); self.bar_dirty |= xyz; self.xyz.dong = xyz && i.y > self.bar.h && i.y <= self.top();
             // chạm ra bảng chỉ để đóng, không để lại chấm phấn
@@ -1166,8 +1166,8 @@ impl App {
         let s = self.s; self.pbtns.clear(); let mut add = |a, x: f32, y: f32, w: f32, h: f32| self.pbtns.push(Btn { r: [x * s, y * s, (x + w) * s, (y + h) * s], a, label: String::new() });
         for i in 0..5 { add(Act::Kind(i), 14.0 + 76.0 * i as f32, 14.0, 70.0, 62.0); }
         for i in 0..30 { add(Act::Color(i), 13.0 + 37.6 * (i % 10) as f32, 86.0 + 34.0 * (i / 10) as f32, 37.6, 34.0); }
-        add(Act::SizeBar, 14.0, 194.0, 374.0, 46.0); add(Act::ThickBar, 14.0, 242.0, 374.0, 46.0); add(Act::Dir, 14.0, 292.0, 374.0, 28.0); for i in 0..4 { add(Act::Dash(i), 14.0 + 94.5 * i as f32, 326.0, 90.0, 40.0); }
-        self.pop = Some(self.g.panel(402.0 * s, 456.0 * s)?); self.pop_dirty = true; self.dirty = true; Ok(())
+        add(Act::SizeBar, 14.0, 194.0, 374.0, 46.0); add(Act::FadeBar, 14.0, 242.0, 374.0, 46.0); add(Act::ThickBar, 14.0, 290.0, 374.0, 46.0); add(Act::Dir, 14.0, 340.0, 374.0, 28.0); for i in 0..4 { add(Act::Dash(i), 14.0 + 94.5 * i as f32, 374.0, 90.0, 40.0); }
+        self.pop = Some(self.g.panel(402.0 * s, 504.0 * s)?); self.pop_dirty = true; self.dirty = true; Ok(())
     }
     fn pop_pos(&self) -> (f32, f32) {
         if self.lab.pop { return self.lab_pop_pos(); } if self.xyz.pop { return self.xyz_pop_pos(); }
@@ -1195,8 +1195,9 @@ impl App {
                     let pat: &[(f32, f32)] = match k { 0 => &[(0.0, 1.0)], 1 => &[(0.0, 0.2), (0.4, 0.6), (0.8, 1.0)], 2 => &[(0.0, 0.03), (0.194, 0.224), (0.388, 0.418), (0.582, 0.612), (0.776, 0.806), (0.97, 1.0)], _ => &[(0.0, 0.28), (0.44, 0.47), (0.63, 0.91), (0.97, 1.0)] };
                     for (u, v) in pat { p.poly(&[[a + (e - a) * u, y], [a + (e - a) * v, y]], 2.6 * s, c); } p.text(DASHES[k as usize], &small, [r[0], r[1] + 20.0 * s, r[2], r[3]], c);
                 }
-                Act::Color(c) => { let col = COLORS[c as usize]; if q.color == c { p.ring(cx, cy, 14.0 * s, 2.0 * s, ACC); } p.dot(cx, cy, 11.0 * s, col); p.ring(cx, cy, 10.5 * s, 1.0, [col[0] * 0.7, col[1] * 0.7, col[2] * 0.7, 1.0]); }
+                Act::Color(c) => { let col = COLORS[c as usize]; if mau_so(q.color) == c { p.ring(cx, cy, 14.0 * s, 2.0 * s, ACC); } p.dot(cx, cy, 11.0 * s, col); p.ring(cx, cy, 10.5 * s, 1.0, [col[0] * 0.7, col[1] * 0.7, col[2] * 0.7, 1.0]); }
                 Act::SizeBar => slider(r, "Cỡ nét", &format!("{:.1}", q.base * 2.0).replace('.', ","), ((q.base - SIZE_MIN) / (SIZE_MAX - SIZE_MIN)).sqrt()),
+                Act::FadeBar => slider(r, "Độ đậm nhạt", &format!("{:.0}%", dam(q.color) * 100.0), 1.0 - muc(q.color) as f32 / 7.0),
                 Act::ThickBar => slider(r, "Thanh đậm theo lực", &format!("{:.0}%", q.feel.contrast * 100.0), q.feel.contrast),
                 Act::Dir => {
                     let y = cy; let (a, k) = (r[0] + 1.0 * s, 8.0 * s); p.round([a, y - k, a + 2.0 * k, y + k], 2.0 * s, if q.feel.direction { ACC } else { [0.55, 0.57, 0.6, 1.0] });
@@ -1205,14 +1206,14 @@ impl App {
                 }
                 _ => {}
             } }
-            p.round([14.0 * s, 376.0 * s, pan.w - 14.0 * s, pan.h - 14.0 * s], 2.0 * s, unit(face().board));
+            p.round([14.0 * s, 424.0 * s, pan.w - 14.0 * s, pan.h - 14.0 * s], 2.0 * s, unit(face().board));
         })?;
         self.pop_dirty = false; Ok(())
     }
     fn slide(&mut self, a: Act, x: f32) {
         let Some(b) = self.pbtns.iter().find(|b| b.a == a) else { return }; let s = self.s;
         let t = ((x - self.pop_pos().0 - b.r[0] - 8.0 * s) / (b.r[2] - b.r[0] - 16.0 * s)).clamp(0.0, 1.0); let q = &mut self.slots[self.cur];
-        if a == Act::SizeBar { q.base = SIZE_MIN + (SIZE_MAX - SIZE_MIN) * t * t; } else { q.feel.contrast = (t * 20.0).round() / 20.0; }
+        if a == Act::SizeBar { q.base = SIZE_MIN + (SIZE_MAX - SIZE_MIN) * t * t; } else if a == Act::FadeBar { q.color = tron(q.color, ((1.0 - t) * 7.0).round() as u8); } else { q.feel.contrast = (t * 20.0).round() / 20.0; }
         self.pop_dirty = true; self.bar_dirty = true; self.dirty = true;
     }
     unsafe fn message(&mut self, t: String) -> Result<()> {
@@ -1310,7 +1311,7 @@ impl App {
             // vòng mờ cho thấy phấn sẽ chạm vào đâu; kim đang nhấc thì cả compa có bóng
             let rr = r * z; let m = (rr * std::f32::consts::TAU / (14.0 * s)).clamp(24.0, 400.0) as i32; for i in 0..m { let t = std::f32::consts::TAU * i as f32 / m as f32; let e = t + 0.45 * std::f32::consts::TAU / m as f32; p.poly(&[[n[0] + rr * t.cos(), n[1] + rr * t.sin()], [n[0] + rr * e.cos(), n[1] + rr * e.sin()]], 1.2 * s, [1.0, 1.0, 1.0, 0.33]); }
             // đầu kẹp phấn cùng màu ô bút đang chọn
-            let u = minus(t, k); let l = u[0].hypot(u[1]).max(1.0); let u = [u[0] / l, u[1] / l]; let b = [t[0] - u[0] * 46.0 * s, t[1] - u[1] * 46.0 * s]; let q = COLORS[self.slots[self.cur].color as usize]; p.poly(&[b, t], 11.0 * s, [q[0] * 0.6, q[1] * 0.6, q[2] * 0.6, 1.0]); p.poly(&[b, t], 9.0 * s, q);
+            let u = minus(t, k); let l = u[0].hypot(u[1]).max(1.0); let u = [u[0] / l, u[1] / l]; let b = [t[0] - u[0] * 46.0 * s, t[1] - u[1] * 46.0 * s]; let q = COLORS[mau_so(self.slots[self.cur].color) as usize]; p.poly(&[b, t], 11.0 * s, [q[0] * 0.6, q[1] * 0.6, q[2] * 0.6, 1.0]); p.poly(&[b, t], 9.0 * s, q);
             let g = self.screen(grip(c, r, a)); p.dot(g[0], g[1], 9.0 * s, [1.0; 4]); p.ring(g[0], g[1], 9.0 * s, 1.8 * s, ACC);
             p.dot(n[0], n[1], 4.0 * s, [0.85, 0.1, 0.1, 1.0]); p.dot(k[0], k[1], 15.0 * s, dark); p.dot(k[0], k[1], 13.0 * s, [1.0, 1.0, 1.0, 1.0]); p.ring(k[0], k[1], 7.0 * s, 1.8 * s, ACC);
             let m = [(n[0] + t[0]) / 2.0, (n[1] + t[1]) / 2.0]; let tx = format!("R = {:.1} ô", r / 55.0).replace('.', ","); p.round([m[0] - 40.0 * s, m[1] - 10.0 * s, m[0] + 40.0 * s, m[1] + 10.0 * s], 3.0, body); p.text(&tx, f, [m[0] - 60.0, m[1] - 9.0 * s, m[0] + 60.0, m[1] + 9.0 * s], ink);
@@ -1354,8 +1355,8 @@ impl App {
         if let Some(p) = &self.pop {
             let (x, y) = self.pop_pos(); let s = self.s; ps.push(p.at(x, y)); let q = self.slots[self.cur];
             if self.lab.pop { let (v, c, k) = self.lab_sample(x, y); smp.push((v, c, k, flat)); } else if !self.xyz.pop {
-            for k in 0..5u8 { let mut t = q; t.dash = 0; t.feel.kind = k; t.base = if k == MARKER { 7.0 } else { 3.2 }; let x0 = x + (24.0 + 76.0 * k as f32) * s; smp.push((sample(&t, x0, x0 + 50.0 * s, y + 34.0 * s, 9.0 * s, s), q.color, k, flat)); }
-            smp.push((sample(&q, x + 44.0 * s, x + 358.0 * s, y + 409.0 * s, 13.0 * s, v.zoom), q.color, q.feel.kind, flat)); }
+            for k in 0..5u8 { let mut t = q; t.dash = 0; t.feel.kind = k; t.base = if k == MARKER { 7.0 } else { 3.2 }; let x0 = x + (24.0 + 76.0 * k as f32) * s; smp.push((sample(&t, x0, x0 + 50.0 * s, y + 34.0 * s, 9.0 * s, s), mau_so(q.color), k, flat)); }
+            smp.push((sample(&q, x + 44.0 * s, x + 358.0 * s, y + 457.0 * s, 13.0 * s, v.zoom), q.color, q.feel.kind, flat)); }
         }
         if let Some(q) = self.anh_dem().filter(|_| !bench) { ps.push(q); }
         if let Some(e) = &self.entry { let (x, y) = self.entry_pos(); ps.push(e.p.at(x, y)); }
