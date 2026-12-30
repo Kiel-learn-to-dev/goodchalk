@@ -66,7 +66,7 @@ impl App {
         let dong = std::mem::take(&mut self.xyz.dong); self.xyz.got.clear(); self.hud_dirty = true; self.bar_dirty = true;
         match k {
             NHAP => { self.xyz.moi = false; return self.xyz_nhap(""); } MAU => if !dong { self.xyz_pop()?; }, GIAI => self.xyz.giai = !self.xyz.giai,
-            NHO | TO => match self.xyz_truc() { Some(ax) => { let mut g = (*self.b.geo).clone(); oxyz::doi_co(&mut g, ax, if k == TO { 1.15 } else { 1.0 / 1.15 }); let u = g.n[ax as usize].f[0]; if (14.0..=260.0).contains(&u) { self.geo_commit(g); self.xyz_luu(); } } None => self.note = "Chưa có hệ trục".into() },
+            NHO | TO => match self.xyz_truc() { Some(ax) => { let mut g = (*self.b.geo).clone(); let cu = oxyz::khung(&g, ax); let mut op = Op::default(); if k == NHO { oxyz::doi_co(&mut g, ax, 1.0 / 1.15); } else { let g0 = g.clone(); if ![1.15, 1.08, 1.04].into_iter().any(|z| { g = g0.clone(); oxyz::doi_co(&mut g, ax, z); self.xyz_ne(&mut g, ax, cu, &mut op) }) { self.note = "Hết chỗ phóng to. Dời hình hoặc lời giải ra xa hơn".into(); return Ok(()); } } if g.n[ax as usize].f[0] != self.b.geo.n[ax as usize].f[0] { self.geo_commit_op(g, op); self.xyz_luu(); } } None => self.note = "Chưa có hệ trục".into() },
             _ => { let ten = self.xyz.cong == TEN || k == TEN; self.xyz.cong = k; if ten { self.open_strip()?; } self.cursor(); }
         }
         Ok(())
@@ -105,12 +105,28 @@ impl App {
         let Some(v) = self.xyz_vat(ax, w, None) else { self.note = "Chưa trúng. Bấm vào điểm, đường, mặt phẳng".into(); return Ok(()) }; let mut t = (*self.b.geo).clone(); let c = self.letter; let c = if matches!(v, Vat::Vt(_) | Vat::Dt(..)) { c & 0x80 | (c & 0x7f).to_ascii_lowercase() } else { c }; t.n[v.nut() as usize].name = c; self.geo_commit(t); self.xyz_luu();
         let c = self.letter & 0x7f; if c != 0 { self.letter = self.letter & 0x80 | if c == b'Z' { b'A' } else { c + 1 }; } self.bar_dirty = true; Ok(())
     }
-    pub(super) unsafe fn xyz_up(&mut self, ax: u32, a: P, b: P) -> Result<()> { let mut g = (*self.b.geo).clone(); let v = oxyz::toa_do_cham(&g, ax, a, b); oxyz::diem(&mut g, ax, v, self.pen()); self.geo_commit(g); self.note = format!("Điểm ({}; {}; {})", v[0], v[1], v[2]); Ok(()) }
+    pub(super) unsafe fn xyz_up(&mut self, ax: u32, a: P, b: P) -> Result<()> { let mut g = (*self.b.geo).clone(); let v = oxyz::toa_do_cham(&g, ax, a, b); let cu = oxyz::khung(&g, ax); oxyz::diem(&mut g, ax, v, self.pen()); let mut op = Op::default(); self.xyz_ne(&mut g, ax, cu, &mut op); self.geo_commit_op(g, op); self.note = format!("Điểm ({}; {}; {})", v[0], v[1], v[2]); Ok(()) }
     /// Hình tạm khi đang đặt điểm, và vật đã chọn tô vàng.
     pub(super) fn xyz_ve(&self, v: View, out: &mut Vec<Over>) {
         if let Drag::Xyz(ax, a, b) = self.drag { let mut g = (*self.b.geo).clone(); let n = g.n.len(); let p = oxyz::toa_do_cham(&g, ax, a, b); let i = oxyz::diem(&mut g, ax, p, self.pen()); g.push(K::Cbox, [i, ax, 0, 0], [0.0; 2], self.pen()); Self::nodes(&g, |i| i >= n, v, out); }
         if self.tool == Tool::Oxyz && !self.xyz.got.is_empty() { let g = &self.b.geo; let pos = g.eval(); for q in &self.xyz.got { let i = q.nut(); let mut s = vec![]; if (i as usize) < g.n.len() { g.build(i, &pos, &mut s); if let Vat::Diem(_) = q { for g in &mut s { g.r = g.r.map(|r| r * 1.8); } } out.push((s, YELLOW, 0, v)); } } }
     }
+
+    // ---- chừa chỗ cho chữ đã viết ----
+    /// Hình vừa đổi cỡ hay thêm vật mà đè lên chữ bên cạnh thì dời ra chỗ gần nhất, mang theo ghi chú có quá nửa nằm trong khung cũ `cu`. Trả về false nếu không còn chỗ.
+    unsafe fn xyz_ne(&mut self, g: &mut Geo, ax: u32, cu: [f32; 4], op: &mut Op) -> bool {
+        let cua = oxyz::net_cua(&self.b.geo, ax); let r = oxyz::khung(g, ax); let l = (r[2] - r[0]).max(r[3] - r[1]); let q = Rect { x0: r[0].min(cu[0]) - l, y0: r[1].min(cu[1]) - l, x1: r[2].max(cu[2]) + l, y1: r[3].max(cu[3]) + l }; let mut o = vec![]; self.b.query(&q, &mut o); o.sort_unstable(); o.dedup();
+        let (mut can, mut theo) = (vec![], vec![]); for i in o { let s = &self.b.strokes[i as usize]; if !s.alive || s.kind == NEN || cua.contains(&i) || op.on.contains(&i) { continue; } let b = [s.bbox.x0, s.bbox.y0, s.bbox.x1, s.bbox.y1]; let chung = (b[2].min(cu[2]) - b[0].max(cu[0])).max(0.0) * (b[3].min(cu[3]) - b[1].max(cu[1])).max(0.0); if chung > 0.5 * (b[2] - b[0]) * (b[3] - b[1]) { theo.push(i); } else { can.push(b); } }
+        // dòng thẳng lề với chữ bên ngoài là cùng một lời giải, không phải ghi chú của hình
+        let le: Vec<f32> = can.iter().map(|b| b[0]).collect(); theo.retain(|&i| { let b = self.b.strokes[i as usize].bbox; let cung = le.iter().any(|x| (x - b.x0).abs() < 6.0); if cung { can.push([b.x0, b.y0, b.x1, b.y1]); } !cung });
+        let Some(d) = oxyz::tranh(r, &can, PAGE_W) else { return false }; if d == [0.0; 2] { return true; }
+        // chữ của hình khác nằm gọn trong khung thì vẫn thuộc hình đó, chỉ mang theo nét viết tay và chữ
+        let hinh: std::collections::HashSet<u32> = self.b.geo.n.iter().filter(|n| n.item != NONE).map(|n| n.item).collect(); if theo.iter().any(|i| hinh.contains(i)) { return false; }
+        for i in g.roots(g.n[ax as usize].i[0]) { let f = &mut g.n[i as usize].f; *f = plus(*f, d); }
+        for i in theo { let a = self.b.hide(i); let n = self.b.put_moved(i, Xf { k: 1.0, d }, None); let b = self.b.strokes[n as usize].bbox; self.redraw(&[a, b]); op.off.push(i); op.on.push(n); } true
+    }
+    /// Thả tay sau khi xoay hình hay kéo điểm.
+    pub(super) unsafe fn xyz_tha(&mut self, g0: &Geo, g: &mut Geo, id: u32, dirty: &mut Vec<bool>, op: &mut Op) { let b = g.n.get(id as usize).map_or(NONE, |n| if n.k == K::Base { id } else { n.i[0] }); let Some(ax) = (0..g.n.len()).find(|&i| g.n[i].k == K::Ax3 && g.n[i].vis && g.n[i].i[0] == b) else { return }; let cu = oxyz::khung(g0, ax as u32); let o = g.eval()[b as usize]; if self.xyz_ne(g, ax as u32, cu, op) && g.eval()[b as usize] != o { *dirty = g.affected(&g.roots(b)); } }
 
     // ---- lời giải ----
     /// Chỗ trống để viết lời giải: bên phải hình, bên trái, rồi bên dưới.
@@ -119,8 +135,9 @@ impl App {
         for x in [r[2] + 45.0, r[0] - 45.0 - z[0]] { let mut y = r[1].max(t + 14.0); while y + z[1] < e.max(r[3]) { if free([x, y]) { return Some([x, y]); } y += 14.0; } } let mut y = r[3] + 35.0; for _ in 0..200 { for x in [r[0].max(60.0), 60.0] { if free([x, y]) { return Some([x, y]); } } y += 20.0; } None
     }
     /// Nhận hình mới, viết lời giải bên cạnh, tất cả là một bước hoàn tác.
-    unsafe fn xyz_viet(&mut self, g: Geo, ax: u32, l: Loi) -> Result<()> {
-        let r = oxyz::khung(&g, ax); let q = self.pen(); let mut op = Op::default(); let mut day = r[3];
+    unsafe fn xyz_viet(&mut self, mut g: Geo, ax: u32, l: Loi) -> Result<()> {
+        let mut op = Op::default(); if (ax as usize) < self.b.geo.n.len() { let cu = oxyz::khung(&self.b.geo, ax); let g0 = g.clone(); for k in 0..8 { g = g0.clone(); if k > 0 { oxyz::doi_co(&mut g, ax, 0.92f32.powi(k)); } if self.xyz_ne(&mut g, ax, cu, &mut op) { break; } if k == 7 { g = g0.clone(); } } }
+        let r = oxyz::khung(&g, ax); let q = self.pen(); let mut day = r[3];
         if self.xyz.giai && !l.is_empty() { let mut z = 42.0; let (mut v, mut k) = oxyz_lenh::viet(&l, z, q); let most = (PAGE_W - r[2] - 70.0).max(r[0] - 70.0).max(420.0); if k[0] > most { z = (z * most / k[0]).max(32.0); (v, k) = oxyz_lenh::viet(&l, z, q); }
             if let Some(p) = self.xyz_cho(r, k) { for mut s in v { doi(&mut s, p); let i = self.b.put(q.color, q.feel.kind, &s, None); let b = self.b.strokes[i as usize].bbox; self.redraw(&[b]); op.on.push(i); } day = day.max(p[1] + k[1]); } }
         // hình hay lời giải nằm khuất phía dưới thì cuộn tới, nhưng không đẩy đỉnh hình ra khỏi màn

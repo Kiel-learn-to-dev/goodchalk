@@ -7,7 +7,10 @@ pub const NT: [(&str, f32); 54] = [("H", 1.0), ("He", 4.0), ("Li", 7.0), ("Be", 
     ("K", 39.0), ("Ca", 40.0), ("Sc", 45.0), ("Ti", 48.0), ("V", 51.0), ("Cr", 52.0), ("Mn", 55.0), ("Fe", 56.0), ("Co", 59.0), ("Ni", 59.0), ("Cu", 64.0), ("Zn", 65.0), ("Ga", 70.0), ("Ge", 73.0), ("As", 75.0), ("Se", 79.0), ("Br", 80.0), ("Kr", 84.0),
     ("Rb", 85.5), ("Sr", 88.0), ("Y", 89.0), ("Zr", 91.0), ("Nb", 93.0), ("Mo", 96.0), ("Tc", 98.0), ("Ru", 101.0), ("Rh", 103.0), ("Pd", 106.0), ("Ag", 108.0), ("Cd", 112.0), ("In", 115.0), ("Sn", 119.0), ("Sb", 122.0), ("Te", 128.0), ("I", 127.0), ("Xe", 131.0)];
 const NANG: [(&str, f32); 8] = [("Cs", 133.0), ("Ba", 137.0), ("W", 184.0), ("Pt", 195.0), ("Au", 197.0), ("Hg", 201.0), ("Pb", 207.0), ("Bi", 209.0)];
-fn khoi(s: &str) -> Option<f32> { NT.iter().chain(NANG.iter()).find(|n| n.0 == s).map(|n| n.1) }
+pub(crate) fn khoi(s: &str) -> Option<f32> {
+    // từ Z = 93 trở đi không đọc, để CnH2n+2, CmHn không thành copernicium, curium
+    NT.iter().chain(NANG.iter()).find(|n| n.0 == s).map(|n| n.1).or_else(|| crate::nguyento::tim(s).filter(|z| *z < 93).and_then(|z| crate::nguyento::NT[z - 1].2.trim_matches(['[', ']']).replace(',', ".").parse::<f32>().ok()).map(f32::round))
+}
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Chat { pub he: String, /// phần chữ sau hệ số, kèm cỡ và độ hạ
@@ -85,7 +88,7 @@ pub fn can_bang(p: &Pt) -> Option<Vec<i64>> {
     let mut l = 1i128; for (i, &j) in piv.iter().enumerate() { let g = ucln(m[i][j], m[i][tu]); let d = (m[i][j] / g).abs(); l = l / ucln(l, d) * d; }
     let mut v = vec![0i128; n]; v[tu] = l; for (i, &j) in piv.iter().enumerate() { v[j] = -m[i][tu] * l / m[i][j]; } if v.iter().any(|x| *x <= 0 || *x > 9999) { return None; } let g = v.iter().fold(0, |g, x| ucln(*x, g)); Some(v.iter().map(|x| (x / g) as i64).collect())
 }
-fn he(c: &Chat) -> Option<f64> { if c.he.is_empty() { return Some(1.0); } if let Some((a, b)) = c.he.split_once('/') { return Some(a.parse::<f64>().ok()? / b.parse::<f64>().ok()?); } c.he.replace(',', ".").parse().ok() }
+pub(crate) fn he(c: &Chat) -> Option<f64> { if c.he.is_empty() { return Some(1.0); } if let Some((a, b)) = c.he.split_once('/') { return Some(a.parse::<f64>().ok()? / b.parse::<f64>().ok()?); } c.he.replace(',', ".").parse().ok() }
 /// Đã cân bằng với hệ số đang ghi chưa. None: không kiểm được.
 pub fn du(p: &Pt) -> Option<bool> {
     let mut t: std::collections::HashMap<&str, f64> = Default::default(); let mut q = 0.0; if p.phai.is_empty() { return None; }
@@ -97,7 +100,7 @@ pub fn du(p: &Pt) -> Option<bool> {
 #[derive(Clone, Debug, PartialEq)]
 struct Mol(f64, String);
 fn mol(s: &str) -> Option<Mol> { let k = s.find(|c: char| c.is_alphabetic()).unwrap_or(s.len()); let (a, b) = s.split_at(k); if b.chars().any(|c| !c.is_alphanumeric()) { return None; } let v = if a.is_empty() { 1.0 } else if let Some((p, q)) = a.split_once('/') { p.parse::<f64>().ok()? / q.parse::<f64>().ok().filter(|q| *q != 0.0)? } else { a.replace(',', ".").parse().ok()? }; Some(Mol(v, b.to_string())) }
-fn so(v: f64) -> String { if v == 0.0 { return "0".into(); } let d = (3 - v.abs().log10().floor() as i32).clamp(0, 8) as usize; let t = format!("{v:.d$}"); let t = if t.contains('.') { t.trim_end_matches('0').trim_end_matches('.').to_string() } else { t }; t.replace('.', ",") }
+pub(crate) fn so(v: f64) -> String { if v == 0.0 { return "0".into(); } let d = (3 - v.abs().log10().floor() as i32).clamp(0, 8) as usize; let t = format!("{v:.d$}"); let t = if t.contains('.') { t.trim_end_matches('0').trim_end_matches('.').to_string() } else { t }; t.replace('.', ",") }
 impl Mol { fn ghi(&self) -> String { if self.1.is_empty() { return so(self.0); } let v = self.0; for q in 1..=12 { let p = v * q as f64; if (p - p.round()).abs() < 1e-6 { let p = p.round() as i64; let t = if p == 1 { self.1.clone() } else { format!("{p}{}", self.1) }; return if q == 1 { t } else if matches!(q, 2 | 4 | 5 | 10) && p != 1 { format!("{}{}", so(v), self.1) } else { format!("{t}/{q}") }; } } format!("{}{}", so(v), self.1) } }
 
 /// Các hàng số mol: (nhãn, ô theo từng chất).
@@ -114,21 +117,25 @@ pub fn hang(p: &Pt, s: &str) -> Result<Vec<(String, Vec<String>)>, String> {
 
 pub struct Ra { pub vat: Vec<Vec<Seg>>, pub nhac: String }
 pub const CAO: f32 = 40.0; pub const HANG: f32 = 55.0;
-fn ghi(b: &mut But, v: &[(char, f32, f32)], x: f32, y: f32, h: f32) -> f32 { let (l, w) = viet(v, h); let m = 0.85f32.min(h * 0.082 / b.pen.base); for q in l { let q: Vec<P> = q.iter().map(|p| [p[0] + x, p[1] + y]).collect(); b.chu_1(&q, m); } w }
-fn thuong(s: &str) -> Vec<(char, f32, f32)> { s.chars().map(chi_so).collect() }
-fn rong(v: &[(char, f32, f32)], h: f32) -> f32 { viet(v, h).1 }
+pub(crate) fn ghi(b: &mut But, v: &[(char, f32, f32)], x: f32, y: f32, h: f32) -> f32 { let (l, w) = viet(v, h); let m = 0.85f32.min(h * 0.082 / b.pen.base); for q in l { let q: Vec<P> = q.iter().map(|p| [p[0] + x, p[1] + y]).collect(); b.chu_1(&q, m); } w }
+pub(crate) fn thuong(s: &str) -> Vec<(char, f32, f32)> { s.chars().map(chi_so).collect() }
+pub(crate) fn rong(v: &[(char, f32, f32)], h: f32) -> f32 { viet(v, h).1 }
 fn dieu_kien(s: &str) -> Vec<(char, f32, f32)> { chat(s).ok().filter(|c| !c.mo && c.he.is_empty()).map_or_else(|| thuong(s), |c| c.chu) }
 
 /// Gõ một dòng, ra các vật nét phấn: phương trình là một vật, mỗi hàng mol một vật.
 /// Phần sau dấu `|` là số mol. `M CuSO4` tính khối lượng mol, `e Fe` viết cấu hình electron.
 pub fn viet_dong(s: &str, at: P, pen: Pen) -> Result<Ra, String> {
     let s = crate::chu::compose(s.trim()); let pen = Pen { base: pen.base.min(6.0), ..pen }; if s.is_empty() { return Err("Chưa nhập".into()); }
-    if let Some(r) = s.strip_prefix("e ") { return Ok(Ra { vat: vec![cau_hinh(r, at, pen)?], nhac: String::new() }); }
+    if let Some(r) = s.strip_prefix("e ") { return Ok(Ra { vat: cau_hinh(r, at, pen)?, nhac: String::new() }); }
     if let Some(r) = s.strip_prefix("M ") { let c = chat(r)?; if c.mo { return Err("Không tính được M vì công thức có chữ n, x".into()); } let m: f32 = c.dem.iter().map(|d| khoi(&d.0).unwrap_or(0.0) * d.1 as f32).sum(); let mut b = But::new(pen, true); let mut v = vec![('M', 1.0, 0.0)]; v.extend(c.chu.iter().map(|q| (q.0, q.1 * 0.62, 0.22 + q.2 * 0.62))); v.extend(thuong(&format!(" = {} g/mol", so(m as f64)))); ghi(&mut b, &v, at[0], at[1], CAO); return Ok(Ra { vat: vec![b.out], nhac: String::new() }); }
     let mut q = s.split('|'); let mut p = doc(q.next().unwrap_or(""))?; let mut nhac = String::new();
     if p.trai.iter().chain(&p.phai).all(|c| c.he.is_empty()) { if du(&p) == Some(false) { match can_bang(&p) { Some(v) => { for (c, k) in p.trai.iter_mut().chain(p.phai.iter_mut()).zip(&v) { if *k > 1 { c.he = k.to_string(); } } nhac = "Đã cân bằng".into(); } None => nhac = "Chưa cân bằng được, kiểm tra lại công thức".into() } } }
     else if du(&p) == Some(false) { nhac = "Phương trình chưa cân bằng".into(); if let Some(v) = can_bang(&p) { nhac += &format!(", hệ số đúng: {}", v.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(", ")); } }
     let mut rows = vec![]; for r in q { rows.extend(hang(&p, r)?); }
+    let vat = dan(&p, &rows, &[], at, pen); Ok(Ra { vat, nhac })
+}
+/// Dàn một phương trình thành nét. `tren`: số ghi phía trên kí hiệu, theo (thứ tự chất, vị trí chữ trong `chu`, số).
+pub(crate) fn dan(p: &Pt, rows: &[(String, Vec<String>)], tren: &[(usize, usize, String)], at: P, pen: Pen) -> Vec<Vec<Seg>> {
     let h = CAO; let nh = 30.0; let n = p.trai.len(); let all: Vec<&Chat> = p.trai.iter().chain(&p.phai).collect();
     let ch: Vec<Vec<(char, f32, f32)>> = all.iter().map(|c| { let mut v: Vec<(char, f32, f32)> = c.he.chars().map(|q| (q, 1.0, 0.0)).collect(); v.extend(&c.chu); if c.khi != ' ' { v.extend([(' ', 0.4, 0.0), (c.khi, 0.95, 0.0)]); } v }).collect();
     let w: Vec<f32> = ch.iter().map(|c| rong(c, h)).collect(); let cot: Vec<f32> = (0..all.len()).map(|i| rows.iter().map(|r| rong(&thuong(&r.1[i]), nh)).fold(w[i], f32::max)).collect(); let le = rows.iter().map(|r| if r.0.is_empty() { 0.0 } else { rong(&thuong(&r.0), 26.0) + 34.0 }).fold(0.0, f32::max);
@@ -138,29 +145,24 @@ pub fn viet_dong(s: &str, at: P, pen: Pen) -> Result<Ra, String> {
         if i == n { let (a, e) = (x + 20.0, x + 20.0 + ten); let m = y + h * 0.56; if p.hai_chieu { for (s, y) in [(1.0, m - 6.0), (-1.0, m + 6.0)] { let (p0, p1) = if s > 0.0 { (a, e) } else { (e, a) }; b.net(&[[p0, y], [p1, y]], 0.8, 0); b.net(&[[p1, y], [p1 - 15.0 * s, y - 9.0 * s]], 0.8, 0); } } else { b.net(&[[a, m], [e, m]], 0.85, 0); for s in [-1.0, 1.0] { b.net(&[[e, m], [e - 15.0, m + 8.0 * s]], 0.85, 0); } }
             let d = if p.hai_chieu { 7.0 } else { 0.0 }; let k = 24.0; ghi(&mut b, &dk1, (a + e - 8.0 - rong(&dk1, k)) / 2.0, m - k - 12.0 - d, k); ghi(&mut b, &dk2, (a + e - 8.0 - rong(&dk2, k)) / 2.0, m + 10.0 + d, k); x = e + 20.0; }
         else if i > 0 { let c = [x + 25.0, y + h * 0.56]; b.net(&[[c[0] - 10.0, c[1]], [c[0] + 10.0, c[1]]], 0.85, 0); b.net(&[[c[0], c[1] - 10.0], [c[0], c[1] + 10.0]], 0.85, 0); x += 50.0; }
-        ghi(&mut b, &ch[i], x + (cot[i] - w[i]) / 2.0, y, h); tam.push(x + cot[i] / 2.0); x += cot[i];
+        let x0 = x + (cot[i] - w[i]) / 2.0; ghi(&mut b, &ch[i], x0, y, h);
+        let mut so: Vec<(f32, f32, Vec<(char, f32, f32)>)> = tren.iter().filter(|t| t.0 == i).map(|(_, k, t)| { let k = k + all[i].he.chars().count(); let e = k + 1 + ch[i][k + 1..].iter().take_while(|q| q.0.is_ascii_lowercase() && q.1 == 1.0).count(); let v = thuong(t); let l = rong(&v, 21.0); (x0 + (rong(&ch[i][..k], h) + rong(&ch[i][..e], h) - l) / 2.0, l, v) }).collect();
+        // hai số cạnh nhau thì nhích ra cho khỏi dính
+        for _ in 0..4 { for j in 1..so.len() { let de = so[j - 1].0 + so[j - 1].1 + 9.0 - so[j].0; if de > 0.0 { so[j - 1].0 -= de / 2.0; so[j].0 += de / 2.0; } } } for (x, _, v) in &so { ghi(&mut b, v, *x, y - 32.0, 21.0); }
+        tam.push(x + cot[i] / 2.0); x += cot[i];
     }
     let mut vat = vec![b.out];
     for (k, (ten, o)) in rows.iter().enumerate() { let y = y + HANG * (k as f32 + 1.0) + (h - nh); let mut b = But::new(pen, true); if !ten.is_empty() { ghi(&mut b, &thuong(ten), at[0], y + 4.0, 26.0); } for (t, c) in o.iter().zip(&tam) { let v = thuong(t); let w = rong(&v, nh); ghi(&mut b, &v, c - w / 2.0, y, nh); } if !b.out.is_empty() { vat.push(b.out); } }
     if let Some(r) = vat.iter().map(|v| khung(v)).reduce(|mut a, b| { a.join(&b); a }) { let k = (crate::PAGE_W - 150.0 - at[0]) / (r.x1 - at[0]); if k < 1.0 { for g in vat.iter_mut().flatten() { let f = |p: P| [at[0] + (p[0] - at[0]) * k, at[1] + (p[1] - at[1]) * k]; g.a = f(g.a); g.b = f(g.b); g.r = g.r.map(|q| (q * k).max(0.9)); } } }
-    Ok(Ra { vat, nhac })
+    vat
 }
 
-/// Phân lớp theo thứ tự năng lượng, đã tính ngoại lệ Cr, Cu và nhóm 4d.
-pub fn phan_lop(z: usize) -> Vec<(u8, char, u8)> {
-    let mut left = z as i32; let mut o = vec![]; for (n, l, m) in [(1, 's', 2), (2, 's', 2), (2, 'p', 6), (3, 's', 2), (3, 'p', 6), (4, 's', 2), (3, 'd', 10), (4, 'p', 6), (5, 's', 2), (4, 'd', 10), (5, 'p', 6)] { if left <= 0 { break; } let k = left.min(m); left -= k; o.push((n as u8, l, k as u8)); }
-    let mut dat = |v: &[(u8, char, u8)]| for &(n, l, k) in v { if let Some(q) = o.iter_mut().find(|q| q.0 == n && q.1 == l) { q.2 = k; } };
-    match z { 24 => dat(&[(4, 's', 1), (3, 'd', 5)]), 29 => dat(&[(4, 's', 1), (3, 'd', 10)]), 41 => dat(&[(5, 's', 1), (4, 'd', 4)]), 42 => dat(&[(5, 's', 1), (4, 'd', 5)]), 44 => dat(&[(5, 's', 1), (4, 'd', 7)]), 45 => dat(&[(5, 's', 1), (4, 'd', 8)]), 46 => dat(&[(5, 's', 0), (4, 'd', 10)]), 47 => dat(&[(5, 's', 1), (4, 'd', 10)]), _ => {} }
-    o.retain(|q| q.2 > 0); o.sort_by_key(|q| (q.0, "spd".find(q.1))); o
-}
-fn cau_hinh(s: &str, at: P, pen: Pen) -> Result<Vec<Seg>, String> {
-    let s = s.trim(); let z = s.parse::<usize>().ok().or_else(|| NT.iter().position(|n| n.0 == s).map(|i| i + 1)).filter(|z| (1..=54).contains(z)).ok_or("Nhập kí hiệu hoặc số hiệu nguyên tử (1 đến 54), ví dụ: e Fe")?; let v = phan_lop(z); let mut b = But::new(pen, true);
-    let mut t = thuong(&format!("{} (Z = {z}): ", NT[z - 1].0)); for (n, l, k) in &v { t.push(((b'0' + n) as char, 1.0, 0.0)); t.push((*l, 1.0, 0.0)); for q in k.to_string().chars() { t.push((q, 0.6, -0.5)); } t.push((' ', 0.7, 0.0)); } ghi(&mut b, &t, at[0], at[1], CAO);
-    // ô lượng tử: phân lớp sau khí hiếm gần nhất
-    let hiem = [2usize, 10, 18, 36].iter().copied().filter(|q| *q < z).max().unwrap_or(0); let loi = phan_lop(hiem); let ngoai: Vec<_> = v.iter().filter(|q| !loi.contains(q)).collect(); let (mut x, y, c) = (at[0] + 20.0, at[1] + HANG * 1.45, 42.0);
-    for (n, l, k) in ngoai { let m = match l { 's' => 1, 'p' => 3, _ => 5 }; for i in 0..m { let a = x + i as f32 * c; b.net(&[[a, y], [a + c, y], [a + c, y + c], [a, y + c], [a, y]], 0.75, 0); for (j, up) in [(i, true), (i + m, false)] { if j < *k as usize { let e = a + c * if up { 0.33 } else { 0.67 }; let (p, q) = if up { (y + c - 8.0, y + 8.0) } else { (y + 8.0, y + c - 8.0) }; b.net(&[[e, p], [e, q]], 0.65, 0); let s = if up { 1.0 } else { -1.0 }; b.net(&[[e, q], [e - 5.0 * s, q + 9.0 * s]], 0.65, 0); } } }
-        let ten = thuong(&format!("{n}{l}")); let w = rong(&ten, 26.0); ghi(&mut b, &ten, x + (m as f32 * c - w) / 2.0, y + c + 12.0, 26.0); x += m as f32 * c + 34.0; }
-    Ok(b.out)
+pub use crate::nguyento::phan_lop;
+/// Cấu hình electron và ô orbital của nguyên tử hay ion: `Fe`, `26`, `Fe3+`.
+fn cau_hinh(s: &str, at: P, pen: Pen) -> Result<Vec<Vec<Seg>>, String> {
+    let s = s.trim(); let sai = || "Nhập kí hiệu hoặc số hiệu nguyên tử, ví dụ: Fe, 26, Fe3+".to_string();
+    let (z, d) = match s.parse::<usize>() { Ok(z) => (z, 0), _ => match crate::nguyento::tim(s) { Some(z) => (z, 0), None => { let c = chat(s)?; if c.dem.len() != 1 || c.dem[0].1 != 1 { return Err(sai()); } (crate::nguyento::tim(&c.dem[0].0).ok_or_else(sai)?, c.dien) } } }; if !(1..=118).contains(&z) { return Err(sai()); }
+    let e = || format!("Không có ion {s}"); Ok(vec![crate::nguyento::cau_hinh(z, d, at, pen).ok_or_else(e)?, crate::nguyento::orbital(z, d, [at[0] + 4.0, at[1] + HANG * 1.45], pen).ok_or_else(e)?])
 }
 
 #[cfg(test)]

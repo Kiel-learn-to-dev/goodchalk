@@ -2,7 +2,7 @@
 //! Đơn vị: "đơn vị bảng", cùng thang với trang Scrble (rộng 2500).
 
 pub mod bpt; pub mod congthuc; pub mod dung;
-pub mod chu; pub mod hinhmau; pub mod hoa; pub mod huuco; pub mod mau;
+pub mod chu; pub mod hinhmau; pub mod hoa; pub mod huuco; pub mod mau; pub mod nguyento; pub mod lewis; pub mod oxihoa; pub mod ly; pub mod ly_ve;
 pub mod de;
 pub mod oxy; pub mod oxy_doc; pub mod geo; pub mod khong_gian;
 pub mod dong; pub mod dothi; pub mod nan;
@@ -142,7 +142,10 @@ pub fn giua_hai_diem(truoc: (i32, i32, u32), nay: (i32, i32, u32), v: &[(i32, i3
     if v.first().is_none_or(|q| (q.0, q.1) != (nay.0, nay.1)) { return vec![]; }
     let xa = |a: (i32, i32, u32), b: (i32, i32, u32)| ((a.0 - b.0) as f32).hypot((a.1 - b.1) as f32); let gan = xa(truoc, nay) * 3.0 + 80.0;
     let mut o = vec![]; for &q in &v[1..] { if q == truoc || (q.2.wrapping_sub(truoc.2) as i32) < 0 { break; } if xa(q, truoc) > gan || xa(q, nay) > gan { return vec![]; } if (q.0, q.1) != o.last().map_or((nay.0, nay.1), |p: &(i32, i32, u32)| (p.0, p.1)) { o.push(q); } }
-    o.reverse(); o
+    o.reverse();
+    // đường đi quay ngược gấp hay lùi thời gian là dữ liệu không đáng tin: bỏ cả, chỉ dùng điểm cuối như thường
+    let mut d = vec![truoc]; d.extend(&o); d.push(nay); let nguoc = |w: &[(i32, i32, u32)]| { let (a, b) = (((w[1].0 - w[0].0) as f32, (w[1].1 - w[0].1) as f32), ((w[2].0 - w[1].0) as f32, (w[2].1 - w[1].1) as f32)); let (m, n) = (a.0.hypot(a.1), b.0.hypot(b.1)); let l = m * n; m.min(n) > 2.0 && a.0 * b.0 + a.1 * b.1 < -0.2 * l };
+    if d.windows(3).any(nguoc) || d.windows(2).any(|w| (w[1].2.wrapping_sub(w[0].2) as i32) < 0) { return vec![]; } o
 }
 
 /// Loại riêng cho ảnh dán, không phải đầu bút.
@@ -543,6 +546,7 @@ mod tests {
         let v = [(50, 9, 108), (40, 8, 106), (30, 6, 104), (20, 3, 102), (10, 0, 100), (0, 0, 98)];
         assert_eq!(giua_hai_diem((20, 3, 102), (50, 9, 108), &v), [(30, 6, 104), (40, 8, 106)]);
         assert!(giua_hai_diem((40, 8, 106), (50, 9, 108), &v).is_empty()); assert!(giua_hai_diem((20, 3, 102), (51, 9, 108), &v).is_empty());
+        assert!(giua_hai_diem((20, 3, 102), (50, 9, 108), &[(50, 9, 108), (30, 6, 106), (42, 8, 104), (20, 3, 102)]).is_empty()); assert!(giua_hai_diem((20, 3, 102), (50, 9, 108), &[(50, 9, 108), (40, 8, 109), (20, 3, 102)]).is_empty());
         assert_eq!(giua_hai_diem((21, 3, 102), (50, 9, 108), &v).len(), 3); assert!(giua_hai_diem((20, 3, 102), (50, 9, 108), &[(50, 9, 108), (4000, 8, 106), (20, 3, 102)]).is_empty());
     }
     #[test] fn figure_edit_and_undo() {
