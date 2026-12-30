@@ -5,6 +5,8 @@ use crate::chu::split;
 
 /// Phím xóa đi liền trước chữ trong chừng này mili giây là của bộ gõ, không phải người bấm.
 const LIEN: u32 = 40;
+/// Các từ có dấu hay gặp trong tên gọi tiếng Việt của chất.
+const TU_VIET: &[&str] = &["rượu", "đường", "mía", "nho", "nhựa", "tơ", "sợi", "bột", "mạch", "hở", "vòng", "chất", "béo", "thuốc", "nổ", "giấm", "dấm", "gỗ", "cồn", "khí", "thủy", "tinh", "hữu", "cơ", "thiên", "nhiên", "tổng", "hợp", "dầu", "mỡ", "bông", "nhân", "tạo", "tằm", "sữa", "mật", "ong"];
 #[derive(Clone, Debug, Default)]
 pub struct Tu { /// chữ bộ gõ đang thấy, và các phím đã bấm
     v: Vec<char>, r: Vec<char>, /// như trên, lúc bắt đầu đợt sửa gần nhất
@@ -31,6 +33,18 @@ impl Tu {
         let (mut b, m, t) = tach(&self.v); let mut dau = !m.is_empty() || t > 0; for c in &mut b { let g = match c { 'đ' => 'd', 'Đ' => 'D', _ => continue }; *c = g; dau = true; }
         if !dau || b.len() > 7 || !b.iter().all(|c| c.is_ascii_alphabetic()) || b[1..].iter().any(|c| c.is_ascii_uppercase()) { return None; }
         let viet = if b.len() == 1 { b[0].is_ascii_lowercase() && m == ['^'] } else { b[0].is_ascii_lowercase() || crate::nguyento::tim(&b.iter().collect::<String>()).is_none() }; viet.then(|| self.chu())
+    }
+    /// Ô tên chất: chữ có dấu đang đúng phần đầu của một từ trong tên gọi tiếng Việt thì giữ dấu, còn lại là các phím đã bấm.
+    pub fn chu_ten(&self, r: String) -> String { if self.viet() { self.chu() } else { r.replace('đ', "dd").replace('Đ', "DD") } }
+    fn viet(&self) -> bool {
+        let v: Vec<char> = self.chu().to_lowercase().chars().collect(); if v.iter().all(|c| c.is_ascii()) { return false; } let ro = |c: char| if c.is_ascii() { None } else { split(c) }.unwrap_or((c, ' ', 0)); let (_, _, t) = tach(&v);
+        TU_VIET.iter().any(|k| { let k: Vec<char> = k.chars().collect(); let (_, _, tk) = tach(&k); v.len() <= k.len() && (t == 0 || t == tk) && v.iter().zip(&k).all(|(a, b)| { let (a, b) = (ro(*a), ro(*b)); a.0 == b.0 && (a.1 == ' ' || a.1 == b.1) }) })
+    }
+    /// Các phím sinh ra chữ đang có, dùng khi người dùng xóa bớt chữ cuối của một từ có dấu.
+    fn phim_lai(&self) -> Vec<char> {
+        let mut o = vec![]; let mut t = 0; for &c in &self.v { if c == 'đ' { o.extend(['d', if self.vni { '9' } else { 'd' }]); continue; } let Some((g, k, n)) = (if c.is_ascii() { None } else { split(c) }) else { o.push(c); continue }; o.push(g); if n > 0 { t = n; }
+            match k { ' ' => {} '^' => o.push(if self.vni { '6' } else { g }), '+' => o.push(if self.vni { '7' } else { 'w' }), '˘' => o.push(if self.vni { '8' } else { 'w' }), _ => o.push(if self.vni { '9' } else { g }) } }
+        if t > 0 { o.push(if self.vni { (b'0' + t as u8) as char } else { ['s', 'f', 'r', 'x', 'j'][t - 1] }); } o
     }
     pub fn dang(&self) -> bool { !self.v.is_empty() }
     /// Phím đã sinh ra dấu này. Kiểu gõ không báo ra ngoài, nên nhận theo chữ: trong công thức không ai bấm f, r, j để bỏ dấu.
@@ -71,7 +85,7 @@ impl Tu {
     pub fn nhan(&mut self, c: char, ms: u32, hoa: bool) -> Option<String> {
         if c == '\u{8}' {
             if self.v.is_empty() { return None; } if self.xoa == 0 { self.v0 = self.v.clone(); self.r0 = self.r.clone(); }
-            self.xoa += 1; self.luc = ms; self.v.pop(); self.r.pop(); if self.v.is_empty() { self.r.clear(); } return Some(self.r.iter().collect());
+            self.xoa += 1; self.luc = ms; self.v.pop(); self.r.pop(); if self.v.is_empty() { self.r.clear(); } else if self.ten && self.v.iter().all(|c| c.is_ascii()) { self.r = self.v.clone(); } else if self.ten && self.viet() { self.r = self.phim_lai(); } return Some(self.r.iter().collect());
         }
         let roi = matches!(c, '\u{300}' | '\u{301}' | '\u{303}' | '\u{309}' | '\u{323}' | '\u{302}' | '\u{306}' | '\u{31b}'); if !(c.is_alphanumeric() || (roi && self.dang())) { self.het(); return None; }
         // Telex đổi phím [ ] thành ơ ư mà không gửi phím xóa trước
@@ -128,6 +142,18 @@ mod tests {
     #[test] fn ten_chat_qua_bo_go() {
         let ds = crate::huuco::CHAT.iter().flat_map(|c| [c.0, c.1]).chain(crate::hopchat::POLYMER.iter().flat_map(|c| [c.0, c.1])).filter(|t| t.is_ascii()).flat_map(|t| [t.to_string(), t.to_lowercase()]).chain(["C4H8O2", "CH3COOH", "C2H5OH", "CC(=O)O", "Gly-Ala-Val"].map(String::from));
         let mut sai = vec![]; for k in ds { for (vni, kiem) in [(false, false), (false, true), (true, false)] { let q = qua(&k, vni, kiem, &mut Tu { ten: true, ..Default::default() }, false); if q != k && (crate::hopchat::ten(&q) != crate::hopchat::ten(&k) || crate::hopchat::ten(&k).is_none()) { sai.push(format!("{k} -> {q} vni {vni} {kiem}")); } } } assert!(sai.is_empty(), "{} {:#?}", sai.len(), sai);
+    }
+    #[test] fn ten_viet_giu_dau() {
+        // từng phím qua bộ gõ giả, lấy chữ hiện trong ô sau mỗi phím
+        let q = |k: &str, vni: bool| { let mut n = Tu { ten: true, vni, ..Default::default() }; let mut o = vec![]; let mut cu = String::new(); let mut ms = 0; for i in 1..=k.len() { ms += 120; let m = hien(&k[..i], vni, false); let g = m.chars().zip(cu.chars()).take_while(|(a, b)| a == b).count();
+            let mut r = None; for _ in g..cu.chars().count() { ms += 1; r = n.nhan('\u{8}', ms, false); } for c in m.chars().skip(g) { ms += 1; r = n.nhan(c, ms, false); } cu = m; o.push(n.chu_ten(r.unwrap())); } o };
+        for (k, v, w) in [("tow", false, "tơ"), ("to7", true, "tơ"), ("nhuwaj", false, "nhựa"), ("goox", false, "gỗ"), ("mias", false, "mía"), ("mia1", true, "mía"), ("ddt", false, "ddt"), ("DDT", false, "DDT"), ("glycerol", false, "glycerol"), ("axit", false, "axit"), ("toluene", false, "toluene"), ("Rutin", false, "Rutin")] { assert_eq!(q(k, v).pop().unwrap(), w, "{k}"); }
+        let mut n = Tu { ten: true, ..Default::default() }; let mut o = String::new(); for (c, ms) in [('D', 0), ('\u{8}', 100), ('Đ', 101), ('T', 200)] { o = n.nhan(c, ms, false).unwrap(); } assert_eq!(n.chu_ten(o), "DDT");
+        // xóa bớt rồi nhập tiếp
+        let mut n = Tu { ten: true, ..Default::default() }; let mut o = String::new(); let mut ms = 0; for (i, c) in "đường\u{8}\u{8}\u{8}ờng".chars().enumerate() { ms = i as u32 * 100; o = n.nhan(c, ms, false).unwrap(); } assert_eq!((n.chu_ten(o), ms), ("đường".into(), 1000));
+        let mut n = Tu { ten: true, ..Default::default() }; let mut o = String::new(); for (i, c) in "đường\u{8}\u{8}\u{8}t".chars().enumerate() { o = n.nhan(c, i as u32 * 100, false).unwrap(); } assert_eq!(n.chu_ten(o), "dduwt");
+        // tên không dấu thì lúc nào cũng hiện đúng phím đã bấm
+        for c in crate::huuco::CHAT.iter().chain(crate::hopchat::POLYMER).chain(crate::hopchat::DUONG).chain(crate::hopchat::BEO) { for t in [c.0, c.1].iter().flat_map(|t| t.split(|c: char| !c.is_ascii_alphabetic())).filter(|t| t.len() > 2) { let v = q(t, false); if !["Pyrrole", "Caffeine"].contains(&t) { assert_eq!(v.last().unwrap(), t); } } }
     }
     #[test] fn ngoac_vuong_qua_telex() {
         let m = |v: &str| { let mut t = Tu::default(); let mut o = String::new(); for (i, c) in v.chars().enumerate() { if let Some(r) = t.nhan(c, i as u32 * 100, true) { o = r; } } o }; assert_eq!(m("ơCu"), "[Cu");

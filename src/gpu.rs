@@ -303,7 +303,7 @@ impl Gpu {
         self.begin(); let t = match old { Some(t) => t, None => tex(&self.dev, TILE, TILE, DXGI_FORMAT_B8G8R8A8_UNORM)? };
         let v = View { ox: 0.0, oy: 0.0, zoom: w / PAGE_W, page_h: 1e6 }; let r = Rect { x0: 0.0, y0: 0.0, x1: PAGE_W, y1: h / v.zoom };
         self.cbuf(self.cb0([0.0; 2], &v, TILE, TILE)); self.to(&t.rtv, TILE, TILE); self.quad(&self.ps_board, &self.bnone, &[]);
-        let mut ids = vec![]; b.query(&r, &mut ids); let mut g: Vec<((u8, u8), Vec<Seg>)> = vec![];
+        let mut ids = vec![]; b.query(&r, &mut ids); b.xep(&mut ids); let mut g: Vec<((u8, u8), Vec<Seg>)> = vec![];
         for i in ids { let s = &b.strokes[i as usize]; if s.img != NONE { self.image(&t.rtv, TILE, TILE, s.img, &s.bbox, &v); continue; }
             let q = &b.segs[s.first as usize..(s.first + s.count) as usize]; let k = (s.color, s.kind); let o = match g.iter().position(|x| x.0 == k) { Some(i) => i, None => { g.push((k, vec![])); g.len() - 1 } };
             // ảnh chỉ rộng hơn trăm điểm: gộp các đoạn nối nhau cho nhẹ, trang dày nét không làm khựng tay viết
@@ -335,7 +335,7 @@ impl Gpu {
         let mut t = match self.tiles.remove(&k) { Some(t) => t, None => Tile { t: match self.pool.pop() { Some(t) => t, None => tex(&self.dev, TILE, TILE, DXGI_FORMAT_B8G8R8A8_UNORM)? }, used: 0, valid: false, miss: false } }; self.missed.set(false);
         self.cbuf(self.cb0([(k.0 * TILE) as f32, (k.1 * TILE) as f32], v, TILE, TILE));
         self.to(&t.t.rtv, TILE, TILE); self.quad(&self.ps_board, &self.bnone, &[]);
-        b.query(&tile_rect(k, v.zoom), ids);
+        b.query(&tile_rect(k, v.zoom), ids); b.xep(ids);
         for l in bangphan::layers(b, ids, 2.0 / v.zoom) { self.ink_tile(k, &t.t, b, &l, v); }
         t.miss = self.missed.get(); t.valid = true; t.used = self.frame; self.tiles.insert(k, t); Ok(())
     }
