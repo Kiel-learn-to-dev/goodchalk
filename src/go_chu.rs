@@ -7,18 +7,20 @@ use windows::core::Result;
 /// Đang hỏi việc gì. Thêm công cụ cần gõ chữ thì thêm một biến ở đây, một dòng ở `keys`, và một nhánh trong `App::answer`.
 /// Ô gõ công thức toán thì thêm vào `toan` nữa: gõ tới đâu hiện đúng dạng tới đó, chuỗi trả về viết theo `congthuc.rs`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum Ask { PdfPages, System, Ham, Bien, Khung, /// phương trình hóa học
+pub enum Ask { PdfPages, System, Ham, Bien, Khung, /// hệ bất phương trình một ẩn trên trục số
+    Mot, /// phương trình hóa học
     HoaPt, /// tên chất hữu cơ
-    HuuCo, /// tọa độ và phương trình trong Oxyz
+    HuuCo, /// hình tọa độ phẳng
+    Oxy, /// tọa độ và phương trình trong Oxyz
     Xyz }
 impl Ask {
-    pub fn toan(self) -> bool { matches!(self, Ask::System | Ask::Ham | Ask::Bien | Ask::Xyz) }
+    pub fn toan(self) -> bool { matches!(self, Ask::System | Ask::Ham | Ask::Bien | Ask::Oxy | Ask::Mot | Ask::Xyz) }
     /// Các hàng phím bấm. `⌫` xóa, `↵` xuống dòng. Ở ô toán: dấu cách là khe hở, dấu chấm là chỗ trống, chữ khoanh tròn là khuôn (xem `Soan::go`).
     fn keys(self) -> &'static [&'static str] { match self { Ask::PdfPages => &["12345⌫", "67890-,"], Ask::System => &["xyⒻ 789 +⌫", "≤≥√ 456 -↵", "<>( 123 *◀", "=;) 0,. .▶"], Ask::Ham => &["xyⒻ²Ⓟ 789 +[⌫", "√ⓇⒷ() 456 -]↵", "ⓢⓒⓣⓞⒺ 123 *;◀", "Ⓛⓖⓛeπ 0,= ..▶"], Ask::Bien => &["xyⒻ²Ⓟ 789 +[⌫", "√ⓇⒷ() 456 -].", "ⓢⓒⓣⓞⒺ 123 *;◀", "Ⓛⓖⓛeπ 0,= ..▶"],
         Ask::Xyz => &["ABCDM√ 789 (⌫", "duvPQO 456 )↵", "xyzt=: 123 +◀", ";,⊥∥[] 0Ⓕ² -▶"],
-        Ask::Khung => &["789x:⌫", "456y;↵", "1230-,/π"], Ask::HoaPt => &["CHONSPKFI⌫", "ABMZaeglnu", "0123456789", "+→⇌|()[]^v", "°,x "], Ask::HuuCo => &["qwertyuiop⌫", "asdfghjkl-", "zxcvbnm, ", "CONBFS=#()", "0123456789"] } }
+        Ask::Oxy => &["xyⒻ²√ 789 +⌫", "()tⓅ: 456 -↵", "ABCMI 123 =◀", "duvEH 0,; *▶"], Ask::Mot => &["xⒻ² 789 +⌫", "≤≥√ 456 -↵", "<>( 123 *◀", ".;) 0,. .▶"], Ask::Khung => &["789x:⌫", "456y;↵", "1230-,/π"], Ask::HoaPt => &["CHONSPKFI⌫", "ABMZaeglnu", "0123456789", "+→⇌|()[]^v", "°,x "], Ask::HuuCo => &["qwertyuiop⌫", "asdfghjkl-", "zxcvbnm, ", "CONBFS=#()", "0123456789"] } }
     /// Nhiều dòng thì Enter là xuống dòng, xong bấm nút hoặc Ctrl+Enter.
-    fn lines(self) -> usize { match self { Ask::System => 6, Ask::Ham => 3, Ask::Khung => 2, Ask::Xyz => 8, _ => 1 } }
+    fn lines(self) -> usize { match self { Ask::System | Ask::Oxy | Ask::Mot => 6, Ask::Ham => 3, Ask::Khung => 2, Ask::Xyz => 8, _ => 1 } }
 }
 pub struct Entry { pub kind: Ask, pub p: Panel, title: String, hint: String, pub text: Vec<char>, at: usize, err: String, pub keys: Vec<Btn>, pub dirty: bool, /// ô công thức, hình đã dàn và chiều cao khung gõ
     pub toan: Option<Soan>, hinh: Hinh, goc: [f32; 2], cao: f32 }
@@ -28,7 +30,7 @@ impl App {
     /// Mở ô gõ. Chữ gõ dở lần trước được giữ lại nếu `start` trống.
     pub unsafe fn ask(&mut self, kind: Ask, title: &str, hint: &str, start: &str) -> Result<()> {
         let text: Vec<char> = if start.is_empty() { self.typed.get(&kind).cloned().unwrap_or_default() } else { start.into() }.chars().collect();
-        let toan = kind.toan().then(|| Soan::new(&text.iter().collect::<String>(), kind.lines())); let cao = if toan.is_some() { if kind.lines() > 1 { 92.0 } else { 62.0 } } else { kind.lines() as f32 * 28.0 + 14.0 };
+        let toan = kind.toan().then(|| { let t = text.iter().collect::<String>(); if kind == Ask::Oxy { Soan::co_chu(&t, kind.lines()) } else { Soan::new(&t, kind.lines()) } }); let cao = if toan.is_some() { if kind.lines() > 1 { 92.0 } else { 62.0 } } else { kind.lines() as f32 * 28.0 + 14.0 };
         let (p, keys) = self.xep(kind, cao)?; self.pop = None; self.entry = Some(Entry { kind, p, title: title.into(), hint: hint.into(), at: text.len(), text, err: String::new(), keys, dirty: true, toan, hinh: Hinh::default(), goc: [0.0; 2], cao }); self.dirty = true; Ok(())
     }
     /// Xếp phím và dựng tấm nền cho khung gõ cao `box_h`.
@@ -60,7 +62,7 @@ impl App {
         let line = |e: &Entry, i: usize| e.text[..i].iter().rposition(|c| *c == '\n').map_or(0, |p| p + 1); match k { 0x25 => e.at = e.at.saturating_sub(1), 0x27 => e.at = (e.at + 1).min(e.text.len()), 0x24 => e.at = line(e, e.at), 0x23 => e.at = e.text[e.at..].iter().position(|c| *c == '\n').map_or(e.text.len(), |p| e.at + p), 0x2E => if e.at < e.text.len() { e.text.remove(e.at); }, 0x26 => { let a = line(e, e.at); if a > 0 { let b = line(e, a - 1); e.at = (b + e.at - a).min(a - 1); } } 0x28 => if let Some(p) = e.text[e.at..].iter().position(|c| *c == '\n') { let c = e.at - line(e, e.at); let b = e.at + p + 1; let end = e.text[b..].iter().position(|c| *c == '\n').map_or(e.text.len(), |p| b + p); e.at = (b + c).min(end); }, _ => return } e.dirty = true; self.dirty = true; }
     pub unsafe fn entry_end(&mut self, ok: bool) -> Result<()> {
         let Some(e) = &mut self.entry else { return Ok(()) }; let (kind, t) = (e.kind, e.toan.as_ref().map_or_else(|| e.text.iter().collect::<String>(), |t| t.chuoi()));
-        if ok && e.toan.as_mut().is_some_and(|t| t.trong()) { e.err = "Còn ô trống chưa điền".into(); e.dirty = true; self.dirty = true; return Ok(()); } self.typed.insert(kind, t.clone()); self.dirty = true;
+        if ok && e.toan.as_mut().is_some_and(|t| t.trong()) { e.err = "Còn ô trống".into(); e.dirty = true; self.dirty = true; return Ok(()); } self.typed.insert(kind, t.clone()); self.dirty = true;
         if ok { if let Some(m) = self.answer(kind, &t)? { if let Some(e) = &mut self.entry { e.err = m; e.dirty = true; } return Ok(()); } } self.entry = None; self.bar_dirty = true; Ok(())
     }
     pub unsafe fn draw_entry(&mut self) -> Result<()> {
@@ -72,7 +74,7 @@ impl App {
         if let Some(t) = &e.toan {
             // đo bằng cỡ chữ gốc rồi nhân lên, đỡ phải đo lại cho từng cỡ
             let mut mem: std::collections::HashMap<(String, bool), f32> = Default::default(); let (f0, f1) = (g.font_toan(40.0, false)?, g.font_toan(40.0, true)?); let mut m = |t: &str, z: f32, it: bool| *mem.entry((t.to_string(), it)).or_insert_with(|| g.measure(t, if it { &f1 } else { &f0 }).unwrap_or(20.0)) * z / 40.0;
-            let ngoac = if e.kind == Ask::System && t.d.len() > 1 { 16.0 * s } else { 0.0 }; let (rw, rh) = (e.p.w - 52.0 * s - ngoac, (g.h as f32 - dinh - 320.0 * s).clamp(80.0 * s, 360.0 * s)); let mut em = EM * s; let mut h = t.dan(em, &mut m); let k = (rw / h.w).min(rh / h.h).min(1.0); if k < 1.0 { em *= k.max(0.35); h = t.dan(em, &mut m); }
+            let ngoac = if matches!(e.kind, Ask::System | Ask::Mot) && t.d.len() > 1 { 16.0 * s } else { 0.0 }; let (rw, rh) = (e.p.w - 52.0 * s - ngoac, (g.h as f32 - dinh - 320.0 * s).clamp(80.0 * s, 360.0 * s)); let mut em = EM * s; let mut h = t.dan(em, &mut m); let k = (rw / h.w).min(rh / h.h).min(1.0); if k < 1.0 { em *= k.max(0.35); h = t.dan(em, &mut m); }
             let cao = ((h.h / s + 18.0) / 10.0).ceil() * 10.0; if cao > e.cao { moi = Some((e.kind, cao)); e.cao = cao; } let gy = 40.0 * s + if t.max == 1 { (e.cao * s - h.h) / 2.0 } else { 7.0 * s }; e.goc = [26.0 * s + ngoac, gy]; nhay = t.cho(&h).map(|c| [c.x + e.goc[0], c.y0 + gy, c.y1 + gy]);
             if ngoac > 0.0 { let (x, a, b) = (22.0 * s, gy + 3.0 * s, gy + h.h - 3.0 * s); let c = (a + b) / 2.0; let q = 7.0 * s; chu.push((vec![Ve::Net(vec![[x + q, a], [x + q * 0.4, a + q * 0.3], [x + q * 0.2, a + q], [x + q * 0.2, c - q], [x, c - q * 0.2], [x - q * 0.35, c], [x, c + q * 0.2], [x + q * 0.2, c + q], [x + q * 0.2, b - q], [x + q * 0.4, b - q * 0.3], [x + q, b]], 1.6 * s)], 0.0, 0.0, TXT)); }
             chu.push((h.ve.clone(), e.goc[0], e.goc[1], TXT)); e.hinh = h;

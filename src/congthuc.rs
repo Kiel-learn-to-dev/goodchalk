@@ -16,7 +16,8 @@ const TEN: [&str; 14] = ["sin", "cos", "tan", "cot", "log", "exp", "ln", "lg", "
 pub struct Con { pub dong: usize, pub vao: Vec<(usize, usize)>, pub at: usize }
 #[derive(Clone, Debug)]
 pub struct Soan { pub d: Vec<Vec<N>>, pub con: Con, /// số dòng tối đa
-    pub max: usize }
+    pub max: usize, /// giữ dấu cách, cho ô có cả chữ lẫn công thức
+    pub cach: bool }
 
 fn dau(n: Option<&N>) -> bool { match n { None => true, Some(C(c)) => "+-*·:=<>≤≥≠([;,/→".contains(*c), _ => false } }
 /// Số ngoặc mở chưa đóng trong một đoạn.
@@ -30,7 +31,9 @@ fn chuoi(r: &[N], con: bool) -> String {
 }
 
 impl Soan {
-    pub fn new(t: &str, max: usize) -> Soan { let mut s = Soan { d: vec![vec![]], con: Con::default(), max: max.max(1) }; s.nap(t); s }
+    pub fn new(t: &str, max: usize) -> Soan { let mut s = Soan { d: vec![vec![]], con: Con::default(), max: max.max(1), cach: false }; s.nap(t); s }
+    /// Ô có cả chữ, ví dụ `d: qua A, B`.
+    pub fn co_chu(t: &str, max: usize) -> Soan { let mut s = Soan { cach: true, ..Soan::new("", max) }; s.nap(t); s }
     pub fn chuoi(&self) -> String { self.d.iter().map(|r| chuoi(r, false)).collect::<Vec<_>>().join("\n") }
     /// Đưa con trỏ tới ô trống đầu tiên nếu còn.
     pub fn trong(&mut self) -> bool { let t = self.thu_tu().into_iter().find(|c| !c.vao.is_empty() && self.hang(c).is_empty()); match t { Some(c) => { self.con = c; true } None => false } }
@@ -77,7 +80,7 @@ impl Soan {
 
     /// Tử số của dấu chia vừa gõ: lùi tới phép cộng, trừ, dấu bằng hay ngoặc mở gần nhất.
     fn chia(&mut self) {
-        let at = self.con.at; let r = self.sua(); let mut j = at; while j > 0 { match &r[j - 1] { C(')' | ']') => { let mut k = 0; let mut i = j; while i > 0 { i -= 1; match r[i] { C(')' | ']') => k += 1, C('(' | '[') => { k -= 1; if k == 0 { break; } } _ => {} } } if k != 0 { break; } j = i; } C('|') => match r[..j - 1].iter().rposition(|n| *n == C('|')) { Some(i) => j = i, None => break }, C(c) if "+-=<>≤≥≠;([{*:→".contains(*c) => break, _ => j -= 1 } }
+        let at = self.con.at; let r = self.sua(); let mut j = at; while j > 0 { match &r[j - 1] { C(')' | ']') => { let mut k = 0; let mut i = j; while i > 0 { i -= 1; match r[i] { C(')' | ']') => k += 1, C('(' | '[') => { k -= 1; if k == 0 { break; } } _ => {} } } if k != 0 { break; } j = i; } C('|') => match r[..j - 1].iter().rposition(|n| *n == C('|')) { Some(i) => j = i, None => break }, C(c) if "+-=<>≤≥≠;([{*:→ ".contains(*c) => break, _ => j -= 1 } }
         let mut t: Vec<N> = r.drain(j..at).collect(); if goi(&t) { t.pop(); t.remove(0); } self.con.at = j; let k = !t.is_empty() as usize; self.mo(Phan, vec![t, vec![]], k); if k == 1 { self.con.at = 0; }
     }
     fn ra_mu(&mut self) { if matches!(self.o(), Some((Mu | Chi, _))) && self.cuoi_hang() && ho(self.truoc()) == 0 && !dau(self.truoc().last()) { self.ra(); } }
@@ -91,7 +94,7 @@ impl Soan {
         if self.d.iter().map(|r| chuoi(r, false).len()).sum::<usize>() > 1500 || self.con.vao.len() > 12 { return; }
         let c = match c { '−' | '–' => '-', '×' | '·' => '*', '÷' => '/', 'ⁿ' => '^', c => c };
         match c {
-            ' ' => if self.con.vao.is_empty() { } else if matches!(self.o(), Some((Phan | CanN, 0))) { let (_, k) = self.con.vao.last_mut().unwrap(); *k = 1; self.con.at = self.hang(&self.con).len(); } else { self.ra() },
+            ' ' => if self.con.vao.is_empty() { if self.cach { self.them(C(' ')); } } else if matches!(self.o(), Some((Phan | CanN, 0))) { let (_, k) = self.con.vao.last_mut().unwrap(); *k = 1; self.con.at = self.hang(&self.con).len(); } else { self.ra() },
             // x^2/4 là (x^2)/4; muốn phân số nằm trong số mũ thì bấm phím phân số
             '/' => { self.ra_mu(); self.chia(); } 'Ⓕ' => self.chia(), '*' => { self.ra_mu(); self.them(C(c)); }
             '^' | 'Ⓟ' => { let at = self.con.at; if let Some(B(Mu, v)) = self.truoc().last() { let n = v[0].len(); self.con.vao.push((at - 1, 0)); self.con.at = n; } else { if matches!(self.truoc().last(), Some(B(Phan, _))) { let r = self.sua(); r.insert(at - 1, C('(')); r.insert(at + 1, C(')')); self.con.at += 2; } self.mo(Mu, vec![vec![]], 0); } }
@@ -102,22 +105,25 @@ impl Soan {
             '=' | '<' | '>' | '≤' | '≥' | ';' => {
                 while ho(self.truoc()) == 0 && self.cuoi_hang() && !self.con.vao.is_empty() { self.ra(); }
                 if c == '=' { if let Some(C(q @ ('<' | '>'))) = self.truoc().last().cloned() { let at = self.con.at; self.sua()[at - 1] = C(if q == '<' { '≤' } else { '≥' }); return; } } self.them(C(c)); }
-            '+' | '-' => { self.ra_mu(); self.them(C(c)); }
+            '+' | '-' => { self.ra_mu();
+                // x²/25+y²/9: phương trình đường thẳng, elip không có tổng ở mẫu, cần thì gõ ngoặc
+                while self.cach && matches!(self.o(), Some((Phan, 1))) && self.cuoi_hang() && ho(self.truoc()) == 0 && !dau(self.truoc().last()) { self.ra(); } self.them(C(c)); }
             ')' | ']' => {
                 while ho(self.truoc()) == 0 && self.cuoi_hang() && !self.con.vao.is_empty() { self.ra(); } self.them(C(c));
                 // x^(n+1): ngoặc chỉ để gom, gõ xong thì bỏ ngoặc và ra khỏi số mũ
                 if matches!(self.o(), Some((Mu | Chi, _))) && self.cuoi_hang() && goi(self.truoc()) { self.ra(); } }
-            c if !c.is_control() => { self.them(C(c)); if c.is_ascii_lowercase() { self.gom(); } } _ => {}
+            c if !c.is_control() => { if self.cach && matches!(c, ':' | ',') && matches!(self.o(), Some((Chi, _))) && self.cuoi_hang() { self.ra(); } self.them(C(c)); if c.is_ascii_lowercase() { self.gom(); } } _ => {}
         }
     }
     /// Đọc chuỗi một dòng: dấu chia, số mũ, căn chỉ ăn một thừa số như khi tính, không ở lại trong ô.
     pub fn nap(&mut self, t: &str) {
         let v: Vec<char> = t.chars().collect(); let mut i = 0;
         while i < v.len() {
-            if v[i] == '\n' { if !self.xuong_dong() { break; } i += 1; continue; } if v[i].is_whitespace() || v[i] == '□' { i += 1; if v[i - 1] == '□' { if let Some((_, _)) = self.con.vao.last() { if self.hang(&self.con).is_empty() { self.them(C('(')); } } } continue; }
+            if v[i] == '\n' { if !self.xuong_dong() { break; } i += 1; continue; } if v[i].is_whitespace() && !self.cach || v[i] == '□' { i += 1; if v[i - 1] == '□' { if let Some((_, _)) = self.con.vao.last() { if self.hang(&self.con).is_empty() { self.them(C('(')); } } } continue; }
             let ten = TEN.iter().find(|t| v[i..].iter().take(t.len()).copied().eq(t.chars())).copied(); let c = v[i];
             // thừa số trong ô đã trọn thì ra ngoài trước khi gõ tiếp
             while let Some((l, k)) = self.o() { let r = self.hang(&self.con); if r.is_empty() || ho(r) > 0 || (l == CanN && k == 0) || matches!(r.last(), Some(T(_))) || *r == [C('-')] { break; } let so = r.iter().enumerate().all(|(i, n)| matches!(n, C(c) if c.is_ascii_digit() || *c == '.' || *c == ',' || (i == 0 && *c == '-'))); if (so && (c.is_ascii_digit() || c == '.' || c == ',')) || (matches!(c, '^' | '²' | '³') && l != Mu) || c == '_' { break; } self.ra(); }
+            if c.is_whitespace() { i += 1; if self.con.vao.is_empty() { self.them(C(' ')); } continue; }
             if let Some(t) = ten { i += t.len(); match t { "sqrt" => self.mo(Can, vec![vec![]], 0), "abs" => self.mo(Tri, vec![vec![]], 0), "pi" => self.them(C('π')), t => self.them(T(t)) } continue; }
             i += 1; match c {
                 '√' if v.get(i) == Some(&'[') => { i += 1; self.mo(CanN, vec![vec![], vec![]], 0); }
@@ -130,7 +136,7 @@ impl Soan {
         while !self.con.vao.is_empty() { self.ra(); }
     }
     /// Dán một chuỗi vào chỗ con trỏ.
-    pub fn dan_vao(&mut self, t: &str) { let s = Soan::new(t, self.max); for (i, r) in s.d.into_iter().enumerate() { if i > 0 && !self.xuong_dong() { break; } let (at, n) = (self.con.at, r.len()); self.sua().splice(at..at, r); self.con.at += n; } }
+    pub fn dan_vao(&mut self, t: &str) { let s = if self.cach { Soan::co_chu(t, self.max) } else { Soan::new(t, self.max) }; for (i, r) in s.d.into_iter().enumerate() { if i > 0 && !self.xuong_dong() { break; } let (at, n) = (self.con.at, r.len()); self.sua().splice(at..at, r); self.con.at += n; } }
     /// Khuôn vẽ lên mặt phím.
     pub fn mau(c: char) -> Option<Soan> { let mut s = Soan::new("", 1); match c { 'Ⓕ' | '√' | 'Ⓡ' | 'Ⓑ' | 'Ⓛ' | 'Ⓔ' | 'ⓢ' | 'ⓒ' | 'ⓣ' | 'ⓞ' | 'ⓛ' | 'ⓖ' => s.go(c), 'Ⓟ' => { s.go('x'); s.go('^'); } '²' => { s.go('x'); s.go(c); } 'a'..='z' | 'A'..='Z' | 'π' => s.go(c), _ => return None } Some(s) }
 }
@@ -156,6 +162,8 @@ impl Hop {
 const CO: [f32; 4] = [1.0, 0.82, 0.64, 0.56];
 type Do<'a> = &'a mut dyn FnMut(&str, f32, bool) -> f32;
 fn cung(x0: f32, x1: f32, y0: f32, y1: f32) -> Vec<P> { (0..=14).map(|i| { let t = i as f32 / 14.0; let u = 2.0 * t - 1.0; [x1 + (x0 - x1) * (1.0 - u * u).sqrt().powf(0.8), y0 + (y1 - y0) * t] }).collect() }
+/// Chữ nằm trong một từ (ba chữ cái trở lên, hoặc có dấu tiếng Việt) thì viết đứng.
+fn tu(r: &[N], i: usize) -> bool { let ch = |n: &N| matches!(n, C(c) if c.is_alphabetic() && !c.is_uppercase()); if !ch(&r[i]) { return false; } let a = r[..i].iter().rev().take_while(|n| ch(n)).count(); let b = r[i..].iter().take_while(|n| ch(n)).count(); a + b >= 2 && (a + b > 2 || r[i - a..i + b].iter().any(|n| matches!(n, C(c) if !c.is_ascii()))) }
 fn hang(r: &[N], lv: usize, em0: f32, c: &Con, m: Do) -> Hop {
     let em = em0 * CO[lv.min(3)]; let mut o = Hop { a: em * 0.74, d: em * 0.24, ..Default::default() }; let net = (em0 * 0.055).max(1.2);
     if r.is_empty() { if c.vao.is_empty() { o.cho.push(Cho { con: c.clone(), x: 0.0, y0: -o.a, y1: o.d }); o.w = 2.0; } else { o.w = em * 0.62; o.ve.push(Ve::Trong([em * 0.04, -em * 0.66, em * 0.58, em * 0.08])); o.cho.push(Cho { con: c.clone(), x: em * 0.31, y0: -em * 0.62, y1: em * 0.04 }); } return o; }
@@ -171,11 +179,12 @@ fn hang(r: &[N], lv: usize, em0: f32, c: &Con, m: Do) -> Hop {
         if matches!(r[i], C(')' | ']' | '|')) { let q = if r[i] == C('|') { r[..i].iter().rposition(|n| *n == C('|')) } else { let mut k = 0; (0..=i).rev().find(|&j| { match r[j] { C(')' | ']') => k += 1, C('(' | '[') => k -= 1, _ => {} } k == 0 }) }; if let Some(j) = q { let (a, d) = (j..i).fold((em * 0.74, em * 0.24), |s, k| (f32::max(s.0, up[k]), f32::max(s.1, dn[k]))); up[i] = a; dn[i] = d; up[j] = a; dn[j] = d; } } }
     let mut x = 0.0; let (a, d) = (em * 0.74, em * 0.2); let cho = |o: &mut Hop, i: usize, x: f32| o.cho.push(Cho { con: Con { at: i, ..c.clone() }, x, y0: -a, y1: d }); cho(&mut o, 0, 0.0);
     for i in 0..r.len() {
-        let prev = i.checked_sub(1).map(|i| &r[i]);
+        let prev = r[..i].iter().rev().find(|n| **n != C(' '));
         match &r[i] {
+            C(' ') => x += em * if dau(prev) && prev != Some(&C(',')) || r.get(i + 1).is_some_and(|n| matches!(n, C('+' | '-' | '=' | '*' | '<' | '>' | '≤' | '≥'))) { 0.04 } else { 0.26 },
             C(ch) => { let hai = !dau(prev); let (l, g) = match ch { '+' | '-' | '*' | ':' if hai => (0.2, 0.2), '=' | '<' | '>' | '≤' | '≥' | '≠' | '→' => (0.26, 0.26), ';' => (0.02, 0.3), ',' => (0.0, 0.04), _ => (0.0, 0.0) }; x += l * em;
                 let cao = up[i] > em * 0.9 || dn[i] > em * 0.4; if cao && "()[]|".contains(*ch) { let w = em * 0.3; let (y0, y1) = (-up[i], dn[i]); let (u, v) = (x + w * 0.2, x + w * 0.85); o.ve.push(Ve::Net(match ch { '(' => cung(u, v, y0, y1), ')' => cung(v, u, y0, y1), '[' => vec![[v, y0], [u, y0], [u, y1], [v, y1]], ']' => vec![[u, y0], [v, y0], [v, y1], [u, y1]], _ => vec![[x + w / 2.0, y0], [x + w / 2.0, y1]] }, net)); x += w; }
-                else { let it = ch.is_ascii_alphabetic(); let s = match ch { '-' => "−".into(), '*' => "·".into(), c => c.to_string() }; let w = m(&s, em, it); o.ve.push(Ve::Chu(x, 0.0, em, it, s)); x += w + if it { em * 0.03 } else { 0.0 }; } x += g * em; }
+                else { let it = ch.is_ascii_alphabetic() && !tu(r, i); let s = match ch { '-' => "−".into(), '*' => "·".into(), c => c.to_string() }; let w = m(&s, em, it); o.ve.push(Ve::Chu(x, 0.0, em, it, s)); x += w + if it { em * 0.03 } else { 0.0 }; } x += g * em; }
             T(t) => { if !dau(prev) { x += em * 0.14; } let w = m(t, em, false); o.ve.push(Ve::Chu(x, 0.0, em, false, t.to_string())); x += w; if !matches!(r.get(i + 1), None | Some(C('(') | B(Mu | Chi, _))) { x += em * 0.15; } }
             B(k, _) => { let h = con[i].take().unwrap(); let w = h.w; o.nhan(h, x, raise[i]); x += w; if matches!(k, Mu | Chi) { x += em * 0.05; if matches!(prev, Some(T(_))) && !matches!(r.get(i + 1), None | Some(C('('))) { x += em * 0.12; } } }
         }
@@ -205,6 +214,11 @@ mod tests {
     #[test] fn reads_back_its_own_text() {
         for t in ["y=((2x+1)/(x-1))", "x^(((1)/(2)))+3", "√[3](x^(2)-1)x", "log_(2)(x+1)-abs(x)", "((((1)/(x))+1)/(2))", "2sinx+√(((x)/(3)))", "x^(2)+y^(2)=((1)/(4))\nx≥0", "sin(((x)/(2)))", "(((1)/(2)))^(3)", "((1)/((x+1)(x-2)))", "e^(-x^(2))", "sin^(2)x"] { let a = Soan::new(t, 6); let s = a.chuoi(); assert_eq!(Soan::new(&s, 6).d, a.d, "{t} -> {s}"); assert_eq!(Soan::new(&s, 6).chuoi(), s); }
         for (t, w) in [("y=x/2+1", "y=((x)/(2))+1"), ("x^2x", "x^(2)x"), ("1/2x", "((1)/(2))x"), ("√x+1", "√(x)+1"), ("1/sin(x)+2", "((1)/(sin(x)))+2"), ("2x^10-1", "2x^(10)-1"), ("(x+1)/(x-1)-2", "((x+1)/(x-1))-2"), ("x²/4", "((x^(2))/(4))"), ("1/x^2+1", "((1)/(x^(2)))+1")] { assert_eq!(Soan::new(t, 6).chuoi(), w, "{t}"); }
+    }
+    #[test] fn giu_dau_cach_khi_co_chu() {
+        for (t, w) in [("d: qua A, B", "d: qua A, B"), ("d: x/2 - y = 1", "d: ((x)/(2)) - y = 1"), ("tâm I, bán kính 3/2", "tâm I, bán kính ((3)/(2))"), ("(E): x^2/25 + y^2/9 = 1", "(E): ((x^(2))/(25)) + ((y^(2))/(9)) = 1"), ("A(1; 1/2)\nd: √3x + 1 = 0", "A(1; ((1)/(2)))\nd: √(3)x + 1 = 0")] { let s = Soan::co_chu(t, 6); assert_eq!(s.chuoi(), w); assert_eq!(Soan::co_chu(w, 6).d, s.d); }
+        let mut s = Soan::co_chu("", 2); for c in "d: x^2/4 + y = 1".chars() { s.go(c); } assert_eq!(s.chuoi(), "d: ((x^(2))/(4))+ y = 1");
+        for (t, w) in [("x^2/25+y^2/9=1", "((x^(2))/(25))+((y^(2))/(9))=1"), ("x/3-y/2=1", "((x)/(3))-((y)/(2))=1"), ("A(1/-2;1/(2+3))", "A(((1)/(-2));((1)/(2+3)))")] { let mut s = Soan::co_chu("", 2); for c in t.chars() { s.go(c); } assert_eq!(s.chuoi(), w); }
     }
     #[test] fn caret_reaches_every_place() {
         let mut s = Soan::new("x^2+1/2\n√(x/3)-log_2(5)", 6); let n = s.thu_tu(); let h = s.dan(26.0, &mut |t, e, _| t.chars().count() as f32 * e * 0.5); assert_eq!(h.cho.len(), n.len()); for c in &n { assert!(h.cho.iter().any(|q| q.con == *c)); }

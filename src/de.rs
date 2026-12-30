@@ -240,6 +240,14 @@ pub fn ink(l: &[[f32; 2]], base: f32, feel: Feel, out: &mut Vec<Seg>) {
     for i in 0..n - 1 { out.push(Seg { a: l[i], b: l[i + 1], r: [r(i), r(i + 1)], d: [0.92, 0.92] }); }
 }
 
+/// Dàn một dòng có công thức, ví dụ `$\\dfrac{x^2}{25}+\\dfrac{y^2}{9}=1$`, thành các đường bút. `z` là cỡ chữ (cao chữ hoa).
+/// Gốc ở đầu dòng kẻ chữ, y hướng xuống. Trả về các đường, rồi bề rộng, phần cao trên và phần sâu dưới dòng kẻ.
+pub fn cong_thuc(tex: &str, z: f32) -> (Vec<Line>, [f32; 3]) {
+    let mut none = |_: &str| None; let mut c = Ctx { s: z, rng: Rng(7), img: &mut none, lost: 0 }; let mut o = Bx::default();
+    for b in parse(tex).b { if let Bl::P { ins, .. } = b { o.next(c.inline(&ins, z), 0.0); } }
+    (o.ink.into_iter().map(|i| i.l).collect(), [o.w, o.a, o.d])
+}
+
 /// Đặt đề đã dàn xuống dưới những gì đang có trên trang. Một bước hoàn tác.
 pub fn append(b: &mut Board, r: &Report) -> Vec<Rect> {
     let used = b.strokes.iter().filter(|s| s.alive).map(|s| s.bbox.y1).fold(0.0, f32::max); let mut y = if used > 0.0 { row_end(used) + ROW } else { 0.0 }; let (mut op, mut out) = (Op::default(), vec![]);
