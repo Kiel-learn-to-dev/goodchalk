@@ -1,5 +1,6 @@
 //! Direct3D 11: ô mực giữ sẵn, lớp nét đang viết, và bảng nút vẽ bằng Direct2D.
 use bangphan::{geo::NONE, Board, Rect, Seg, PAGE_W};
+use bangphan::{dam, mau_so, muc};
 use bangphan::{face, unit};
 use std::collections::HashMap;
 use windows::core::{s, w, Interface, Result, PCSTR, PCWSTR};
@@ -16,6 +17,8 @@ pub const TILE: i32 = 512;
 const DYN: usize = 8192;
 const fn hex(c: u32) -> [f32; 4] { [(c >> 16 & 255) as f32 / 255.0, (c >> 8 & 255) as f32 / 255.0, (c & 255) as f32 / 255.0, 1.0] }
 /// 30 màu có sẵn, xếp 3 hàng 10 màu.
+/// Màu của nét, alpha là độ đậm nhạt.
+pub const fn rgba(c: u8) -> [f32; 4] { let q = COLORS[mau_so(c) as usize]; [q[0], q[1], q[2], dam(c)] }
 pub const COLORS: [[f32; 4]; 30] = [hex(0xF5F7F0), hex(0xD0D3D0), hex(0x9EA39F), hex(0x5A5F5C), hex(0x101412), hex(0xFFF3D6), hex(0xFFC9D3), hex(0xFF9EB8), hex(0xFF5FA8), hex(0xFF3B3B), hex(0xFF6A3D), hex(0xFF9A2E), hex(0xFFC21F), hex(0xFFE600), hex(0xFFF57A), hex(0xC6F24E), hex(0x5BE05B), hex(0x9BF2C0), hex(0x2FD3B0), hex(0x2EF0FF), hex(0x8FD8FF), hex(0x4AA8FF), hex(0x2F6BFF), hex(0x1E3FA8), hex(0xC9B8FF), hex(0x9A6BFF), hex(0xC04DFF), hex(0x9A6034), hex(0xD9AE7A), hex(0x8C1F38)];
 
 #[repr(C)]
@@ -251,7 +254,7 @@ impl Gpu {
         for &i in ids { let q = b.strokes[i as usize].bbox; bb = Rect { x0: bb.x0.min(q.x0), y0: bb.y0.min(q.y0), x1: bb.x1.max(q.x1), y1: bb.y1.max(q.y1) }; }
         let r = |x: f32, o: f32| (x * v.zoom - o).clamp(0.0, TILE as f32);
         c.rect = [r(bb.x0, o[0]).floor(), r(bb.y0, o[1]).floor(), r(bb.x1, o[0]).ceil(), r(bb.y1, o[1]).ceil()];
-        let s0 = &b.strokes[ids[0] as usize]; c.color = COLORS[s0.color as usize]; c.kind = s0.kind as f32;
+        let s0 = &b.strokes[ids[0] as usize]; c.color = rgba(s0.color); c.kind = s0.kind as f32;
         self.cbuf(c);
         self.to(&self.tile_mask.rtv, TILE, TILE);
         self.ctx.ClearRenderTargetView(&self.tile_mask.rtv, &[0.0; 4]);
@@ -306,7 +309,7 @@ impl Gpu {
             // ảnh chỉ rộng hơn trăm điểm: gộp các đoạn nối nhau cho nhẹ, trang dày nét không làm khựng tay viết
             let o = &mut g[o].1; let mut i = 0; while i < q.len() { let mut j = i; while j + 1 < q.len() && j - i < 3 && q[j + 1].a == q[j].b { j += 1; } o.push(Seg { a: q[i].a, b: q[j].b, r: [q[i].r[0], q[j].r[1]], d: [q[i].d[0], q[j].d[1]] }); i = j + 1; } }
         for ((color, kind), q) in g {
-            let mut c = self.cb0([0.0; 2], &v, TILE, TILE); c.color = COLORS[color as usize]; c.kind = kind.max(2) as f32; self.cbuf(c);
+            let mut c = self.cb0([0.0; 2], &v, TILE, TILE); c.color = rgba(color); c.kind = kind.max(2) as f32; self.cbuf(c);
             self.to(&self.tile_mask.rtv, TILE, TILE); self.ctx.ClearRenderTargetView(&self.tile_mask.rtv, &[0.0; 4]); self.dyn_segs(&q);
             self.to(&t.rtv, TILE, TILE); self.quad(&self.ps_ink, &self.bover, &[Some(self.tile_mask.srv.clone()), None, Some(self.grain.clone())]);
         }
@@ -322,7 +325,10 @@ impl Gpu {
     pub unsafe fn commit(&mut self, b: &Board, id: u32, v: &View) -> Result<()> {
         self.sync_segs(&b.segs)?; self.begin();
         let bb = b.strokes[id as usize].bbox;
-        for (k, t) in &self.tiles { if t.valid && tile_rect(*k, v.zoom).hits(&bb) { self.ink_tile(*k, &t.t, b, &[id], v); } }
+        // nét nhạt cắt nét cùng bút: dựng lại ô để chỗ cắt không đậm lên
+        let s = &b.strokes[id as usize]; let mut o = vec![]; if muc(s.color) > 0 { b.query(&bb, &mut o); } let cat = o.iter().any(|&j| { let q = &b.strokes[j as usize]; j != id && q.color == s.color && q.kind == s.kind && q.img == NONE });
+        let ks: Vec<_> = self.tiles.iter().filter(|(k, t)| t.valid && tile_rect(**k, v.zoom).hits(&bb)).map(|(k, _)| *k).collect();
+        for k in ks { if cat { self.render_tile(k, b, v, &mut o)?; } else { self.ink_tile(k, &self.tiles[&k].t, b, &[id], v); } }
         Ok(())
     }
     unsafe fn render_tile(&mut self, k: (i32, i32), b: &Board, v: &View, ids: &mut Vec<u32>) -> Result<()> {
@@ -401,7 +407,7 @@ impl Gpu {
         let (back, tl) = (self.back.as_ref().unwrap(), self.tail.as_ref().unwrap()); let (w, h) = (self.w, self.h); let mut c = self.cb0([v.ox, v.oy], v, w, h); c.kind = kind as f32;
         c.rect = [(bb.x0 * v.zoom - v.ox).floor().max(0.0), (bb.y0 * v.zoom - v.oy).floor().max(0.0), (bb.x1 * v.zoom - v.ox).ceil().min(w as f32), (bb.y1 * v.zoom - v.oy).ceil().min(h as f32)];
         if c.rect[2] <= c.rect[0] || c.rect[3] <= c.rect[1] { return; }
-        c.color = COLORS[color as usize]; self.cbuf(c);
+        c.color = rgba(color); self.cbuf(c);
         self.to(&tl.rtv, w, h); self.ctx.ClearRenderTargetView(&tl.rtv, &[0.0; 4]); self.dyn_segs(list);
         self.to(back, w, h); self.quad(&self.ps_ink, &self.bover, &[Some(tl.srv.clone()), base, Some(self.grain.clone())]);
     }

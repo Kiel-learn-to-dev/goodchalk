@@ -56,8 +56,8 @@ float4 ps_ink(float4 pos:SV_Position):SV_Target {
   } else if(kind<1.5) {
     float g=gt.Sample(smp,p/(512*1.05)).r*0.80;
     a*=lerp(1,smoothstep(g-0.22,g+0.14,m.g),0.8)*0.97;
-  } else if(kind>3.5) { a*=0.36; return float4(c*a,a*0.35); }  // sáng lên trên nền bảng thay vì xỉn đi
-  return float4(c*a,a);
+  } else if(kind>3.5) { a*=0.36*color.a; return float4(c*a,a*0.35); }  // sáng lên trên nền bảng thay vì xỉn đi
+  a*=color.a; return float4(c*a,a);
 }
 float4 ps_copy(float4 pos:SV_Position):SV_Target { return t0.Load(int3(pos.xy-rect.xy,0)); }
 
