@@ -247,12 +247,12 @@ impl P {
             let r = self.body(e); let k = self.bump(base, None); let (l, inq, ind) = (std::mem::replace(&mut self.list, 1), std::mem::replace(&mut self.inq, true), std::mem::take(&mut self.indent)); self.question(format!("{name} {k}.")); self.count.remove("part");
             let mut r = r.trim_start(); while r.starts_with('[') { r = r.split_once(']').map_or("", |x| x.1).trim_start(); } self.run(r); self.para(); self.list = l; self.inq = inq; self.indent = ind; self.center = false; return;
         }
-        if let Some((_, _, l)) = self.mac.clone().get(&format!("thm:{base}")).filter(|_| !matches!(base, "loigiai" | "solution" | "answer")) {
+        if let Some((_, _, l)) = self.mac.clone().get(&format!("thm:{base}")).filter(|_| !matches!(base, "loigiai" | "solution" | "answer" | "proof" | "giai" | "bailam")) {
             let low = l.to_lowercase(); if ANSWER.iter().any(|k| low.starts_with(k)) { self.body(e); self.d.solutions += 1; return; }
             let r = self.body(e); let mut q = self.sub(&r); let note = q.opt(); let r: String = q.s[q.i..].iter().collect(); let k = self.bump(&format!("thm:{base}"), None); let own = ["câu", "bài", "ví dụ", "question"].iter().any(|k| low.starts_with(k));
             if own { let (l0, inq, ind) = (std::mem::replace(&mut self.list, 1), std::mem::replace(&mut self.inq, true), std::mem::take(&mut self.indent)); self.question(format!("{l} {k}.")); self.run(&r); self.para(); self.list = l0; self.inq = inq; self.indent = ind; } else { self.para(); let n = note.map_or(String::new(), |n| format!(" ({n})")); self.run(&format!("\\textbf{{{l} {k}{n}.}} {r}")); self.para(); } return;
         }
-        if let Some((k, d, b)) = self.mac.clone().get(&format!("env:{base}")).filter(|_| self.fuel < 20000 && !matches!(base, "loigiai" | "solution" | "answer" | "enumEX" | "listEX" | "tikzpicture" | "document")) {
+        if let Some((k, d, b)) = self.mac.clone().get(&format!("env:{base}")).filter(|_| self.fuel < 20000 && !matches!(base, "loigiai" | "solution" | "answer" | "proof" | "giai" | "bailam" | "enumEX" | "listEX" | "tikzpicture" | "document")) {
             self.fuel += 1; let r = self.body(e); let mut q = self.sub(&r); let mut a = vec![]; if *k > 0 { if let Some(d) = d { a.push(q.opt().unwrap_or(d.clone())); } while a.len() < *k { a.push(q.arg()); } } let r: String = q.s[q.i..].iter().collect(); let mut o = b.clone(); for (i, v) in a.iter().enumerate() { o = o.replace(&format!("#{}", i + 1), v); } let (x, y) = o.split_once('\u{1}').unwrap_or((&o, "")); if !x.contains(&format!("\\begin{{{base}}}")) { let t = format!("{x} {r}{y}"); let c = self.center; self.run(&t); self.center = c; return; } self.run(&r); return;
         }
         match base {
@@ -263,7 +263,7 @@ impl P {
             "axis" => { let r = self.body(e); self.picture(&format!("\\begin{{axis}}{r}\\end{{axis}}")); }
             "circuitikz" => { let r = self.body(e); self.picture(&r); }
             "tikzcd" | "pspicture" => { self.body(e); self.d.tikz += 1; self.cur.push(In::Fig(None)); }
-            "loigiai" | "solution" | "huongdan" | "dapan" | "answer" | "answers" => { self.body(e); self.d.solutions += 1; }
+            "loigiai" | "solution" | "huongdan" | "dapan" | "answer" | "answers" | "proof" | "giai" | "bailam" => { self.body(e); self.d.solutions += 1; }
             "comment" | "filecontents" => { self.body(e); }
             "center" | "figure" | "table" | "wrapfigure" | "wraptable" | "flushright" | "titlepage" => { self.opt(); if base.starts_with("wrap") { self.arg(); self.opt(); self.arg(); let r = self.body(e); self.beside(&r, None); return; } let r = self.body(e); self.para(); let c = std::mem::replace(&mut self.center, true); self.run(&r); self.para(); self.center = c; }
             "minipage" | "multicols" => { while self.opt().is_some() {} self.arg(); let r = self.body(e);
