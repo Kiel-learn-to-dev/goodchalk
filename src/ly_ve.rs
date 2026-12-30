@@ -31,6 +31,7 @@ fn lang(a: f32) -> (P, f32, P, P, P) { let (s, c) = (a.to_radians() / 2.0).sin_c
 
 /// Chỗ của tay kéo `t`. Số đo lặp lại (pha, thời điểm của sóng) thì chưa đưa về chu kì đầu.
 pub fn vt0(l: usize, v: &[f32], t: usize) -> P {
+    if l >= PHAN_TU { return crate::phantu::tay(v); }
     match (l, t) {
         (0..=4, 0) => [-v[0] * CM, -v[1] * CM], (0 | 1, _) => [v[2] * CM, 0.0], (2 | 3, _) => [-v[2] * CM, 0.0],
         (5, 0) => [-v[0] / TAU * rt(v[2]), -v[1] * LI], (19, 0) => [-v[0] / TAU * rt(v[2]), -70.0], (5 | 19, 1) => [rt(v[2]), 0.0], (5, _) => { let (x, y) = diem(v); [x, y] } (19, _) => [diem(v).0, -70.0 * goc_pha(v).cos()],
@@ -89,6 +90,7 @@ pub fn lang_kinh(a: f32, i: f32, n: f32) -> (f32, f32, Option<f32>) { let r1 = (
 
 /// Các dòng số liệu của hình.
 pub fn so_lieu(l: usize, v: &[f32]) -> Vec<String> {
+    if l >= PHAN_TU { return crate::phantu::so_lieu(l - PHAN_TU); }
     let c = |x: f32| viet(x, 1); let g = |x: f32| gon(x);
     match l {
         0..=4 => { let (q, k) = anh(l, v[0], if l == 4 { 0.0 } else { v[2] }); let mut t = if l == 4 { vec![] } else { vec![format!("f = {} cm", c(v[2]))] }; t.push(format!("d = {} cm", c(v[0]))); if q.is_infinite() { t.push("ảnh ở vô cực".into()); return vec![t.join(";  ")]; } t.push(format!("d' = {} cm", c(q))); t.push(format!("k = {}", viet(k, 2)));
@@ -148,6 +150,7 @@ impl Ve {
 }
 
 pub fn ve(l: usize, v: &[f32], co: u32, pen: Pen) -> Vec<Seg> {
+    if l >= PHAN_TU { return crate::phantu::ve(l - PHAN_TU, v, co & SO_LIEU != 0, co & VECTO != 0, pen); }
     let mut w = Ve { b: But::new(pen, true) }; let vec = co & VECTO != 0;
     match l { 0..=4 => quang(&mut w, l, v), 5 => dao_dong(&mut w, v), 6 => vong(&mut w, v), 7 => song(&mut w, v, vec), 8 | 22 => dung(&mut w, l, v), 9 => giao_thoa(&mut w, v), 10 => young(&mut w, v), 11..=13 | 18 => dien(&mut w, l, v, co & SO_LIEU != 0), 14 => khuc(&mut w, v), 15 => lang_ve(&mut w, v),
         16 => lo_xo(&mut w, v, vec), 17 => con_don(&mut w, v, vec), 19 => ba_do_thi(&mut w, v), 20 => nang_luong(&mut w, v), 21 => tat_dan(&mut w, v), 23 => song_doc(&mut w, v), 24 => cong_huong(&mut w, v), _ => dac_tuyen(&mut w, v) }

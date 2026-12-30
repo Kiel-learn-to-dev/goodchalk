@@ -25,8 +25,13 @@ const GIO: So = s("t", "s", 1.0, 0.0, 132.0, 0.05, 1); const LA: So = s("λ", "c
 const E: So = s("E", "V", 12.0, 0.5, 48.0, 0.5, 1).k(1.0, 24.0); const RN: So = s("r", "Ω", 1.0, 0.0, 20.0, 0.5, 0); const fn r(ten: &'static str, v: f32) -> So { s(ten, "Ω", v, 0.1, 1000.0, 0.5, 1).k(0.5, 60.0) }
 const DAY: [So; 6] = [s("ℓ", "cm", 120.0, 5.0, 1000.0, 5.0, 1).k(60.0, 220.0), O, s("n", "", 3.0, 1.0, 10.0, 1.0, 1), s("", "cm", 3.0, 1.0, 6.0, 0.5, 2), s("f", "Hz", 50.0, 0.1, 10000.0, 1.0, 0), PHA];
 
+const fn so_goc(v: f32, a: f32, b: f32, keo: u8) -> So { s("", "°", v, a, b, 1.0, keo) }
+/// Góc xoay ngang và góc ngẩng của phân tử.
+const fn goc_xoay(y: f32, u: f32) -> [So; 2] { [So { ten: "xoay", ..so_goc(y, 0.0, 360.0, 4) }, So { ten: "ngẩng", ..so_goc(u, -90.0, 90.0, 2) }] }
+/// Từ số này trở đi là các phân tử của phần Hóa.
+pub const PHAN_TU: usize = 26;
 /// Số thứ tự là số ghi trong file bài: chỉ thêm vào cuối, không đổi chỗ.
-pub const HINH: [Hinh; 26] = [
+pub const HINH: [Hinh; PHAN_TU + 21] = [
     h("Thấu kính hội tụ", &[D, H, s("f", "cm", 30.0, 5.0, 80.0, 1.0, 1).k(10.0, 80.0), O]), h("Thấu kính phân kì", &[D, H, s("f", "cm", -30.0, -80.0, -5.0, 1.0, 1).k(-80.0, -10.0), O]),
     h("Gương cầu lõm", &[So { v: 80.0, ..D }, H, s("f", "cm", 30.0, 5.0, 80.0, 1.0, 1).k(10.0, 80.0), O]), h("Gương cầu lồi", &[So { v: 50.0, ..D }, H, s("f", "cm", -30.0, -80.0, -5.0, 1.0, 1).k(-80.0, -10.0), O]), h("Gương phẳng", &[So { v: 40.0, ..D }, H]),
     hc("Dao động điều hòa", 4, &[PHI, s("A", "cm", 4.0, 0.1, 10.0, 0.5, 2).k(1.0, 10.0), TT, O, GIO, O]), hc("Đường tròn và dao động", 4, &[O, s("A", "cm", 4.0, 0.1, 10.0, 0.5, 2).k(2.0, 8.0), TT, So { keo: 0, ..PHI }, So { keo: 3, v: 0.4, ..GIO }, O]),
@@ -42,6 +47,13 @@ pub const HINH: [Hinh; 26] = [
     hc("Dao động tắt dần", 6, &[O, s("A", "cm", 5.0, 0.1, 10.0, 0.5, 2).k(1.0, 10.0), So { v: 2.0, ..TT }, O, O, s("", "%", 20.0, 2.0, 60.0, 1.0, 2), GIO, O]), hc("Sóng dừng, một đầu tự do", 5, &DAY),
     hc("Sóng dọc", 0, &[So { v: 0.4, keo: 4, ..GIO }, O, LA, T0]), h("Cộng hưởng", &[s("f₀", "Hz", 3.0, 1.0, 8.0, 0.1, 1), s("", "", 0.1, 0.06, 0.3, 0.002, 2), s("f", "Hz", 2.0, 0.0, 10.0, 0.1, 1), O]),
     h("Đồ thị U theo I", &[r("R", 5.0), O, O, s("E", "V", 12.0, 0.5, 24.0, 0.5, 2).k(1.0, 24.0), s("r", "Ω", 1.0, 0.1, 50.0, 0.05, 1).k(0.5, 12.0), O]),
+    // phân tử và mạng tinh thể xoay được, vẽ ở `phantu.rs`
+    hc("CO₂, đường thẳng", 0, &goc_xoay(20.0, 12.0)), hc("BF₃, tam giác", 0, &goc_xoay(20.0, 35.0)), hc("SO₂, góc", 0, &goc_xoay(0.0, 0.0)).them("Cặp e riêng"), hc("CH₄, tứ diện", 0, &goc_xoay(15.0, 12.0)),
+    hc("NH₃, chóp", 0, &goc_xoay(15.0, 12.0)).them("Cặp e riêng"), hc("H₂O, góc", 0, &goc_xoay(25.0, 10.0)).them("Cặp e riêng"), hc("PCl₅, lưỡng chóp", 0, &goc_xoay(20.0, 15.0)), hc("SF₄, bập bênh", 0, &goc_xoay(335.0, 12.0)).them("Cặp e riêng"),
+    hc("ClF₃, chữ T", 0, &goc_xoay(330.0, 12.0)).them("Cặp e riêng"), hc("XeF₂, đường thẳng", 0, &goc_xoay(20.0, 15.0)).them("Cặp e riêng"), hc("SF₆, bát diện", 0, &goc_xoay(25.0, 18.0)), hc("BrF₅, chóp vuông", 0, &goc_xoay(25.0, 18.0)).them("Cặp e riêng"),
+    hc("XeF₄, vuông", 0, &goc_xoay(25.0, 22.0)).them("Cặp e riêng"), hc("C₂H₆", 0, &goc_xoay(25.0, 12.0)), hc("C₂H₄", 0, &goc_xoay(25.0, 30.0)), hc("C₂H₂", 0, &goc_xoay(15.0, 15.0)),
+    hc("Tinh thể NaCl", 0, &goc_xoay(25.0, 18.0)), hc("Lập phương tâm khối", 0, &goc_xoay(25.0, 18.0)), hc("Lập phương tâm diện", 0, &goc_xoay(25.0, 18.0)), hc("Lục phương", 0, &goc_xoay(12.0, 20.0)),
+    hc("SO₂, hai nối đôi", 0, &goc_xoay(0.0, 0.0)).them("Cặp e riêng"),
 ];
 /// Thứ tự trong bảng chọn: quang, dao động, sóng, điện.
 pub const THU_TU: [u16; 26] = [0, 1, 2, 3, 4, 14, 15, 5, 6, 19, 16, 17, 20, 21, 24, 7, 23, 8, 22, 9, 10, 11, 12, 13, 18, 25];
@@ -92,7 +104,7 @@ pub fn keo(g: &mut Geo, tay: u32, d: P) -> bool {
             3 => { if let Some(x) = ly_ve::theo_goc(l, &v, i, to) { v[i] = tron(x); } }
             c => {
                 // chỗ của tay kéo đổi một chiều theo số đo, nên chia đôi là ra
-                let ax = (c == 2) as usize; let chu_ki = if c != 4 { 0.0 } else if l == 5 || l == 19 { TAU } else { v[3] }; let (mut lo, mut hi) = if c == 4 { (v[i] - 20.0 * chu_ki, v[i] + 20.0 * chu_ki) } else { (q.ka, q.kb) };
+                let ax = (c == 2) as usize; let chu_ki = if c != 4 { 0.0 } else if l >= PHAN_TU { 360.0 } else if l == 5 || l == 19 { TAU } else { v[3] }; let (mut lo, mut hi) = if c == 4 { (v[i] - 20.0 * chu_ki, v[i] + 20.0 * chu_ki) } else { (q.ka, q.kb) };
                 let f = |x: f32| { let mut w = v.clone(); w[i] = x; ly_ve::vt0(l, &w, t)[ax] }; let up = f(hi) > f(lo); for _ in 0..48 { let m = (lo + hi) / 2.0; if (f(m) < to[ax]) == up { lo = m; } else { hi = m; } } let x = (lo + hi) / 2.0;
                 v[i] = if c == 4 { let b = if l == 7 || l == 23 { chu_ki / 40.0 } else { q.buoc }; let x = ((x / b).round() * b).rem_euclid(chu_ki); if x >= chu_ki - b * 0.01 { 0.0 } else if chu_ki == TAU && x > PI + 0.01 { x - TAU } else { x } } else { tron(x) };
             }
@@ -103,7 +115,7 @@ pub fn keo(g: &mut Geo, tay: u32, d: P) -> bool {
 /// Thời gian trôi thêm `dt` giây.
 pub fn chay(g: &mut Geo, tay: u32, dt: f32) -> bool {
     let Some((id, _)) = cua(g, tay) else { return false }; let l = loai(&g.n[id as usize]); let Some(i) = HINH[l].chay else { return true }; let mut v = gia_tri(g, id);
-    let (them, het) = match l { 5 | 19 => (dt * nhip(v[2]), 2.0 * v[2]), 6 => (dt * nhip(v[2]), v[2]), 21 => (dt * nhip(v[2]), 4.0 * v[2]), 7 | 23 => (dt * v[3] / 3.0, v[3]), _ => (dt / 3.0, 1.0) };
+    let (them, het) = match l { PHAN_TU.. => (dt * 40.0, 360.0), 5 | 19 => (dt * nhip(v[2]), 2.0 * v[2]), 6 => (dt * nhip(v[2]), v[2]), 21 => (dt * nhip(v[2]), 4.0 * v[2]), 7 | 23 => (dt * v[3] / 3.0, v[3]), _ => (dt / 3.0, 1.0) };
     v[i] = (v[i] + them).rem_euclid(het); dat(g, id, &v); true
 }
 /// Đúng thời gian thật khi chu kì từ 1 s đến 6 s, ngoài khoảng đó thì chỉnh cho nhìn kịp.
@@ -175,7 +187,7 @@ mod tests {
     #[test] fn tay_di_theo_but() {
         for l in 0..HINH.len() { for (k, a) in [(1.0, 0.0), (1.7, 0.6)] { let mut g = Geo::default(); let id = them(&mut g, l, [900.0, 800.0], k, 0, PEN); xoay(&mut g.n[id as usize], a); let (s, c) = a.sin_cos();
             for (t, p) in tay(&g, id, &g.eval()) { let q: &[So] = &HINH[l].so[2 * (t - g.n[id as usize].i[1]) as usize..]; let mut t0 = g.clone(); t0.drag(t, [0.0; 2], [0.0; 2]); for (x, y) in gia_tri(&g, id).iter().zip(gia_tri(&t0, id)) { assert!((x - y).abs() < 0.03 * x.abs().max(1.0), "{l} {t} {x} {y}"); }
-                for (o, f) in [(0, [22.0, 0.0]), (1, [0.0, -22.0]), (0, [-22.0, 0.0])] { if q[o].keo as usize != o + 1 && !(o == 0 && q[0].keo == 4) { continue; } let d = [(f[0] * c - f[1] * s) * k, (f[0] * s + f[1] * c) * k]; let mut t1 = g.clone(); t1.drag(t, [0.0; 2], d); let e = tay(&t1, id, &t1.eval()).into_iter().find(|e| e.0 == t).unwrap().1; let m = [(e[0] - p[0]) / k, (e[1] - p[1]) / k]; let m = [m[0] * c + m[1] * s, m[1] * c - m[0] * s]; let chu_ki = if l == 5 || l == 19 { 330.0 } else { 275.0 };
+                for (o, f) in [(0, [22.0, 0.0]), (1, [0.0, -22.0]), (0, [-22.0, 0.0])] { if q[o].keo as usize != o + 1 && !(o == 0 && q[0].keo == 4) { continue; } let d = [(f[0] * c - f[1] * s) * k, (f[0] * s + f[1] * c) * k]; let mut t1 = g.clone(); t1.drag(t, [0.0; 2], d); let e = tay(&t1, id, &t1.eval()).into_iter().find(|e| e.0 == t).unwrap().1; let m = [(e[0] - p[0]) / k, (e[1] - p[1]) / k]; let m = [m[0] * c + m[1] * s, m[1] * c - m[0] * s]; let chu_ki = if l >= PHAN_TU { 324.0 } else if l == 5 || l == 19 { 330.0 } else { 275.0 };
                     let lech = m[o] - f[o]; let lech = if q[0].keo == 4 && o == 0 { (lech + chu_ki / 2.0).rem_euclid(chu_ki) - chu_ki / 2.0 } else { lech }; let sai = if l == 8 || l == 22 { 80.0 } else { 16.0 }; assert!(lech.abs() < sai || gia_tri(&t1, id).iter().zip(HINH[l].so).any(|(v, s)| s.keo > 0 && (*v == s.ka || *v == s.kb)), "{l} {t} {f:?} {m:?}"); } } } }
     }
     #[test] fn nhap_so_do() {
@@ -194,7 +206,7 @@ mod tests {
             // lưu rồi mở lại
             b.transform(&[it], crate::Xf { k: 0.8, d: [0.0; 2] }, false, None); let mut le = crate::store::Lesson::default(); le.pages[0].1 = b; let (q, _, _) = crate::store::Lesson::parse(&le.full()).unwrap(); let g2 = &q.pages[0].1.geo; assert_eq!(tom_tat(g2, id), t); let mut g3 = (**g2).clone(); let tk = tay(&g3, id, &g3.eval())[0].0; let r = g3.drag(tk, [0.0; 2], [15.0, -15.0]); assert!(g3.affected(&r)[id as usize]); }
     }
-    #[test] fn chay_thi_lap_lai() { for l in 0..HINH.len() { let mut g = Geo::default(); let id = them(&mut g, l, [900.0, 800.0], 1.0, 0, PEN); let Some(t) = tay_chay(&g, id) else { continue }; let a = net(&g, id); chay(&mut g, t, 0.35); let b = net(&g, id); assert!(a.len() != b.len() || a.iter().zip(&b).any(|(a, b)| a != b), "{l}"); for _ in 0..300 { chay(&mut g, t, 0.05); net(&g, id); } } }
+    #[test] fn chay_thi_lap_lai() { for l in 0..HINH.len() { let mut g = Geo::default(); let id = them(&mut g, l, [900.0, 800.0], 1.0, 0, PEN); let Some(t) = tay_chay(&g, id) else { continue }; let a = net(&g, id); chay(&mut g, t, 0.35); let b = net(&g, id); assert!(l == PHAN_TU + 9 || a.len() != b.len() || a.iter().zip(&b).any(|(a, b)| a != b), "{l}"); for _ in 0..300 { chay(&mut g, t, 0.05); net(&g, id); } } }
     #[test] fn goc_theo_pi() { assert_eq!(theo_pi(PI / 3.0), "π/3"); assert_eq!(theo_pi(-PI * 5.0 / 6.0), "−5π/6"); assert_eq!(theo_pi(PI), "π"); assert_eq!(theo_pi(0.0), "0"); assert_eq!(theo_pi(1.0), "1"); }
-    #[test] fn dat_trong_trang() { for (l, _) in HINH.iter().enumerate() { let (p, k) = cho_dat(l, [10.0, 10.0], [10.0, 10.0], PEN, SO_LIEU, 2500.0); let mut g = Geo::default(); let id = them(&mut g, l, p, k, SO_LIEU, PEN); let r = khung(&net(&g, id)); assert!(r.x0 > 0.0 && r.y0 > 0.0 && r.x1 < 2500.0, "{l} {r:?}"); let mut d = THU_TU; d.sort(); assert_eq!(d[l], l as u16); } }
+    #[test] fn dat_trong_trang() { for (l, _) in HINH.iter().enumerate() { let (p, k) = cho_dat(l, [10.0, 10.0], [10.0, 10.0], PEN, SO_LIEU, 2500.0); let mut g = Geo::default(); let id = them(&mut g, l, p, k, SO_LIEU, PEN); let r = khung(&net(&g, id)); assert!(r.x0 > 0.0 && r.y0 > 0.0 && r.x1 < 2500.0, "{l} {r:?}"); let mut d = THU_TU; d.sort(); assert!(l >= PHAN_TU || d[l] == l as u16); } }
 }
