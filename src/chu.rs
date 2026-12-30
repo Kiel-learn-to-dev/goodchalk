@@ -20,7 +20,7 @@ fn table() -> &'static HashMap<char, Glyph> {
 const VN: [(char, char, &str); 12] = [('a', ' ', "aáàảãạ"), ('a', '˘', "ăắằẳẵặ"), ('a', '^', "âấầẩẫậ"), ('e', ' ', "eéèẻẽẹ"), ('e', '^', "êếềểễệ"), ('i', ' ', "iíìỉĩị"),
     ('o', ' ', "oóòỏõọ"), ('o', '^', "ôốồổỗộ"), ('o', '+', "ơớờởỡợ"), ('u', ' ', "uúùủũụ"), ('u', '+', "ưứừửữự"), ('y', ' ', "yýỳỷỹỵ")];
 /// Tách thành (chữ gốc, dấu mũ, thanh 0..5).
-fn split(c: char) -> Option<(char, char, usize)> {
+pub fn split(c: char) -> Option<(char, char, usize)> {
     let low = c.to_lowercase().next()?; let up = low != c;
     VN.iter().find_map(|(b, m, s)| s.chars().position(|q| q == low).map(|t| (if up { b.to_ascii_uppercase() } else { *b }, *m, t)))
 }

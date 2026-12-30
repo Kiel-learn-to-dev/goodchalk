@@ -17,7 +17,8 @@ pub struct Con { pub dong: usize, pub vao: Vec<(usize, usize)>, pub at: usize }
 #[derive(Clone, Debug)]
 pub struct Soan { pub d: Vec<Vec<N>>, pub con: Con, /// số dòng tối đa
     pub max: usize, /// giữ dấu cách, cho ô có cả chữ lẫn công thức
-    pub cach: bool }
+    pub cach: bool, /// vừa gom chữ sqrt, abs; và các ô mở bằng "sqrt(" đang chờ dấu đóng ngoặc
+    vua: bool, kep: Vec<usize> }
 
 fn dau(n: Option<&N>) -> bool { match n { None => true, Some(C(c)) => "+-*·:=<>≤≥≠([;,/→".contains(*c), _ => false } }
 /// Số ngoặc mở chưa đóng trong một đoạn.
@@ -31,7 +32,7 @@ fn chuoi(r: &[N], con: bool) -> String {
 }
 
 impl Soan {
-    pub fn new(t: &str, max: usize) -> Soan { let mut s = Soan { d: vec![vec![]], con: Con::default(), max: max.max(1), cach: false }; s.nap(t); s }
+    pub fn new(t: &str, max: usize) -> Soan { let mut s = Soan { d: vec![vec![]], con: Con::default(), max: max.max(1), cach: false, vua: false, kep: vec![] }; s.nap(t); s }
     /// Ô có cả chữ, ví dụ `d: qua A, B`.
     pub fn co_chu(t: &str, max: usize) -> Soan { let mut s = Soan { cach: true, ..Soan::new("", max) }; s.nap(t); s }
     pub fn chuoi(&self) -> String { self.d.iter().map(|r| chuoi(r, false)).collect::<Vec<_>>().join("\n") }
@@ -87,12 +88,15 @@ impl Soan {
     /// Gom chữ rời thành tên hàm.
     fn gom(&mut self) {
         let at = self.con.at; let r = self.sua(); let s: String = r[..at].iter().rev().take(4).map_while(|n| if let C(c) = n { Some(*c) } else { None }).collect::<Vec<_>>().into_iter().rev().collect();
-        if let Some(t) = TEN.iter().find(|t| s.ends_with(**t)) { let n = t.len(); r.drain(at - n..at); self.con.at -= n; match *t { "sqrt" => self.mo(Can, vec![vec![]], 0), "abs" => self.mo(Tri, vec![vec![]], 0), "pi" => self.them(C('π')), t => self.them(T(t)) } }
+        if let Some(t) = TEN.iter().find(|t| s.ends_with(**t)) { let n = t.len(); r.drain(at - n..at); self.con.at -= n; self.vua = matches!(*t, "sqrt" | "abs"); match *t { "sqrt" => self.mo(Can, vec![vec![]], 0), "abs" => self.mo(Tri, vec![vec![]], 0), "pi" => self.them(C('π')), t => self.them(T(t)) } }
     }
     /// Một phím: chữ thường, hoặc phím mẫu trên bàn phím nhỏ (xem `mau`).
     pub fn go(&mut self, c: char) {
         if self.d.iter().map(|r| chuoi(r, false).len()).sum::<usize>() > 500 || self.con.vao.len() > 12 { return; }
-        let c = match c { '−' | '–' => '-', '×' | '·' => '*', '÷' => '/', 'ⁿ' => '^', c => c };
+        let c = match c { '−' | '–' => '-', '×' | '·' => '*', '÷' => '/', 'ⁿ' => '^', c => c }; let vua = std::mem::take(&mut self.vua); let sau = self.con.vao.len(); self.kep.retain(|k| *k <= sau);
+        // sqrt(x)+1: cặp ngoặc này là ranh giới của căn, không phải một phần biểu thức
+        if c == '(' && vua && matches!(self.o(), Some((Can | Tri, 0))) && self.hang(&self.con).is_empty() { self.kep.retain(|k| *k < sau); self.kep.push(sau); return; }
+        if let (')', Some(&k)) = (c, self.kep.last()) { while self.con.vao.len() > k && ho(self.truoc()) == 0 && self.cuoi_hang() { self.ra(); } if self.con.vao.len() == k && ho(self.truoc()) == 0 && self.cuoi_hang() { self.kep.pop(); self.ra(); return; } }
         match c {
             ' ' => if self.con.vao.is_empty() { if self.cach { self.them(C(' ')); } } else if matches!(self.o(), Some((Phan | CanN, 0))) { let (_, k) = self.con.vao.last_mut().unwrap(); *k = 1; self.con.at = self.hang(&self.con).len(); } else { self.ra() },
             // x^2/4 là (x^2)/4; muốn phân số nằm trong số mũ thì bấm phím phân số
@@ -208,7 +212,7 @@ mod tests {
     use super::*;
     fn go(t: &str) -> Soan { let mut s = Soan::new("", 6); for c in t.chars() { match c { '→' => s.dich(1), '⌫' => s.xoa(), '\n' => { s.xuong_dong(); } c => s.go(c) } } s }
     #[test] fn typing_like_geogebra() {
-        for (t, want) in [("y=x^3-3x+1", "y=x^(3)-3x+1"), ("y=(2x+1)/x-1", "y=((2x+1)/(x-1))"), ("2x+1/3→+x", "2x+((1)/(3))+x"), ("x^2/4 +y^2/9 =1", "((x^(2))/(4))+((y^(2))/(9))=1"), ("e^(x+1)-2", "e^(x+1)-2"), ("e^-x+1", "e^(-x)+1"), ("sqrtx+1 -2", "√(x+1)-2"), ("sinx/2", "((sinx)/(2))"), ("log_2 x", "log_(2)x"), ("Ⓛ3→x", "log_(3)x"), ("Ⓡ3→x", "√[3](x)"), ("Ⓑx-1→+2", "abs(x-1)+2"), ("x²+1", "x^(2)+1"), ("1/2<=x", "((1)/(2))≤x"), ("(1/2)^3", "(((1)/(2)))^(3)"), ("sin(x^2)", "sin(x^(2))"), ("Ⓕ1→2", "((1)/(2))"), ("x/", "((x)/(□))"), ("2(x+1", "2(x+1)"), ("|x|/2", "((|x|)/(2))"), ("x/2;y", "((x)/(2));y"), ("2π[0;pi/2]", "2π[0;((π)/(2))]")] { assert_eq!(go(t).chuoi(), want, "{t}"); }
+        for (t, want) in [("sqrt(x)+1", "√(x)+1"), ("abs(x-1)+x", "abs(x-1)+x"), ("sqrt((x^2)+1)-2", "√((x^(2))+1)-2"), ("abs(sqrt(x^2)-1)x", "abs(√(x^(2))-1)x"), ("√(x+1)(x+2)", "√((x+1)(x+2))"), ("y=x^3-3x+1", "y=x^(3)-3x+1"), ("y=(2x+1)/x-1", "y=((2x+1)/(x-1))"), ("2x+1/3→+x", "2x+((1)/(3))+x"), ("x^2/4 +y^2/9 =1", "((x^(2))/(4))+((y^(2))/(9))=1"), ("e^(x+1)-2", "e^(x+1)-2"), ("e^-x+1", "e^(-x)+1"), ("sqrtx+1 -2", "√(x+1)-2"), ("sinx/2", "((sinx)/(2))"), ("log_2 x", "log_(2)x"), ("Ⓛ3→x", "log_(3)x"), ("Ⓡ3→x", "√[3](x)"), ("Ⓑx-1→+2", "abs(x-1)+2"), ("x²+1", "x^(2)+1"), ("1/2<=x", "((1)/(2))≤x"), ("(1/2)^3", "(((1)/(2)))^(3)"), ("sin(x^2)", "sin(x^(2))"), ("Ⓕ1→2", "((1)/(2))"), ("x/", "((x)/(□))"), ("2(x+1", "2(x+1)"), ("|x|/2", "((|x|)/(2))"), ("x/2;y", "((x)/(2));y"), ("2π[0;pi/2]", "2π[0;((π)/(2))]")] { assert_eq!(go(t).chuoi(), want, "{t}"); }
         assert_eq!(go("x/2⌫⌫").chuoi(), "x"); assert_eq!(go("x^2⌫⌫⌫").chuoi(), ""); assert_eq!(go("sin⌫").chuoi(), ""); assert_eq!(go("x/2→⌫⌫⌫3").chuoi(), "x3"); assert_eq!(go("x+1\n⌫y").chuoi(), "x+1y"); assert!(go("1/").trong() && !go("1/2").trong());
     }
     /// Chuỗi ra rồi đọc lại phải y nguyên; đọc chuỗi gõ tay cho đúng thứ tự phép tính.

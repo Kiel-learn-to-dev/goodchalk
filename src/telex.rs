@@ -1,0 +1,123 @@
+//! Nhập toán khi bộ gõ tiếng Việt (UniKey, EVKey) đang bật.
+//! Bộ gõ nuốt phím dấu rồi gửi phím xóa và chữ đã bỏ dấu: c, o, s thành "có"; s, i, n, x thành "sĩn".
+//! Ở đây theo dõi đúng chữ bộ gõ đang thấy và suy ngược ra các phím người dùng đã bấm.
+use crate::chu::split;
+
+/// Phím xóa đi liền trước chữ trong chừng này mili giây là của bộ gõ, không phải người bấm.
+const LIEN: u32 = 40;
+#[derive(Clone, Debug, Default)]
+pub struct Tu { /// chữ bộ gõ đang thấy, và các phím đã bấm
+    v: Vec<char>, r: Vec<char>, /// như trên, lúc bắt đầu đợt sửa gần nhất
+    v0: Vec<char>, r0: Vec<char>, xoa: usize, luc: u32, /// vừa bấm một chữ số hai lần, và lúc chữ gần nhất tới
+    doi: bool, lc: u32, /// kiểu VNI: dấu là chữ số
+    pub vni: bool }
+
+/// Chữ gốc, dấu mũ và dấu thanh của cả từ (lấy dấu sau cùng).
+fn tach(v: &[char]) -> (Vec<char>, Vec<char>, usize) { let mut b = vec![]; let (mut m, mut t) = (vec![], 0); for &c in v { match if c.is_ascii() { None } else { split(c) } { Some((g, k, n)) => { b.push(g); if k != ' ' { m.push(k); } if n > 0 { t = n; } } None => b.push(c) } } (b, m, t) }
+
+impl Tu {
+    pub fn moi(vni: bool) -> Tu { Tu { vni, ..Default::default() } }
+    pub fn het(&mut self) { *self = Tu { vni: self.vni, ..Default::default() }; }
+    /// Chữ như bộ gõ đang thấy, dùng cho ô có cả chữ tiếng Việt.
+    pub fn chu(&self) -> String { self.v.iter().collect() }
+    /// Ô có cả chữ: "góc", "chiếu" giữ dấu; AS, SA, A1 là tên điểm và ax, y1 là biểu thức nên lấy lại phím đã bấm.
+    pub fn chu_toan(&self) -> String {
+        let (b, m, _) = tach(&self.v); let ten = !b.is_empty() && b.iter().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()); let phim: String = self.r.iter().collect();
+        if (ten || (b.len() == 1 && m.is_empty()) || matches!(phim.as_str(), "sin" | "tan" | "sqrt" | "abs" | "max")) && self.v != self.r { if ten { phim.to_uppercase() } else { phim } } else { self.chu() }
+    }
+    pub fn dang(&self) -> bool { !self.v.is_empty() }
+    /// Phím đã sinh ra dấu này. Kiểu gõ không báo ra ngoài, nên nhận theo chữ: trong công thức không ai bấm f, r, j để bỏ dấu.
+    fn phim_dau(&mut self, b: &[char], t: usize, hoa: bool) -> char {
+        let w: String = b.iter().collect::<String>().to_ascii_lowercase(); let co = |v: &[&str]| v.iter().any(|q| w.ends_with(q));
+        if matches!(t, 2 | 3 | 5) || (hoa && t == 4) || (!hoa && t == 1 && co(&["sin", "tan", "cot"]) && w.len() == self.r0.len()) { self.vni = true; }
+        // cos, abs, max, FeS chỉ có nghĩa ở kiểu Telex: người dùng vừa đổi kiểu gõ
+        else if if hoa { t == 1 && (!co(&["o"]) || co(&["co"])) } else { (t == 1 && co(&["co", "ab"])) || (t == 4 && co(&["ma"])) } { self.vni = false; }
+        if self.vni && t > 0 { return (b'0' + t as u8) as char; }
+        match t { 4 => 'x', 1 if hoa && !(b.len() == 1 && matches!(b[0], 'A' | 'O' | 'I')) => 'S', _ => 's' }
+    }
+    fn phim_mu(&self, b: &[char], m: char, hoa: bool) -> char { if self.vni { return match m { '^' => '6', '+' => '7', '˘' => '8', _ => '9' }; } match m { '^' => { let c = b.iter().rev().find(|c| matches!(c.to_ascii_lowercase(), 'a' | 'e' | 'o')).copied().unwrap_or('o'); if hoa { c.to_ascii_uppercase() } else { c.to_ascii_lowercase() } } '+' | '˘' => 'w', _ => b.iter().copied().find(|c| c.eq_ignore_ascii_case(&'d')).unwrap_or('d') } }
+    fn suy(&mut self, hoa: bool) -> Vec<char> {
+        let (b0, m0, t0) = tach(&self.v0); let (b, m, t) = tach(&self.v); let r0 = self.r0.clone(); let co = |k: Option<char>, n: usize| { let mut r = r0.clone(); r.extend(k); r.extend(b[n.min(b.len())..].iter()); r };
+        if t == 0 && m.is_empty() && !self.v0.is_empty() && self.v.starts_with(&self.v0) { return co(None, b0.len()); }
+        if self.v0.is_empty() || (t == 0 && m.is_empty() && t0 == 0 && m0.is_empty()) {
+            // bộ gõ gửi trọn từ một lần thì dấu coi như bấm cuối
+            let mut r = b.clone(); if self.v == ['ư'] { return vec!['w']; } for k in &m { let k = self.phim_mu(&b, *k, hoa); r.push(k); } if t > 0 { let k = self.phim_dau(&b, t, hoa); r.push(k); } return r;
+        }
+        if t == t0 && m == m0 && b.len() >= b0.len() { return co(None, b0.len()); }
+        if t == 0 && m.is_empty() {
+            // bộ gõ trả lại nguyên phím (từ không có trong tiếng Việt), hoặc bấm dấu hai lần để bỏ dấu
+            // sin22, O11: bấm số hai lần thì bộ gõ chỉ để lại một số, nhưng người dùng cần cả hai
+            if self.v == r0 && r0.last().is_some_and(|k| k.is_ascii_digit()) { let mut r = r0; r.extend(self.v.last()); self.doi = true; return r; }
+            if self.v.starts_with(&r0) || r0.starts_with(&self.v) { return self.v.clone(); }
+            if b.starts_with(&b0) && b.len() > b0.len() { let k = b[b0.len()]; return if r0.last() == Some(&k) { co(None, b0.len() + 1) } else { co(None, b0.len()) }; } return b;
+        }
+        let k = if t != t0 && t > 0 { Some(self.phim_dau(&b0, t, hoa)) } else if t < t0 && t == 0 { None } else { m.iter().find(|k| m.iter().filter(|q| q == k).count() > m0.iter().filter(|q| q == k).count()).map(|k| self.phim_mu(&b0, *k, hoa)) };
+        co(k, b0.len())
+    }
+    /// Một ký tự vừa tới lúc `ms`. Trả về các phím của cả từ đang nhập để đặt lại từ đầu từ; `None` là phím này không thuộc từ nào.
+    /// `hoa`: công thức hóa học, chữ cái sau thường là chữ hoa.
+    pub fn nhan(&mut self, c: char, ms: u32, hoa: bool) -> Option<String> {
+        if c == '\u{8}' {
+            if self.v.is_empty() { return None; } if self.xoa == 0 { self.v0 = self.v.clone(); self.r0 = self.r.clone(); }
+            self.xoa += 1; self.luc = ms; self.v.pop(); self.r.pop(); if self.v.is_empty() { self.r.clear(); } return Some(self.r.iter().collect());
+        }
+        let roi = matches!(c, '\u{300}' | '\u{301}' | '\u{303}' | '\u{309}' | '\u{323}' | '\u{302}' | '\u{306}' | '\u{31b}'); if !(c.is_alphanumeric() || (roi && self.dang())) { self.het(); return None; }
+        // người dùng tự xóa rồi nhập tiếp: phần còn lại là gốc mới
+        if self.xoa > 0 && ms.wrapping_sub(self.luc) > LIEN { self.v0 = self.v.clone(); self.r0 = self.r.clone(); } self.xoa = 0;
+        if std::mem::take(&mut self.doi) && ms.wrapping_sub(self.lc) > LIEN / 2 { self.v0 = self.v.clone(); self.r0 = self.r.clone(); } self.lc = ms;
+        // chữ số tới nguyên vẹn sau một từ bỏ dấu được thì không phải kiểu VNI
+        if matches!(c, '1'..='5') && self.v == self.r && self.v0 != self.v && ["sin", "tan", "a", "e", "y", "o"].contains(&self.chu().to_ascii_lowercase().as_str()) { self.vni = false; }
+        if roi { let s: String = self.v.iter().chain([&c]).collect(); self.v = crate::chu::compose(&s).chars().collect(); } else { self.v.push(c); } self.r = self.suy(hoa); Some(self.r.iter().collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// Bộ gõ giả: từ các phím của một từ ra chữ hiện trên màn, theo cách của UniKey.
+    fn hien(k: &str, vni: bool, kiem: bool) -> String {
+        let (mut o, mut t, mut bo) = (String::new(), 0usize, false); let goc = |c: char| matches!(c, 'a' | 'e' | 'i' | 'o' | 'u' | 'y' | 'A' | 'E' | 'I' | 'O' | 'U' | 'Y');
+        let dat = |o: &str, t: usize| -> String { let v: Vec<char> = o.chars().collect(); let i = v.iter().position(|c| split(*c).is_some_and(|q| goc(q.0))).unwrap_or(0); let j = if v.get(i + 1).is_some_and(|c| goc(*c)) && v.len() > i + 2 { i + 1 } else { i }; v.iter().enumerate().map(|(k, c)| if k == j && t > 0 { crate::chu::compose(&format!("{c}{}", ['\u{301}', '\u{300}', '\u{309}', '\u{303}', '\u{323}'][t - 1])) } else { c.to_string() }).collect() };
+        for c in k.chars() {
+            let d = if vni { c.to_digit(10).filter(|d| (1..=5).contains(d)).map(|d| d as usize) } else { "sfrxj".find(c.to_ascii_lowercase()).map(|i| i + 1) }; let co = o.chars().any(|c| split(c).is_some_and(|q| goc(q.0)));
+            if let (Some(d), true, false) = (d, co, bo) { if t == d { t = 0; bo = true; o.push(c); } else { t = d; } continue; }
+            if !bo { if let Some(l) = o.chars().last() { let mu = if vni { match (l, c) { ('a' | 'e' | 'o', '6') => Some('\u{302}'), ('o' | 'u', '7') => Some('\u{31b}'), ('a', '8') => Some('\u{306}'), _ => None } } else { match (l.to_ascii_lowercase(), c.to_ascii_lowercase()) { ('a', 'a') | ('e', 'e') | ('o', 'o') => Some('\u{302}'), ('o' | 'u', 'w') => Some('\u{31b}'), ('a', 'w') => Some('\u{306}'), _ => None } }; if let Some(m) = mu { o.pop(); o += &crate::chu::compose(&format!("{l}{m}")); continue; } } }
+            o.push(c);
+            // kiểm tra chính tả: từ quá lạ thì trả nguyên phím
+            if kiem && o.chars().count() > 4 { return k.into(); }
+        }
+        dat(&o, t)
+    }
+    /// Bấm các phím qua bộ gõ giả, trả về chuỗi mà ô nhập hiểu được.
+    fn qua(k: &str, vni: bool, kiem: bool, nho: &mut Tu, hoa: bool) -> String {
+        let mut o = String::new(); let (mut tu, mut cu) = (String::new(), String::new()); let mut dau = 0; let mut ms = 0u32;
+        for c in k.chars() { ms += 120; if !c.is_ascii_alphanumeric() { tu.clear(); cu.clear(); } let mut gui = vec![]; if c.is_ascii_alphanumeric() { tu.push(c); let m = hien(&tu, vni, kiem); let n = m.chars().zip(cu.chars()).take_while(|(a, b)| a == b).count(); for _ in n..cu.chars().count() { gui.push('\u{8}'); } gui.extend(m.chars().skip(n)); cu = m; } else { gui.push(c); }
+            for g in gui { ms += 1; if !nho.dang() { dau = o.len(); } match nho.nhan(g, ms, hoa) { Some(r) => { o.truncate(dau); o += &r; } None => o.push(g) } } }
+        o
+    }
+    #[test] fn formulas_survive_the_vietnamese_keyboard() {
+        assert_eq!((hien("cosx", false, false), hien("sinx", false, false), hien("sin2", true, false)), ("cõ".into(), "sĩn".into(), "sìn".into()));
+        for k in ["y=cosx", "y=sinx", "y=tanx+cotx", "y=sin2x-cos2x", "y=xsinx", "y=log(x+1)", "y=lnx/x", "y=x^2-3x+2", "y=ax^2+bx+c", "y=e^x", "y=exp(x)", "y=sqrt(x+1)", "y=cos^2x", "y=2cosxsinx", "y=sinxcosx", "y=tanxtanx", "y=sin(x)cos(x)", "max(x)", "yx+xy", "log_2x", "y=abs(x-1)", "x+y<=4", "y=xcos3x", "y=cosx/sinx"] { for kiem in [false, true] {
+            assert_eq!(qua(k, false, kiem, &mut Tu::default(), false), k, "Telex, kiểm tra chính tả {kiem}"); } }
+        for k in ["y=cosx", "y=sinx", "y=sin2x-cos2x", "y=x^2-3x+2", "y=tan3x", "y=tan5x", "y=sin22x", "y=sin11x+a33", "y=sin2x+tan4x", "y=e2", "y=log2", "y=sin2x+a1"] { assert_eq!(qua(k, true, false, &mut Tu::default(), false), k, "VNI"); }
+        for k in ["FeS+O2", "CaSO4", "CuSO4+NaOH"] { assert_eq!(qua(k, false, false, &mut Tu::default(), true), k); } for k in ["CO2+H2O", "Fe2O3+CO", "FeSO4", "NaNO3"] { assert_eq!(qua(k, true, false, &mut Tu::default(), true), k); }
+    }
+    #[test] fn words_keep_their_marks_but_names_do_not() {
+        let q = |k: &str, vni: bool| { let mut n = Tu::moi(vni); let mut o = String::new(); let mut cu = String::new(); let mut ms = 0; for i in 1..=k.len() { ms += 120; let m = hien(&k[..i], vni, false); let g = m.chars().zip(cu.chars()).take_while(|(a, b)| a == b).count(); for _ in g..cu.chars().count() { n.nhan('\u{8}', ms, false); } for c in m.chars().skip(g) { n.nhan(c, ms, false); } cu = m; o = n.chu_toan(); } o };
+        for (k, v, w) in [("gosc", false, "góc"), ("go1c", true, "góc"), ("AS", false, "AS"), ("SAX", false, "SAX"), ("A1", true, "A1"), ("ax", false, "ax"), ("y2", true, "y2"), ("asp", false, "áp"), ("AB", false, "AB")] { assert_eq!(q(k, v), w, "{k}"); }
+    }
+    /// Đổi kiểu gõ giữa chừng.
+    #[test] fn switching_between_vni_and_telex() {
+        for kiem in [false, true] { let mut n = Tu::moi(true);
+            for (k, vni) in [("y=cosx+sinx", false), ("y=sin2x+tan4x", true), ("y=max(x)+tanx", false), ("y=tan3x", true), ("y=abs(x)-sinx", false), ("y=sin1+a4", true), ("y=sin2x+tanx", false), ("y=cosxsinx", false)] { assert_eq!(qua(k, vni, kiem, &mut n, false), k, "VNI {vni}"); n.het(); }
+            for (k, vni) in [("Fe2O3+CO2", true), ("FeS+CuSO4", false), ("CO2+C12H22O11", true), ("CaS+O2", false)] { assert_eq!(qua(k, vni, false, &mut n, true), k, "VNI {vni}"); n.het(); } }
+    }
+    /// Quen bấm hai lần để bỏ dấu, tự xóa rồi nhập lại, và bộ gõ gửi trọn từ một lần.
+    #[test] fn other_habits() {
+        let mut n = Tu::default(); assert_eq!(qua("coss", false, false, &mut n, false), "cos"); n.het();
+        let m = |v: &[(char, u32)]| { let mut t = Tu::default(); let mut o = None; for (c, ms) in v { o = t.nhan(*c, *ms, false); } o.unwrap() };
+        let x = '\u{8}'; let sinx = [('s', 0), ('i', 100), ('n', 200), (x, 300), (x, 301), ('ĩ', 302), ('n', 303)]; assert_eq!(m(&sinx), "sinx");
+        let mut v = sinx.to_vec(); v.push((x, 900)); assert_eq!(m(&v), "sin"); v.push(('2', 1200)); assert_eq!(m(&v[..]), "sin2");
+        assert_eq!(m(&[('c', 0), ('o', 100), (x, 200), (x, 201), ('c', 202), ('ó', 203)]), "cos"); assert_eq!(m(&[('c', 0), ('ó', 1)]), "cos"); assert_eq!(m(&[('c', 0), ('o', 90), ('\u{301}', 180)]), "cos");
+    }
+}

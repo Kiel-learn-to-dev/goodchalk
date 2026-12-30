@@ -9,7 +9,7 @@ pub mod dong; pub mod dothi; pub mod nan;
 pub mod oxyz; pub mod oxyz_lenh;
 pub mod mopdf; pub mod pdf; pub mod sound;
 pub mod store;
-pub mod tex; pub mod trucso;
+pub mod telex; pub mod tex; pub mod trucso;
 use std::rc::Rc;
 use geo::{Geo, NONE};
 

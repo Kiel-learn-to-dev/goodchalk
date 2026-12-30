@@ -27,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[derive(Clone, Copy)]
 struct In { x: f32, y: f32, p: f32, t: i64, pen: bool, pressure: bool, erase: bool }
-enum Ev { Down(In), Move(In), Up, Hover(f32, f32), MidDown(f32, f32), MidMove(f32, f32), MidUp, Wheel(f32, bool, f32, f32), Key(u16, bool), Char(char), Loaded, Size, Paint, Drop(Vec<std::path::PathBuf>) }
+enum Ev { Down(In), Move(In), Up, Hover(f32, f32), MidDown(f32, f32), MidMove(f32, f32), MidUp, Wheel(f32, bool, f32, f32), Key(u16, bool), Char(char, u32), Loaded, Size, Paint, Drop(Vec<std::path::PathBuf>) }
 // Con trỏ đang dùng trên bảng, và vùng giao diện (cao thanh trên, rộng cột trang, đáy) nơi hiện mũi tên thường.
 thread_local! { static CUR: std::cell::Cell<(HCURSOR, i32, i32, i32)> = const { std::cell::Cell::new((HCURSOR(std::ptr::null_mut()), 0, 0, 0)) }; }
 thread_local! { static EV: RefCell<Vec<Ev>> = const { RefCell::new(Vec::new()) }; }
@@ -89,7 +89,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRE
         WM_MBUTTONUP => { let _ = ReleaseCapture(); post(Ev::MidUp); return LRESULT(0); }
         WM_MOUSEWHEEL => { let mut p = POINT { x: lo(l) as i32, y: hi(l) as i32 }; let _ = ScreenToClient(h, &mut p); post(Ev::Wheel(((wp.0 >> 16) & 0xffff) as i16 as f32 / 120.0, wp.0 & 0x8 != 0, p.x as f32, p.y as f32)); return LRESULT(0); }
         WM_KEYDOWN => { post(Ev::Key(wp.0 as u16, GetKeyState(VK_CONTROL.0 as i32) < 0)); return LRESULT(0); }
-        WM_CHAR => { if let Some(c) = char::from_u32(wp.0 as u32) { post(Ev::Char(c)); } return LRESULT(0); }
+        WM_CHAR => { if let Some(c) = char::from_u32(wp.0 as u32) { post(Ev::Char(c, GetMessageTime() as u32)); } return LRESULT(0); }
         crate::tai::MSG => { post(Ev::Loaded); return LRESULT(0); }
         WM_SIZE => { post(Ev::Size); return LRESULT(0); }
         WM_SETCURSOR if (l.0 & 0xffff) as u32 == HTCLIENT => {
@@ -160,7 +160,7 @@ pub struct App {
     edge: bool, trace: Vec<u32>, run_id: u32, run_hold: bool,
     /// điểm dựng hình mà kim, chân phấn hay thước đang bắt vào
     hits: Vec<P>, snd: Option<crate::audio::Sound>, heard: (P, i64),
-    hwnd: HWND, pub g: Gpu, b: Board, v: View, freq: f64, hz: f32, pub s: f32,
+    pub hwnd: HWND, pub g: Gpu, b: Board, v: View, freq: f64, hz: f32, pub s: f32,
     /// Trang đang mở nằm ở `b`; chỗ của nó trong `l.pages` để trống cho tới khi đổi trang.
     l: Lesson, p: usize, saver: Option<Saver>, stale: Vec<u32>, glide_y: f32, glide_f: f32, glide_t: i64, thumbs: std::collections::HashMap<u32, Tex>, thumb_dirty: bool, last_edit: i64,
     tool: Tool, lock: bool, shape: T, line: u8, got: Vec<u32>, erase: u8, lasso: bool, sel: Vec<u32>, clip: Vec<(u8, u8, u32, Rect, Vec<Seg>)>, clip_seq: u32, gear: Gear, laser: Vec<(P, i64)>, hover: Option<P>,
@@ -841,7 +841,7 @@ impl App {
             Act::Stats => self.stats = !self.stats, Act::Full => toggle_full(self.hwnd),
             Act::Hide => { self.ui = !self.ui; self.pop = None; self.open_strip()?; }
             Act::Bench => self.bench_start()?,
-            Act::Type(c) => return self.type_char(c), Act::EntryEnd(ok) => return self.entry_end(ok),
+            Act::Type(c) => { self.tu_het(); return self.type_char(c); } Act::EntryEnd(ok) => return self.entry_end(ok),
             Act::Oxy => return self.oxy_ask(),
             Act::System => return self.ask(Ask::System, "Hệ bất phương trình (mỗi dòng một bất phương trình)", "Phím: / phân số, <= dấu ≤, → ra khỏi phân số. Ctrl+Enter: vẽ", ""),
             Act::Corners => match self.axes_seen() { Some(a) => { let mut g = (*self.b.geo).clone(); let c = corners(&mut g, a, self.pen()); if c.is_empty() { self.note = "Miền nghiệm không có đỉnh trong khung".into(); } else { self.geo_commit(g); } } None => self.note = "Chưa có hệ trục".into() },
@@ -1103,7 +1103,7 @@ impl App {
                 self.clamp_view();
             }
             Ev::Loaded => { self.loaded(); self.exported()?; }
-            Ev::Char(c) => if self.entry.is_some() { if c == '\u{16}' && self.entry.as_ref().is_some_and(|e| e.toan.is_some()) { let t = self.clip_text(); self.entry_paste(&t); } else if c == '\u{16}' { for c in self.clip_text().chars().take(300) { let c = if c == '\n' { '↵' } else { c }; if c != '\r' { self.type_char(c)?; } } } else { self.type_char(c)?; } },
+            Ev::Char(c, ms) => if self.entry.is_some() { if c == '\u{16}' && self.entry.as_ref().is_some_and(|e| e.toan.is_some()) { let t = self.clip_text(); self.entry_paste(&t); } else if c == '\u{16}' { for c in self.clip_text().chars().take(300) { let c = if c == '\n' { '↵' } else { c }; if c != '\r' { self.type_char(c)?; } } } else { self.type_key(c, ms)?; } },
             Ev::Key(k, _) if self.entry.is_some() => self.entry_key(k),
             Ev::Key(k, ctrl) => {
                 if self.bench.is_some() { if k == VK_ESCAPE.0 { self.bench_end(true)?; } return Ok(()); }
