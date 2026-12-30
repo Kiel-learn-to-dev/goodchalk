@@ -71,7 +71,7 @@ impl App {
     pub fn tu_het(&mut self) { if let Some(e) = &mut self.entry { e.tu.het(); } }
     /// Một ký tự từ bàn phím, có thể đã qua bộ gõ tiếng Việt. Ô toán nhận lại đúng phím đã bấm; ô có chữ tiếng Việt thì giữ dấu.
     pub unsafe fn type_key(&mut self, c: char, ms: u32) -> Result<()> {
-        let Some(e) = &mut self.entry else { return Ok(()) }; let hoa = e.kind.hoa(); if !hoa && e.toan.is_none() { return self.type_char(c); }
+        let Some(e) = &mut self.entry else { return Ok(()) }; let hoa = e.kind.hoa(); e.tu.ten = e.kind == Ask::HuuCo; if !hoa && !e.tu.ten && e.toan.is_none() { return self.type_char(c); }
         if e.het && c.is_alphanumeric() { e.het = false; e.tu.het(); if let Some(t) = &mut e.toan { t.xoa_het(); } else { e.text.clear(); e.at = 0; } }
         if !e.tu.dang() { e.dau = (e.toan.clone(), e.text.clone(), e.at); } let Some(r) = e.tu.nhan(c, ms, hoa) else { return self.type_char(c) }; VNI.store(e.tu.vni, Relaxed);
         let r = if e.kind.co_chu() { e.tu.chu_toan() } else { r }; (e.toan, e.text, e.at) = e.dau.clone(); e.err.clear(); e.dirty = true; self.dirty = true; for c in r.chars() { self.type_char(c)?; } Ok(())
@@ -100,7 +100,7 @@ impl App {
     }
     pub unsafe fn draw_entry(&mut self) -> Result<()> {
         // bộ gõ có sẵn của Windows gom cả từ rồi mới gửi, nên tắt nó trong ô toán
-        let tat = self.entry.as_ref().is_some_and(|e| e.kind.hoa() || (e.toan.is_some() && !e.kind.co_chu())); if IME_TAT.swap(tat, Relaxed) != tat { use windows::Win32::UI::Input::Ime::*; let _ = ImmAssociateContextEx(self.hwnd, HIMC::default(), if tat { 0 } else { IACE_DEFAULT }); }
+        let tat = self.entry.as_ref().is_some_and(|e| e.kind.hoa() || e.kind == Ask::HuuCo || (e.toan.is_some() && !e.kind.co_chu())); if IME_TAT.swap(tat, Relaxed) != tat { use windows::Win32::UI::Input::Ime::*; let _ = ImmAssociateContextEx(self.hwnd, HIMC::default(), if tat { 0 } else { IACE_DEFAULT }); }
         let dinh = self.top(); let Some(e) = &mut self.entry else { return Ok(()) }; if !e.dirty { return Ok(()); } e.dirty = false; let s = self.s;
         // ---- ô công thức: dàn chữ, khung cao dần theo phân số ----
         let mut fonts: Vec<(u32, bool, windows::Win32::Graphics::DirectWrite::IDWriteTextFormat, f32)> = vec![]; let g = &self.g;
