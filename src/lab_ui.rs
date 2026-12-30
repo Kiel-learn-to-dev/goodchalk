@@ -162,7 +162,7 @@ impl App {
         })?;
         self.pop_dirty = false; Ok(())
     }
-    pub(super) fn lab_sample(&self, x: f32, y: f32) -> (Vec<Seg>, u8, u8) { let mut v = self.lab.nho.clone(); doi(&mut v, [x, y]); (v, self.slots[self.cur].color, 0) }
+    pub(super) fn lab_sample(&self, x: f32, y: f32) -> (Vec<Seg>, u8, u8) { let mut v = self.lab.nho.clone(); doi(&mut v, [x, y]); (v, mau_so(self.slots[self.cur].color), 0) }
 
     // ---- đặt lên bảng ----
     fn lab_truc(&self) -> bool { matches!(&self.lab.pick, Pick::Mau(i) if !matches!(MAU[*i].dat, Dat::Khung)) }
