@@ -1,4 +1,4 @@
-//! Chế độ Lý Hóa: bảng chọn hình, đặt hình lên bảng, gõ phương trình và tên chất.
+//! Nút Hóa và nút Lý, dùng chung một bộ: bảng chọn hình, đặt hình lên bảng, gõ phương trình và tên chất.
 //! Là mô-đun con của `app` nên dùng thẳng trạng thái của App. Phần dựng nét nằm ở `hinhmau`, `mau`, `hoa`, `huuco`.
 use super::*;
 use bangphan::{hinhmau::{self, Dat}, hoa, huuco::{self, Kieu, CHAT}, mau::{MAU, NHOM}};
@@ -6,13 +6,15 @@ use bangphan::{hinhmau::{self, Dat}, hoa, huuco::{self, Kieu, CHAT}, mau::{MAU, 
 #[derive(Clone, PartialEq)]
 pub enum Pick { Trong, Mau(usize), Chat(String) }
 /// Ô trong bảng chọn: hình thu nhỏ đã dựng sẵn, theo gốc của bảng.
-pub struct Lab { pub tab: u8, pub pick: Pick, kieu: Kieu, vong: bool, long: bool, giu: bool, pub pop: bool, pub dong: bool, nho: Vec<Seg>, mut_: Vec<(u32, u32, P)> }
-impl Default for Lab { fn default() -> Self { Lab { tab: 0, pick: Pick::Trong, kieu: Kieu::Gon, vong: true, long: true, giu: false, pop: false, dong: false, nho: vec![], mut_: vec![] } } }
+pub struct Lab { pub tab: u8, khac: u8, pub pick: Pick, kieu: Kieu, vong: bool, long: bool, giu: bool, pub pop: bool, pub dong: bool, nho: Vec<Seg>, mut_: Vec<(u32, u32, P)> }
+impl Default for Lab { fn default() -> Self { Lab { tab: 0, khac: 2, pick: Pick::Trong, kieu: Kieu::Gon, vong: true, long: true, giu: false, pop: false, dong: false, nho: vec![], mut_: vec![] } } }
 
 /// Hai trang chất hữu cơ nằm sau các nhóm hình.
 const VONG: u8 = NHOM.len() as u8; const HO: u8 = VONG + 1;
-/// Tên ngắn cho hàng nút, theo thứ tự `NHOM`.
-const TEN: [&str; 9] = ["Dụng cụ Hóa", "Thí nghiệm", "Cơ học", "Mạch điện", "Điện từ", "Quang, sóng", "Nhiệt, hạt nhân", "Benzen, vòng", "Mạch hở"];
+/// Các nhóm ở hàng nút của Hóa và của Lý: số nhóm, tên ngắn, bề rộng (số âm: có vạch ngăn phía trước).
+/// Thêm nhóm mới thì thêm một dòng vào đúng môn, không thêm nút lên hàng trên cùng.
+const HOA: &[(u8, &str, f32)] = &[(0, "Dụng cụ Hóa", 76.0), (1, "Thí nghiệm", 66.0), (VONG, "Benzen, vòng", -84.0), (HO, "Mạch hở", 66.0)];
+const LY: &[(u8, &str, f32)] = &[(2, "Cơ học", 60.0), (3, "Mạch điện", 66.0), (4, "Điện từ", 60.0), (5, "Quang, sóng", 76.0), (6, "Nhiệt, hạt nhân", 94.0)];
 fn trong(tab: u8) -> Vec<u16> {
     if tab < VONG { (0..MAU.len()).filter(|&i| MAU[i].nhom == tab).map(|i| i as u16).collect() } else { (0..CHAT.len()).filter(|&i| CHAT[i].2.bytes().any(|c| c.is_ascii_digit()) == (tab == VONG)).map(|i| i as u16).collect() }
 }
@@ -23,6 +25,7 @@ pub unsafe fn icon(a: Act, l: &dyn Fn(&[P]), o: &dyn Fn(f32, f32, f32)) {
     let binh = || { l(&[[7.5, 2.5], [12.5, 2.5]]); l(&[[8.5, 2.5], [8.5, 8.], [3.5, 17.], [16.5, 17.], [11.5, 8.], [11.5, 2.5]]); };
     match a {
         Act::Tool(Tool::Lab) => { binh(); l(&[[6., 12.7], [14., 12.7]]); }
+        Act::Tool(Tool::Ly) => { l(&[[3., 3.], [17., 3.]]); l(&[[10., 3.], [5., 13.]]); o(4.2, 14.8, 2.4); for k in 0..3 { let y = 6.0 + 3.5 * k as f32; l(&[[10., y], [10., y + 1.8]]); } }
         Act::Lab(0) => { l(&[[3., 3.], [4.5, 4.5], [4.5, 17.], [15.5, 17.], [15.5, 4.5], [17., 3.]]); l(&[[4.5, 9.], [15.5, 9.]]); }
         Act::Lab(1) => { binh(); l(&[[11.5, 4.5], [18., 4.5], [18., 10.]]); }
         Act::Lab(2) => { l(&[[2., 17.], [18., 17.], [18., 7.], [2., 17.]]); l(&[[8., 13.2], [6., 10.], [10.2, 7.4], [12.2, 10.6]]); }
@@ -46,10 +49,16 @@ pub unsafe fn icon(a: Act, l: &dyn Fn(&[P]), o: &dyn Fn(f32, f32, f32)) {
 
 impl App {
     pub(super) fn lab_strip(&self, add: &mut dyn FnMut(Act, &str, f32)) {
-        for (i, t) in TEN.iter().enumerate() { add(Act::Lab(i as u8), t, match i { 6 => 94.0, 7 => -84.0, 0 | 5 => 76.0, _ => 66.0 }); }
-        add(Act::LabGiu, "Đặt nhiều lần", -64.0); add(Act::LabGo(0), "Nhập PTHH", -98.0); add(Act::LabGo(1), "Nhập tên chất", 78.0);
+        for &(t, ten, w) in if self.tool == Tool::Ly { LY } else { HOA } { add(Act::Lab(t), ten, w); }
+        add(Act::LabGiu, "Đặt nhiều lần", -78.0); if self.tool == Tool::Ly { return; }
+        add(Act::LabGo(0), "Nhập PTHH", -72.0); add(Act::LabGo(1), "Nhập tên chất", 78.0);
         if self.lab.tab >= VONG { add(Act::LabKieu(0), "Khung", -52.0); add(Act::LabKieu(1), "Thu gọn", 56.0); add(Act::LabKieu(2), "Đầy đủ", 56.0); if self.lab.tab == VONG { add(Act::LabVong, "Nối đôi", 56.0); } }
         else if self.lab.tab < 2 { add(Act::LabLong, "Chất lỏng", -64.0); }
+    }
+    /// Vào Hóa hoặc Lý: mở lại nhóm dùng lần trước của môn đó.
+    pub(super) unsafe fn lab_vao(&mut self, t: Tool) -> Result<()> {
+        let nhom = if t == Tool::Ly { LY } else { HOA }; if !nhom.iter().any(|n| n.0 == self.lab.tab) { std::mem::swap(&mut self.lab.tab, &mut self.lab.khac); if !nhom.iter().any(|n| n.0 == self.lab.tab) { self.lab.tab = nhom[0].0; } self.lab.pick = Pick::Trong; }
+        self.open_strip()?; self.lab_pop()
     }
     pub(super) fn lab_on(&self, a: Act) -> bool { match a { Act::Lab(t) => self.lab.tab == t, Act::LabKieu(k) => self.lab.kieu as u8 == k, Act::LabVong => !self.lab.vong, Act::LabLong => self.lab.long, Act::LabGiu => self.lab.giu, Act::LabGo(k) => self.entry.as_ref().is_some_and(|e| e.kind == if k == 0 { Ask::HoaPt } else { Ask::HuuCo }), _ => false } }
     fn lab_ten(&self) -> String { match &self.lab.pick { Pick::Mau(i) => MAU[*i].ten.into(), Pick::Chat(s) => s.clone(), Pick::Trong => String::new() } }

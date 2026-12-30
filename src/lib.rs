@@ -136,6 +136,14 @@ impl Builder {
 }
 fn mid(a: Pt, b: Pt) -> Pt { Pt { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5, p: (a.p + b.p) * 0.5 } }
 
+/// Các điểm chuột nằm giữa điểm đã xử lý `truoc` và điểm mới `nay`, xếp theo thời gian. `v` xếp từ mới tới cũ, mỗi điểm là (x, y, mili giây).
+pub fn giua_hai_diem(truoc: (i32, i32, u32), nay: (i32, i32, u32), v: &[(i32, i32, u32)]) -> Vec<(i32, i32, u32)> {
+    if v.first().is_none_or(|q| (q.0, q.1) != (nay.0, nay.1)) { return vec![]; }
+    let xa = |a: (i32, i32, u32), b: (i32, i32, u32)| ((a.0 - b.0) as f32).hypot((a.1 - b.1) as f32); let gan = xa(truoc, nay) * 3.0 + 80.0;
+    let mut o = vec![]; for &q in &v[1..] { if q == truoc || (q.2.wrapping_sub(truoc.2) as i32) < 0 { break; } if xa(q, truoc) > gan || xa(q, nay) > gan { return vec![]; } if (q.0, q.1) != o.last().map_or((nay.0, nay.1), |p: &(i32, i32, u32)| (p.0, p.1)) { o.push(q); } }
+    o.reverse(); o
+}
+
 /// Loại riêng cho ảnh dán, không phải đầu bút.
 pub const IMAGE: u8 = 100;
 /// Trang PDF làm nền: viết lên được nhưng không chọn, không dời, không xóa nhầm.
@@ -529,6 +537,12 @@ mod tests {
         let f = Feel { contrast: 0.0, direction: false, kind: CHISEL };
         let s = |x: f32, y: f32| stroke_from(&(0..20).map(|i| Pt { x: x * i as f32 * 6.0, y: y * i as f32 * 6.0, p: 0.5 }).collect::<Vec<_>>(), 5.0, f).last().unwrap().r[0];
         assert!(s(1.0, 1.0) > 4.0 * s(1.0, -1.0));
+    }
+    #[test] fn diem_chuot_bi_gop() {
+        let v = [(50, 9, 108), (40, 8, 106), (30, 6, 104), (20, 3, 102), (10, 0, 100), (0, 0, 98)];
+        assert_eq!(giua_hai_diem((20, 3, 102), (50, 9, 108), &v), [(30, 6, 104), (40, 8, 106)]);
+        assert!(giua_hai_diem((40, 8, 106), (50, 9, 108), &v).is_empty()); assert!(giua_hai_diem((20, 3, 102), (51, 9, 108), &v).is_empty());
+        assert_eq!(giua_hai_diem((21, 3, 102), (50, 9, 108), &v).len(), 3); assert!(giua_hai_diem((20, 3, 102), (50, 9, 108), &[(50, 9, 108), (4000, 8, 106), (20, 3, 102)]).is_empty());
     }
     #[test] fn figure_edit_and_undo() {
         use geo::*; let pen = Pen { color: 13, base: 3.0, feel: F }; let fr = |x, y| Snap::New(K::Free, [0; 4], [x, y]);
