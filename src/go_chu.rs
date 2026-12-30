@@ -12,7 +12,8 @@ use windows::core::Result;
 pub enum Ask { PdfPages, System, Ham, Bien, Khung, /// hệ bất phương trình một ẩn trên trục số
     Mot, /// phương trình hóa học
     HoaPt, /// tên chất hữu cơ
-    HuuCo, /// hình tọa độ phẳng
+    HuuCo, /// công thức phân tử hoặc phức chất, để tìm đồng phân
+    DongPhan, /// hình tọa độ phẳng
     Oxy, /// số đo của hình Lý
     Ly, /// tọa độ và phương trình trong Oxyz
     Xyz, /// góc lượng giác, diện tích, khối tròn xoay
@@ -20,6 +21,8 @@ pub enum Ask { PdfPages, System, Ham, Bien, Khung, /// hệ bất phương trìn
     Cot, NhomSo, Hop, Cay, Ven, /// năng lượng, tốc độ, cân bằng, điện hóa, chuẩn độ
     PhanUng }
 impl Ask {
+    /// Ô chỉ có công thức hóa học: nhận đúng phím đã bấm dù bộ gõ tiếng Việt đang bật.
+    pub fn hoa(self) -> bool { matches!(self, Ask::HoaPt | Ask::DongPhan | Ask::PhanUng) }
     /// Ô toán có cả chữ tiếng Việt như "góc", "tiếp tuyến".
     pub fn co_chu(self) -> bool { matches!(self, Ask::Oxy | Ask::Xyz | Ask::Ly) }
     pub fn toan(self) -> bool { matches!(self, Ask::System | Ask::Ham | Ask::Bien | Ask::Oxy | Ask::Mot | Ask::Xyz | Ask::Ly | Ask::Goc | Ask::DienTich | Ask::TronXoay) }
@@ -27,7 +30,7 @@ impl Ask {
     fn keys(self) -> &'static [&'static str] { match self { Ask::PdfPages => &["12345⌫", "67890-,"], Ask::System => &["xyⒻ 789 +⌫", "≤≥√ 456 -↵", "<>( 123 *◀", "=;) 0,. .▶"], Ask::Ham | Ask::DienTich | Ask::TronXoay => &["xyⒻ²Ⓟ 789 +[⌫", "√ⓇⒷ() 456 -]↵", "ⓢⓒⓣⓞⒺ 123 *;◀", "Ⓛⓖⓛeπ 0,= ..▶"], Ask::Bien => &["xyⒻ²Ⓟ 789 +[⌫", "√ⓇⒷ() 456 -].", "ⓢⓒⓣⓞⒺ 123 *;◀", "Ⓛⓖⓛeπ 0,= ..▶"],
         Ask::Xyz => &["ABCDM√ 789 (⌫", "duvPQO 456 )↵", "xyzt=: 123 +◀", ";,⊥∥[] 0Ⓕ² -▶"],
         Ask::Ly => &["789 +⌫", "456 -π", "123 Ⓕ=", "0,; ◀▶"],
-        Ask::Oxy => &["xyⒻ²√ 789 +⌫", "()tⓅ: 456 -↵", "ABCMI 123 =◀", "duvEH 0,; *▶"], Ask::Mot => &["xⒻ² 789 +⌫", "≤≥√ 456 -↵", "<>( 123 *◀", ".;) 0,. .▶"], Ask::Khung => &["789x:⌫", "456y;↵", "1230-,/π"], Ask::HoaPt => &["CHONSPKFI⌫", "ABMZaeglnu", "0123456789", "+→⇌|()[]^v", "°,x-ridst "], Ask::PhanUng => &["CHONSKaeg789⌫", "FIMnuZAls456↵", "ltPBrdq()123-", ":,→⇌+=^ 0/v"], Ask::HuuCo => &["qwertyuiop⌫", "asdfghjkl-", "zxcvbnm, ", "CONBFS=#()", "0123456789"],
+        Ask::Oxy => &["xyⒻ²√ 789 +⌫", "()tⓅ: 456 -↵", "ABCMI 123 =◀", "duvEH 0,; *▶"], Ask::Mot => &["xⒻ² 789 +⌫", "≤≥√ 456 -↵", "<>( 123 *◀", ".;) 0,. .▶"], Ask::Khung => &["789x:⌫", "456y;↵", "1230-,/π"], Ask::HoaPt => &["CHONSPKFI⌫", "ABMZaeglnu", "0123456789", "+→⇌|()[]^v", "°,x-ridst "], Ask::PhanUng => &["CHONSKaeg789⌫", "FIMnuZAls456↵", "ltPBrdq()123-", ":,→⇌+=^ 0/v"], Ask::DongPhan => &["CHONFBIPS⌫", "0123456789", "[]()+-aclr", "AMZdegnotu"], Ask::HuuCo => &["qwertyuiop⌫", "asdfghjkl-", "zxcvbnm, ", "CONBFS=#()", "0123456789"],
         Ask::Goc => &["π°Ⓕ√ 789 +⌫", "ⓢⓒⓣⓞ 456 -↵", "x=() 123 *◀", "αⓅ.. 0,. .▶"], Ask::Cot => &["12345%⌫", "67890,↵", ":;ABC◀▶"], Ask::NhomSo => &["12345[⌫", "67890)↵", ",;:-(◀▶"], Ask::Hop => &["12345 ⌫", "67890,↵", ":;ABC◀▶"], Ask::Cay => &["PABCD12345⌫", "()|'=67890↵", "SN:;/,% ◀▶"], Ask::Ven => &["ABCU12345⌫", "∩∪\\'67890↵", ":;?={}()⊂◀▶"] } }
     /// Nhiều dòng thì Enter là xuống dòng, xong bấm nút hoặc Ctrl+Enter.
     fn lines(self) -> usize { match self { Ask::Oxy | Ask::Xyz => 14, Ask::System | Ask::Mot => 8, Ask::Cot | Ask::NhomSo | Ask::Cay | Ask::Ven => 9, Ask::Hop => 5, Ask::Ham | Ask::Goc | Ask::DienTich | Ask::TronXoay | Ask::PhanUng => 6, Ask::Khung => 2, _ => 1 } }
@@ -68,7 +71,7 @@ impl App {
     pub fn tu_het(&mut self) { if let Some(e) = &mut self.entry { e.tu.het(); } }
     /// Một ký tự từ bàn phím, có thể đã qua bộ gõ tiếng Việt. Ô toán nhận lại đúng phím đã bấm; ô có chữ tiếng Việt thì giữ dấu.
     pub unsafe fn type_key(&mut self, c: char, ms: u32) -> Result<()> {
-        let Some(e) = &mut self.entry else { return Ok(()) }; let hoa = matches!(e.kind, Ask::HoaPt | Ask::PhanUng); if !hoa && e.toan.is_none() { return self.type_char(c); }
+        let Some(e) = &mut self.entry else { return Ok(()) }; let hoa = e.kind.hoa(); e.tu.ten = e.kind == Ask::HuuCo; if !hoa && !e.tu.ten && e.toan.is_none() { return self.type_char(c); }
         if e.het && c.is_alphanumeric() { e.het = false; e.tu.het(); if let Some(t) = &mut e.toan { t.xoa_het(); } else { e.text.clear(); e.at = 0; } }
         if !e.tu.dang() { e.dau = (e.toan.clone(), e.text.clone(), e.at); } let Some(r) = e.tu.nhan(c, ms, hoa) else { return self.type_char(c) }; VNI.store(e.tu.vni, Relaxed);
         let r = if e.kind.co_chu() { e.tu.chu_toan() } else { r }; (e.toan, e.text, e.at) = e.dau.clone(); e.err.clear(); e.dirty = true; self.dirty = true; for c in r.chars() { self.type_char(c)?; } Ok(())
@@ -97,7 +100,7 @@ impl App {
     }
     pub unsafe fn draw_entry(&mut self) -> Result<()> {
         // bộ gõ có sẵn của Windows gom cả từ rồi mới gửi, nên tắt nó trong ô toán
-        let tat = self.entry.as_ref().is_some_and(|e| matches!(e.kind, Ask::HoaPt | Ask::PhanUng) || (e.toan.is_some() && !e.kind.co_chu())); if IME_TAT.swap(tat, Relaxed) != tat { use windows::Win32::UI::Input::Ime::*; let _ = ImmAssociateContextEx(self.hwnd, HIMC::default(), if tat { 0 } else { IACE_DEFAULT }); }
+        let tat = self.entry.as_ref().is_some_and(|e| e.kind.hoa() || e.kind == Ask::HuuCo || (e.toan.is_some() && !e.kind.co_chu())); if IME_TAT.swap(tat, Relaxed) != tat { use windows::Win32::UI::Input::Ime::*; let _ = ImmAssociateContextEx(self.hwnd, HIMC::default(), if tat { 0 } else { IACE_DEFAULT }); }
         let dinh = self.top(); let Some(e) = &mut self.entry else { return Ok(()) }; if !e.dirty { return Ok(()); } e.dirty = false; let s = self.s;
         // ---- ô công thức: dàn chữ, khung cao dần theo phân số ----
         let mut fonts: Vec<(u32, bool, windows::Win32::Graphics::DirectWrite::IDWriteTextFormat, f32)> = vec![]; let g = &self.g;
