@@ -82,7 +82,7 @@ const XOAY: [Loai; 21] = [Loai::Mot(1), Loai::Mot(2), Loai::Mot(3), Loai::Mot(4)
 const HC: [(&str, &str); 3] = [("C2H6", "hai C lai hóa sp^{3}"), ("C2H4", "phân tử phẳng, hai C lai hóa sp^{2}"), ("C2H2", "phân tử thẳng, hai C lai hóa sp")];
 const MANG: [(&str, &str); 4] = [("Tinh thể ‹NaCl›", "mỗi ion có 6 ion trái dấu bao quanh"), ("Lập phương tâm khối", "số phối trí 8, độ đặc khít 68%"), ("Lập phương tâm diện", "số phối trí 12, độ đặc khít 74%"), ("Lục phương chặt khít", "số phối trí 12, độ đặc khít 74%")];
 /// Chỗ của vòng tròn để xoay: bên dưới hình, dưới cả dòng chữ. 1 độ xoay ứng với 0,9 đơn vị, 1 độ ngẩng 0,5.
-pub fn tay(v: &[f32]) -> P { [(v[0] - 180.0) * 0.9, 245.0 - v[1] * 0.5] }
+pub fn tay(v: &[f32]) -> P { [(v[0] - 180.0) * 0.9, 255.0 - v[1] * 0.5] }
 pub fn so_lieu(k: usize) -> Vec<String> {
     let v = match XOAY[k] { Loai::Mot(i) => { let q = &DANG[i]; let mut v = vec![format!("‹{}› ({}): {}", q.ten, q.cong, q.dang), format!("góc liên kết {}", q.goc)]; if !q.lai.is_empty() { v.push(format!("lai hóa {}", q.lai)); } v } Loai::Hc(i) => vec![format!("‹{}›: {}", HC[i].0, HC[i].1)], Loai::Mang(i) => vec![format!("{}: {}", MANG[i].0, MANG[i].1)] };
     v.iter().map(|s| tron(s)).collect()
