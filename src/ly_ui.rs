@@ -31,7 +31,7 @@ impl App {
         let Some(id) = self.ly_id() else { self.note = "Chưa có hình".into(); return Ok(false) }; let n = self.b.geo.n[id as usize].clone(); self.lab.pick = Pick::Trong; self.cursor();
         match k {
             1 => { let t = ly::ghi(&self.b.geo, id); self.lab.ly = Some((self.l.pages[self.p].0, id)); self.typed.remove(&Ask::Ly); self.ask(Ask::Ly, ly::HINH[ly::loai(&n)].ten, "Sửa số rồi bấm Xong. Các số đo cách nhau bởi dấu ;", &t)?; Ok(true) }
-            2 => { let Some(t) = ly::tay_chay(&self.b.geo, id) else { return Ok(false) }; self.drag = self.ly_nhac(t, false, [0.0; 2], true); self.run_id = t; self.run_hold = true; self.note.clear(); self.hud_dirty = true; self.dirty = true; Ok(true) }
+            2 => { let Some(t) = ly::tay_chay(&self.b.geo, id) else { return Ok(false) }; self.drag = self.ly_nhac(t, false, [0.0; 2], true); self.ten_nhac(); self.run_id = t; self.run_hold = true; self.note.clear(); self.hud_dirty = true; self.dirty = true; Ok(true) }
             _ => { let q = if k == 0 { ly::SO_LIEU } else { ly::VECTO }; let mut g = (*self.b.geo).clone(); g.n[id as usize].i[3] ^= q; if k == 0 { self.lab.co = self.lab.co & !q | g.n[id as usize].i[3] & q; } self.geo_commit(g); Ok(false) }
         }
     }

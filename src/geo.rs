@@ -68,13 +68,13 @@ pub fn set_auto_name(on: bool) { AUTO.with(|a| a.set(on)); }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Snap { At(u32), New(K, [u32; 4], [f32; 2]) }
 
-fn sub(a: P, b: P) -> P { [a[0] - b[0], a[1] - b[1]] }
-fn add(a: P, b: P, k: f32) -> P { [a[0] + b[0] * k, a[1] + b[1] * k] }
-fn dot(a: P, b: P) -> f32 { a[0] * b[0] + a[1] * b[1] }
-fn cross(a: P, b: P) -> f32 { a[0] * b[1] - a[1] * b[0] }
-fn len(a: P) -> f32 { a[0].hypot(a[1]) }
-fn norm(a: P) -> P { let l = len(a).max(1e-6); [a[0] / l, a[1] / l] }
-fn perp(a: P) -> P { [a[1], -a[0]] }
+pub(crate) fn sub(a: P, b: P) -> P { [a[0] - b[0], a[1] - b[1]] }
+pub(crate) fn add(a: P, b: P, k: f32) -> P { [a[0] + b[0] * k, a[1] + b[1] * k] }
+pub(crate) fn dot(a: P, b: P) -> f32 { a[0] * b[0] + a[1] * b[1] }
+pub(crate) fn cross(a: P, b: P) -> f32 { a[0] * b[1] - a[1] * b[0] }
+pub(crate) fn len(a: P) -> f32 { a[0].hypot(a[1]) }
+pub(crate) fn norm(a: P) -> P { let l = len(a).max(1e-6); [a[0] / l, a[1] / l] }
+pub(crate) fn perp(a: P) -> P { [a[1], -a[0]] }
 pub fn dist(a: P, b: P) -> f32 { len(sub(a, b)) }
 fn cross_pt(a: P, b: P, c: P, d: P) -> P { let (u, v) = (sub(b, a), sub(d, c)); let k = cross(u, v); if k.abs() < 1e-3 * len(u) * len(v) { BAD } else { add(a, u, cross(sub(c, a), v) / k) } }
 fn foot(p: P, a: P, b: P) -> P { let u = sub(b, a); add(a, u, dot(sub(p, a), u) / dot(u, u).max(1e-6)) }
@@ -154,7 +154,20 @@ impl Geo {
         self.n.push(Node { k, i, f, pen: dot, line: 0, name: 0, item: NONE, vis: true }); self.n.len() as u32 - 1
     }
     /// Đỉnh của một đoạn: nét của đoạn đã cho thấy chỗ đó, không cần thêm chấm.
-    fn tip(&self, id: u32) -> bool { self.n.iter().any(|n| n.k == K::Seg && n.i[..2].contains(&id)) }
+    /// Phía trống quanh một điểm: giữa khe rộng nhất giữa các cạnh, phía ngoài đường tròn.
+    pub(crate) fn phia_trong(&self, id: u32, pos: &[P]) -> P {
+        let me = pos[id as usize];
+        // nhãn nằm phía ít cạnh nhất
+        let mut d = [0.0f32; 2];
+        for s in self.n.iter().filter(|s| s.k == K::Seg && s.vis) { for (x, y) in [(0, 1), (1, 0)] { if s.i[x] == id { let u = norm(sub(pos[s.i[y] as usize], me)); if u[0].is_finite() { d = add(d, u, -1.0); } } } }
+        // từ hai cạnh trở lên: đặt nhãn vào giữa khe rộng nhất giữa các cạnh
+        let mut t: Vec<f32> = vec![]; let mut ray = |q: P| { if dist(q, me) > 1.0 { t.push((q[1] - me[1]).atan2(q[0] - me[0])); } };
+        for s in self.n.iter().filter(|s| s.vis) { if s.k == K::Seg { let (a, b) = (pos[s.i[0] as usize], pos[s.i[1] as usize]); if a[0].is_finite() && b[0].is_finite() && dist_seg(me, a, b) < 1.0 { ray(a); ray(b); } } else if s.k == K::Cut && s.i[1..].contains(&id) { for j in &s.i[1..] { ray(pos[*j as usize]); } } }
+        if t.len() > 1 { t.sort_by(f32::total_cmp); let tau = std::f32::consts::TAU; let (mut g, mut at) = (0.0, 0.0); for k in 0..t.len() { let w = if k + 1 < t.len() { t[k + 1] - t[k] } else { t[0] + tau - t[k] }; if w > g + 0.02 { g = w; at = t[k] + w / 2.0; } } d = [at.cos(), at.sin()]; }
+        for s in self.n.iter().filter(|s| s.k == K::Circle && s.vis) { let o = pos[s.i[0] as usize]; if s.i[0] != id && (dist(o, me) - dist(o, pos[s.i[1] as usize])).abs() < 1.0 { d = add(d, norm(sub(me, o)), 0.9); } }
+        d
+    }
+    pub(crate) fn tip(&self, id: u32) -> bool { self.n.iter().any(|n| n.k == K::Seg && n.i[..2].contains(&id)) }
     pub fn free_name(&self) -> u8 { (b'A'..=b'Z').find(|c| *c != b'O' && *c != b'I' && !self.n.iter().any(|n| n.vis && n.name == *c)).unwrap_or(0) }
     pub fn name(&mut self, id: u32, want: u8) {
         if self.n[id as usize].name != 0 || !auto_name() { return; }
@@ -409,15 +422,10 @@ impl Geo {
             _ => {
                 if !self.tip(id) { let r = n.pen.base * 1.1 + 0.6; out.push(Seg { a: me, b: me, r: [r, r], d: [1.0, 1.0] }); }
                 if n.name != 0 && !self.n.iter().any(|c| matches!(c.k, K::Coord | K::Nhan) && c.vis && c.i[1] == id) {
-                    // nhãn nằm phía ít cạnh nhất
-                    let mut d = [0.0f32; 2];
-                    for s in self.n.iter().filter(|s| s.k == K::Seg && s.vis) { for (x, y) in [(0, 1), (1, 0)] { if s.i[x] == id { let u = norm(sub(pos[s.i[y] as usize], me)); if u[0].is_finite() { d = add(d, u, -1.0); } } } }
-                    // từ hai cạnh trở lên: đặt nhãn vào giữa khe rộng nhất giữa các cạnh
-                    let mut t: Vec<f32> = vec![]; let mut ray = |q: P| { if dist(q, me) > 1.0 { t.push((q[1] - me[1]).atan2(q[0] - me[0])); } };
-                    for s in self.n.iter().filter(|s| s.vis) { if s.k == K::Seg { let (a, b) = (pos[s.i[0] as usize], pos[s.i[1] as usize]); if a[0].is_finite() && b[0].is_finite() && dist_seg(me, a, b) < 1.0 { ray(a); ray(b); } } else if s.k == K::Cut && s.i[1..].contains(&id) { for j in &s.i[1..] { ray(pos[*j as usize]); } } }
-                    if t.len() > 1 { t.sort_by(f32::total_cmp); let tau = std::f32::consts::TAU; let (mut g, mut at) = (0.0, 0.0); for k in 0..t.len() { let w = if k + 1 < t.len() { t[k + 1] - t[k] } else { t[0] + tau - t[k] }; if w > g + 0.02 { g = w; at = t[k] + w / 2.0; } } d = [at.cos(), at.sin()]; }
-                    for s in self.n.iter().filter(|s| s.k == K::Circle && s.vis) { let o = pos[s.i[0] as usize]; if s.i[0] != id && (dist(o, me) - dist(o, pos[s.i[1] as usize])).abs() < 1.0 { d = add(d, norm(sub(me, o)), 0.9); } }
-                    let d = if len(d) < 0.25 { [-0.75, 0.65] } else { norm(d) }; let h = 30.0; let q = add(me, d, 27.0 + n.pen.base);
+                    let d = self.phia_trong(id, pos); let d = if len(d) < 0.25 { [-0.75, 0.65] } else { norm(d) }; let h = 30.0; let phay = n.name & 0x80 != 0; let half = [if phay { 20.0 } else { 15.0 }, 16.0];
+                    // né cả những cạnh, đường tròn không đi qua điểm này
+                    let mut ob: Vec<(P, P)> = vec![]; for s in self.n.iter().filter(|s| s.vis) { let (a, b) = (pos[s.i[0] as usize % pos.len()], pos[s.i[1] as usize % pos.len()]); if !a[0].is_finite() || !b[0].is_finite() { continue; } if s.k == K::Seg { if dist_seg(me, a, b) < 110.0 { ob.push((a, b)); } } else if s.k == K::Circle { let r = dist(a, b); if (dist(a, me) - r).abs() < 110.0 { let q = |i: i32| { let t = i as f32 * std::f32::consts::TAU / 72.0; [a[0] + r * t.cos(), a[1] + r * t.sin()] }; ob.extend((0..72).map(|i| (q(i), q(i + 1)))); } } }
+                    let q = crate::ten::dat_cho(me, d, half, 10.0 + n.pen.base, &ob); let q = if phay { [q[0] - 5.0, q[1]] } else { q };
                     let w = Pen { base: (n.pen.base * 0.75).clamp(1.2, 4.0), ..n.pen };
                     let mut lines = glyph_lines((n.name & 0x7f) as char); if n.name & 0x80 != 0 { lines.push(vec![[1.12, -0.12], [1.0, 0.2]]); } for l in lines { let v: Vec<P> = l.iter().map(|g| [q[0] + (g[0] - 0.4) * h, q[1] + (g[1] - 0.5) * h]).collect(); if v.len() > 6 { Self::path(w, &v, 0, out); } else { for e in v.windows(2) { Self::path(w, e, 0, out); } } }
                 }
