@@ -75,14 +75,14 @@ impl App {
     unsafe fn xyz_luu(&mut self) { self.flush(); self.thumb_dirty = true; self.last_edit = qpc(); }
 
     // ---- bấm trên bảng ----
-    fn xyz_vat(&self, ax: u32, w: P, diem: bool) -> Option<Vat> { oxyz::cham_vao(&self.b.geo, ax, w, self.px(20.0), diem) }
+    fn xyz_vat(&self, ax: u32, w: P, diem: Option<bool>) -> Option<Vat> { oxyz::cham_vao(&self.b.geo, ax, w, self.px(20.0), diem) }
     pub(super) unsafe fn xyz_down(&mut self, w: P) -> Result<()> {
         self.hud_dirty = true; let k = self.xyz.cong;
         if k == TRUC { let mut g = (*self.b.geo).clone(); oxyz::he_truc(&mut g, w, 60.0, self.pen()); self.geo_commit(g); self.xyz_luu(); self.xyz.cong = DIEM; self.bar_dirty = true; return Ok(()); }
         let Some(ax) = self.xyz_gan(w) else { self.note = "Chưa có hệ trục. Bấm Hệ trục trước".into(); return Ok(()) }; self.xyz.ax = ax;
         if k == DIEM { self.drag = Drag::Xyz(ax, w, w); return Ok(()); }
         if k == XOAY || k == DOI {
-            let g = &self.b.geo; let b = g.n[ax as usize].i[0]; let p = if k == DOI { match self.xyz_vat(ax, w, true) { Some(Vat::Diem(i)) if g.n[i as usize].k == K::P3 => Some(i), _ => None } } else { None }; let (id, whole) = match p { Some(i) => (i, false), None => (b, k == DOI) };
+            let g = &self.b.geo; let b = g.n[ax as usize].i[0]; let p = if k == DOI { match self.xyz_vat(ax, w, Some(true)) { Some(Vat::Diem(i)) if g.n[i as usize].k == K::P3 => Some(i), _ => None } } else { None }; let (id, whole) = match p { Some(i) => (i, false), None => (b, k == DOI) };
             let d = if whole { g.affected(&g.roots(id)) } else { let mut t = (**g).clone(); let r = t.drag(id, w, [0.0; 2]); t.affected(&r) }; let g0 = (**g).clone(); for (k, n) in g0.n.iter().enumerate() { if d[k] && n.item != NONE { let r = self.b.hide(n.item); self.g.invalidate(&r, self.v.zoom); } }
             self.drag = Drag::Geo { trail: vec![], run: None, g: g0.clone(), g0, id, whole, from: w, dirty: d, moved: false }; return Ok(());
         }
@@ -91,17 +91,18 @@ impl App {
         let g = self.b.geo.clone(); let s = g.space(); let cung = |v: &Vat| { let i = v.nut() as usize; g.n.get(i).is_some_and(|n| if n.k == K::Seg { bangphan::khong_gian::owner(n, &s.base) } else { s.base[i] } == g.n[ax as usize].i[0]) }; if !self.xyz.got.iter().all(cung) { self.xyz.got.clear(); }
         let dau = self.xyz.got.is_empty(); let chi_diem = matches!(k, VECTO | DOAN) || dau && matches!(k, DUONG | MAT | CAU | DX) || k == MAT && self.xyz.got.len() == 2; let can_diem = matches!(k, VECTO | DOAN | DUONG | MAT | CAU);
         // bấm vào gốc O hoặc chỗ trống khi đang cần điểm thì lấy luôn điểm ở đó
-        let goc = g.eval()[g.n[ax as usize].i[0] as usize]; let mut hit = self.xyz_vat(ax, w, chi_diem); if (chi_diem || can_diem || k == KC) && dist(goc, w) < self.px(16.0) && !matches!(hit, Some(Vat::Diem(_))) { let mut t = (*g).clone(); let i = Lam { g: &mut t, ax, pen: self.pen() }.goc(); if t.n.len() > g.n.len() { self.geo_commit(t); } hit = Some(Vat::Diem(i)); }
+        let goc = g.eval()[g.n[ax as usize].i[0] as usize]; // phép tính không dùng tới điểm thì bấm trúng đầu mút vẫn lấy vectơ, đường thẳng
+        let bo_diem = matches!(k, CONG | TRU | VOHUONG | COHUONG | PHUONG2 | GOC | GIAO | PHUONG | PT); let mut hit = self.xyz_vat(ax, w, if chi_diem { Some(true) } else if bo_diem { Some(false) } else { None }); if (chi_diem || can_diem || k == KC) && dist(goc, w) < self.px(16.0) && !matches!(hit, Some(Vat::Diem(_))) { let mut t = (*g).clone(); let i = Lam { g: &mut t, ax, pen: self.pen() }.goc(); if t.n.len() > g.n.len() { self.geo_commit(t); } hit = Some(Vat::Diem(i)); }
         if hit.is_none() && can_diem { let mut t = (*g).clone(); let i = oxyz::diem(&mut t, ax, oxyz::toa_do_cham(&g, ax, w, w), self.pen()); self.geo_commit(t); hit = Some(Vat::Diem(i)); }
         let Some(v) = hit else { self.note = format!("Chưa trúng. {}", self.xyz_hint()); return Ok(()) };
         let vt = matches!(k, CONG | TRU | VOHUONG | COHUONG | PHUONG2); if vt && !matches!(v, Vat::Vt(_)) { self.note = "Cần chọn vectơ".into(); return Ok(()); } if self.xyz.got.contains(&v) { self.note = "Chọn đối tượng khác".into(); return Ok(()); } self.xyz.got.push(v);
         let du = match k { PHUONG | PT | TOADO => 1, MAT => if self.xyz.got.iter().all(|v| matches!(v, Vat::Diem(_))) { 3 } else { 2 }, _ => 2 }; if self.xyz.got.len() < du { return Ok(()); }
         let q = std::mem::take(&mut self.xyz.got); let mut t = (*g).clone(); if self.b.geo.n.len() > t.n.len() { t = (*self.b.geo).clone(); }
-        match (Lam { g: &mut t, ax, pen: self.pen() }).bam(PHEP[k as usize], &q) { Ok(l) => { let chua = self.xyz.giai && !l.is_empty() && q.iter().any(|v| { let n = &g.n[v.nut().min(g.n.len() as u32 - 1) as usize]; n.name == 0 || n.k == K::Pl3p && n.i[..3].iter().any(|i| g.n[*i as usize].name == 0) }); self.xyz_viet(t, ax, l)?; if chua { self.note = "Hình chưa đặt tên, lời giải dùng tên thường gặp".into(); } } Err(e) => { self.note = e; } } Ok(())
+        match (Lam { g: &mut t, ax, pen: self.pen() }).bam(PHEP[k as usize], &q) { Ok(l) => { let chua = self.xyz.giai && !l.is_empty() && q.iter().any(|v| { let n = &g.n[v.nut().min(g.n.len() as u32 - 1) as usize]; let ro = matches!(v, Vat::Dt(..) | Vat::Vt(_)) && n.i[..2].iter().all(|i| g.n.get(*i as usize).is_some_and(|m| m.name != 0)); n.name == 0 && !ro || n.k == K::Pl3p && n.i[..3].iter().any(|i| g.n[*i as usize].name == 0) }); self.xyz_viet(t, ax, l)?; if chua { self.note = "Hình chưa đặt tên, lời giải dùng tên thường gặp".into(); } } Err(e) => { self.note = e; } } Ok(())
     }
     /// Đặt tên cho vật vừa bấm: điểm, mặt dùng chữ in; đường, vectơ dùng chữ thường.
     unsafe fn xyz_ten(&mut self, ax: u32, w: P) -> Result<()> {
-        let Some(v) = self.xyz_vat(ax, w, false) else { self.note = "Chưa trúng. Bấm vào điểm, đường, mặt phẳng".into(); return Ok(()) }; let mut t = (*self.b.geo).clone(); let c = self.letter; let c = if matches!(v, Vat::Vt(_) | Vat::Dt(..)) { c & 0x80 | (c & 0x7f).to_ascii_lowercase() } else { c }; t.n[v.nut() as usize].name = c; self.geo_commit(t); self.xyz_luu();
+        let Some(v) = self.xyz_vat(ax, w, None) else { self.note = "Chưa trúng. Bấm vào điểm, đường, mặt phẳng".into(); return Ok(()) }; let mut t = (*self.b.geo).clone(); let c = self.letter; let c = if matches!(v, Vat::Vt(_) | Vat::Dt(..)) { c & 0x80 | (c & 0x7f).to_ascii_lowercase() } else { c }; t.n[v.nut() as usize].name = c; self.geo_commit(t); self.xyz_luu();
         let c = self.letter & 0x7f; if c != 0 { self.letter = self.letter & 0x80 | if c == b'Z' { b'A' } else { c + 1 }; } self.bar_dirty = true; Ok(())
     }
     pub(super) unsafe fn xyz_up(&mut self, ax: u32, a: P, b: P) -> Result<()> { let mut g = (*self.b.geo).clone(); let v = oxyz::toa_do_cham(&g, ax, a, b); oxyz::diem(&mut g, ax, v, self.pen()); self.geo_commit(g); self.note = format!("Điểm ({}; {}; {})", v[0], v[1], v[2]); Ok(()) }

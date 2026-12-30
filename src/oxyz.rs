@@ -271,12 +271,12 @@ pub fn he_gan(g: &Geo, p: P) -> Option<u32> { let pos = g.eval(); let b = g.soli
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Vat { Diem(u32), Vt(u32), Dt(u32, u32, u32), Mp(u32), Cau(u32) }
 impl Vat { pub fn nut(self) -> u32 { match self { Vat::Diem(i) | Vat::Vt(i) | Vat::Mp(i) | Vat::Cau(i) => i, Vat::Dt(_, _, i) => i } } }
-/// Vật dưới bút: điểm trước, rồi vectơ, đường, viền mặt, cuối cùng là bên trong mặt phẳng hay mặt cầu.
-pub fn cham_vao(g: &Geo, ax: u32, p: P, rad: f32, diem: bool) -> Option<Vat> {
-    let h = He::moi(g, ax, false); let mut best: Option<(f32, u32)> = None; for i in 0..g.n.len() { let n = &g.n[i]; if n.vis && n.k.is_point() && h.mine(i) && h.s.at[i][0].is_finite() { let d = dist(h.len(h.s.at[i]), p); if d < rad && best.is_none_or(|b| d < b.0) { best = Some((d, i as u32)); } } } if let Some(b) = best { return Some(Vat::Diem(b.1)); }
-    if diem { return None; } let mut best: Option<(f32, Vat)> = None;
+/// Vật dưới bút: điểm trước, rồi vectơ, đường, viền mặt, cuối cùng là bên trong mặt phẳng hay mặt cầu. `diem`: chỉ tìm điểm, hoặc bỏ qua điểm. Chung đầu mút thì lấy vật có tên.
+pub fn cham_vao(g: &Geo, ax: u32, p: P, rad: f32, diem: Option<bool>) -> Option<Vat> {
+    let h = He::moi(g, ax, false); let mut best: Option<(f32, u32)> = None; for i in 0..g.n.len() { let n = &g.n[i]; if diem != Some(false) && n.vis && n.k.is_point() && h.mine(i) && h.s.at[i][0].is_finite() { let d = dist(h.len(h.s.at[i]), p); if d < rad && best.is_none_or(|b| d < b.0) { best = Some((d, i as u32)); } } } if let Some(b) = best { return Some(Vat::Diem(b.1)); }
+    if diem == Some(true) { return None; } let mut best: Option<(f32, Vat)> = None;
     for i in 0..g.n.len() { let n = &g.n[i]; if !n.vis || !h.mine(i) || !matches!(n.k, K::Seg | K::Ln3 | K::Pl3c | K::Pl3p | K::Sph) { continue; } let d = h.vien(i as u32).iter().flat_map(|v| v.windows(2).map(|w| dist_seg(p, w[0], w[1])).collect::<Vec<_>>()).fold(1e9, f32::min);
-        let (v, more) = match n.k { K::Seg if n.line == 2 => (Vat::Vt(i as u32), 0.0), K::Seg | K::Ln3 => (Vat::Dt(n.i[0], n.i[1], i as u32), 1.5), K::Sph => (Vat::Cau(i as u32), 3.0), _ => (Vat::Mp(i as u32), 3.0) }; if d < rad && best.is_none_or(|b| d + more < b.0) { best = Some((d + more, v)); } }
+        let (v, more) = match n.k { K::Seg if n.line == 2 => (Vat::Vt(i as u32), 0.0), K::Seg | K::Ln3 => (Vat::Dt(n.i[0], n.i[1], i as u32), 1.5), K::Sph => (Vat::Cau(i as u32), 3.0), _ => (Vat::Mp(i as u32), 3.0) }; let more = if n.name == 0 { more + rad * 0.3 } else { more }; if d < rad && best.is_none_or(|b| d + more < b.0) { best = Some((d + more, v)); } }
     if let Some(b) = best { return Some(b.1); } let q = [p[0] - h.o[0], p[1] - h.o[1]]; let (u, w) = h.ngang(); let (a, b) = (h.e.flat(u), h.e.flat(w)); let x = vadd(vadd([0.0; 3], u, q[0] * a[0] + q[1] * a[1]), w, q[0] * b[0] + q[1] * b[1]); let mut top: Option<(f32, Vat)> = None;
     for m in &h.mp { let e = vdot(m.n, h.to); if e.abs() < 0.05 { continue; } let t = (vdot(m.n, m.c) - vdot(m.n, x)) / e; let d = vsub(vadd(x, h.to, t), m.c); if vdot(d, m.u).abs() < m.a && vdot(d, m.v).abs() < m.b && top.is_none_or(|z| t > z.0) { top = Some((t, Vat::Mp(m.id))); } }
     for (i, c, r) in &h.cau { let d = vsub(x, *c); let b = vdot(d, h.to); let s = b * b - vdot(d, d) + r * r; if s > 0.0 { let t = -b + s.sqrt(); if top.is_none_or(|z| t > z.0) { top = Some((t, Vat::Cau(*i))); } } } top.map(|t| t.1)
