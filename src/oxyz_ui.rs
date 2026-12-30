@@ -113,11 +113,13 @@ impl App {
     }
 
     // ---- chừa chỗ cho chữ đã viết ----
-    /// Hình vừa đổi cỡ hay thêm vật mà đè lên chữ bên cạnh thì dời ra chỗ gần nhất, mang theo ghi chú nằm trong khung cũ `cu`. Trả về false nếu không còn chỗ.
+    /// Hình vừa đổi cỡ hay thêm vật mà đè lên chữ bên cạnh thì dời ra chỗ gần nhất, mang theo ghi chú có quá nửa nằm trong khung cũ `cu`. Trả về false nếu không còn chỗ.
     unsafe fn xyz_ne(&mut self, g: &mut Geo, ax: u32, cu: [f32; 4], op: &mut Op) -> bool {
         let cua = oxyz::net_cua(&self.b.geo, ax); let r = oxyz::khung(g, ax); let l = (r[2] - r[0]).max(r[3] - r[1]); let q = Rect { x0: r[0].min(cu[0]) - l, y0: r[1].min(cu[1]) - l, x1: r[2].max(cu[2]) + l, y1: r[3].max(cu[3]) + l }; let mut o = vec![]; self.b.query(&q, &mut o); o.sort_unstable(); o.dedup();
-        let (mut can, mut theo, mut ket) = (vec![], vec![], false); for i in o { let s = &self.b.strokes[i as usize]; if !s.alive || s.kind == NEN || cua.contains(&i) || op.on.contains(&i) { continue; } let b = [s.bbox.x0, s.bbox.y0, s.bbox.x1, s.bbox.y1]; if !oxyz::cham_khung(&b, &cu) { can.push(b); } else if b[0] >= cu[0] && b[1] >= cu[1] && b[2] <= cu[2] && b[3] <= cu[3] { theo.push(i); } else { ket = true; } }
-        let Some(d) = oxyz::tranh(r, &can, PAGE_W) else { return false }; if d == [0.0; 2] { return true; } if ket { return false; }
+        let (mut can, mut theo) = (vec![], vec![]); for i in o { let s = &self.b.strokes[i as usize]; if !s.alive || s.kind == NEN || cua.contains(&i) || op.on.contains(&i) { continue; } let b = [s.bbox.x0, s.bbox.y0, s.bbox.x1, s.bbox.y1]; let chung = (b[2].min(cu[2]) - b[0].max(cu[0])).max(0.0) * (b[3].min(cu[3]) - b[1].max(cu[1])).max(0.0); if chung > 0.5 * (b[2] - b[0]) * (b[3] - b[1]) { theo.push(i); } else { can.push(b); } }
+        // dòng thẳng lề với chữ bên ngoài là cùng một lời giải, không phải ghi chú của hình
+        let le: Vec<f32> = can.iter().map(|b| b[0]).collect(); theo.retain(|&i| { let b = self.b.strokes[i as usize].bbox; let cung = le.iter().any(|x| (x - b.x0).abs() < 6.0); if cung { can.push([b.x0, b.y0, b.x1, b.y1]); } !cung });
+        let Some(d) = oxyz::tranh(r, &can, PAGE_W) else { return false }; if d == [0.0; 2] { return true; }
         // chữ của hình khác nằm gọn trong khung thì vẫn thuộc hình đó, chỉ mang theo nét viết tay và chữ
         let hinh: std::collections::HashSet<u32> = self.b.geo.n.iter().filter(|n| n.item != NONE).map(|n| n.item).collect(); if theo.iter().any(|i| hinh.contains(i)) { return false; }
         for i in g.roots(g.n[ax as usize].i[0]) { let f = &mut g.n[i as usize].f; *f = plus(*f, d); }

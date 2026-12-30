@@ -271,7 +271,7 @@ pub fn cham_khung(a: &[f32; 4], b: &[f32; 4]) -> bool { a[0] < b[2] && b[0] < a[
 pub fn tranh(r: [f32; 4], can: &[[f32; 4]], w: f32) -> Option<P> {
     let m = 14.0; let r = [r[0] - m, r[1] - m, r[2] + m, r[3] + m]; let most = (r[2] - r[0]).max(r[3] - r[1]) * 0.5; let can: Vec<_> = can.iter().filter(|c| cham_khung(&[r[0] - most, r[1] - most, r[2] + most, r[3] + most], c)).collect();
     let (lo, hi) = (4.0 - r[0], w - 4.0 - r[2]); let trong = |d: P| d[0] >= lo.min(0.0) - 0.01 && d[0] <= hi.max(0.0) + 0.01 && (r[1] + d[1] >= 0.0 || d[1] >= 0.0); let ho = |d: P| !can.iter().any(|c| cham_khung(&[r[0] + d[0], r[1] + d[1], r[2] + d[0], r[3] + d[1]], c));
-    let gom = |mut v: Vec<f32>| { v.retain(|x| x.abs() <= most); v.push(0.0); v.sort_by(|a, b| a.abs().total_cmp(&b.abs())); v.dedup_by(|a, b| (*a - *b).abs() < 1.0); v.truncate(160); v };
+    let gom = |mut v: Vec<f32>| { for x in &mut v { *x += x.signum(); } v.retain(|x| x.abs() <= most); v.push(0.0); v.sort_by(|a, b| a.abs().total_cmp(&b.abs())); v.dedup_by(|a, b| (*a - *b).abs() < 1.0); v.truncate(160); v };
     let (x, y) = (gom(can.iter().flat_map(|c| [c[0] - r[2], c[2] - r[0]]).collect()), gom(can.iter().flat_map(|c| [c[1] - r[3], c[3] - r[1]]).collect())); let mut o: Option<(f32, P)> = None;
     for &a in &x { for &b in &y { let l = a.hypot(b); if o.is_some_and(|q| l >= q.0) { break; } if trong([a, b]) && ho([a, b]) { o = Some((l, [a, b])); break; } } } o.map(|q| q.1)
 }
