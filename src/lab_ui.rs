@@ -14,6 +14,7 @@ pub struct Lab { pub tab: u8, khac: u8, pub pick: Pick, kieu: Kieu, vong: bool, 
     pub ly: Option<(u32, u32)>, pub co: u32, /// thẻ chất đang mở, viết cả phương trình, ghi tên dưới hình
     lop: usize, pt: bool, ten: bool, /// công thức đang tìm đồng phân, kết quả, loại chất đang mở
     ct: String, dp: Vec<(String, Vec<(String, String)>)>, cau: Vec<usize>, dl: usize, ghi_chu: String }
+impl Lab { pub fn la_lewis(&self) -> bool { self.go == 4 } }
 impl Default for Lab { fn default() -> Self { Lab { tab: 0, khac: 2, pick: Pick::Trong, kieu: Kieu::Gon, vong: true, long: true, giu: false, pop: false, dong: false, nho: vec![], mut_: vec![], go: 0, lay: 0, ly: None, co: ly::SO_LIEU, lop: 0, pt: false, ten: false, ct: String::new(), dp: vec![], cau: vec![], dl: 0, ghi_chu: String::new() } } }
 
 /// Trang các chất nằm sau các nhóm hình; polymer và phức chất là hai thẻ cuối của trang này. `DPHAN`: tìm đồng phân.

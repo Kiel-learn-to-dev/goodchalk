@@ -1,6 +1,6 @@
 //! Vẽ phần nguyên tố, Lewis, oxi hóa - khử, ion ra ảnh .ppm để soát: cargo run --release --example soat_hoa -- thu-muc
 use bangphan::{geo::Pen, hinhmau::khung, lewis, nguyento as nt, Feel, Seg};
-fn main() {
+fn main() { if std::env::args().nth(2).as_deref() == Some("noi-doi") { lewis::dat_noi_doi(true); }
     let d = std::env::args().nth(1).unwrap_or(".".into()); let pen = Pen { color: 0, base: 3.4, feel: Feel { contrast: 0.0, direction: false, kind: 0 } };
     let mut v = vec![]; let dat = |s: Vec<Seg>, x: f32, y: f32, v: &mut Vec<Seg>| v.extend(s.into_iter().map(|mut g| { g.a = [g.a[0] + x, g.a[1] + y]; g.b = [g.b[0] + x, g.b[1] + y]; g }));
     for (i, z) in [26, 17, 1, 79, 2, 92].into_iter().enumerate() { dat(nt::o_nguyen_to(z, pen), 30.0 + 260.0 * i as f32, 30.0, &mut v); } for (i, z) in [1, 8, 11, 17, 26].into_iter().enumerate() { dat(nt::mo_hinh(z, pen), 200.0 + 370.0 * i as f32, 480.0, &mut v); }
