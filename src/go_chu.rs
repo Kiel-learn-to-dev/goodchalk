@@ -16,6 +16,8 @@ pub enum Ask { PdfPages, System, Ham, Bien, Khung, /// hệ bất phương trìn
     Oxy, /// tọa độ và phương trình trong Oxyz
     Xyz }
 impl Ask {
+    /// Ô toán có cả chữ tiếng Việt như "góc", "tiếp tuyến".
+    pub fn co_chu(self) -> bool { matches!(self, Ask::Oxy | Ask::Xyz) }
     pub fn toan(self) -> bool { matches!(self, Ask::System | Ask::Ham | Ask::Bien | Ask::Oxy | Ask::Mot | Ask::Xyz) }
     /// Các hàng phím bấm. `⌫` xóa, `↵` xuống dòng. Ở ô toán: dấu cách là khe hở, dấu chấm là chỗ trống, chữ khoanh tròn là khuôn (xem `Soan::go`).
     fn keys(self) -> &'static [&'static str] { match self { Ask::PdfPages => &["12345⌫", "67890-,"], Ask::System => &["xyⒻ 789 +⌫", "≤≥√ 456 -↵", "<>( 123 *◀", "=;) 0,. .▶"], Ask::Ham => &["xyⒻ²Ⓟ 789 +[⌫", "√ⓇⒷ() 456 -]↵", "ⓢⓒⓣⓞⒺ 123 *;◀", "Ⓛⓖⓛeπ 0,= ..▶"], Ask::Bien => &["xyⒻ²Ⓟ 789 +[⌫", "√ⓇⒷ() 456 -].", "ⓢⓒⓣⓞⒺ 123 *;◀", "Ⓛⓖⓛeπ 0,= ..▶"],
@@ -30,6 +32,11 @@ pub struct Entry { pub kind: Ask, pub p: Panel, title: String, hint: String, pub
     tu: Tu, dau: (Option<Soan>, Vec<char>, usize) }
 /// Bộ gõ đang ở kiểu VNI; nhớ lại qua các lần mở ô.
 static VNI: AtomicBool = AtomicBool::new(false);
+/// Lần đầu mở ô thì theo kiểu gõ UniKey đã lưu trên máy; sau đó tự nhận theo chữ bộ gõ gửi tới.
+fn kieu_unikey() {
+    use windows::{core::w, Win32::System::Registry::*}; static MOT: std::sync::Once = std::sync::Once::new();
+    MOT.call_once(|| { let (mut v, mut n) = (0u32, 4u32); if unsafe { RegGetValueW(HKEY_CURRENT_USER, w!("Software\\PkLong\\UniKey"), w!("InputMethod"), RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as *mut _), Some(&mut n)) }.is_ok() { VNI.store(v == 1, Relaxed); } });
+}
 static IME_TAT: AtomicBool = AtomicBool::new(false);
 const EM: f32 = 25.0;
 
@@ -38,7 +45,7 @@ impl App {
     pub unsafe fn ask(&mut self, kind: Ask, title: &str, hint: &str, start: &str) -> Result<()> {
         let text: Vec<char> = if start.is_empty() { self.typed.get(&kind).cloned().unwrap_or_default() } else { start.into() }.chars().collect();
         let toan = kind.toan().then(|| { let t = text.iter().collect::<String>(); if kind == Ask::Oxy { Soan::co_chu(&t, kind.lines()) } else { Soan::new(&t, kind.lines()) } }); let cao = if toan.is_some() { if kind.lines() > 1 { 92.0 } else { 62.0 } } else { kind.lines() as f32 * 28.0 + 14.0 };
-        let (p, keys) = self.xep(kind, cao)?; self.pop = None; self.entry = Some(Entry { kind, p, title: title.into(), hint: hint.into(), at: text.len(), text, err: String::new(), keys, dirty: true, toan, hinh: Hinh::default(), goc: [0.0; 2], cao, het: false, tu: Tu::moi(VNI.load(Relaxed)), dau: (None, vec![], 0) }); self.dirty = true; Ok(())
+        kieu_unikey(); let (p, keys) = self.xep(kind, cao)?; self.pop = None; self.entry = Some(Entry { kind, p, title: title.into(), hint: hint.into(), at: text.len(), text, err: String::new(), keys, dirty: true, toan, hinh: Hinh::default(), goc: [0.0; 2], cao, het: false, tu: Tu::moi(VNI.load(Relaxed)), dau: (None, vec![], 0) }); self.dirty = true; Ok(())
     }
     /// Xếp phím và dựng tấm nền cho khung gõ cao `box_h`.
     unsafe fn xep(&self, kind: Ask, box_h: f32) -> Result<(Panel, Vec<Btn>)> {
@@ -58,7 +65,7 @@ impl App {
         let Some(e) = &mut self.entry else { return Ok(()) }; let hoa = e.kind == Ask::HoaPt; if !hoa && e.toan.is_none() { return self.type_char(c); }
         if e.het && c.is_alphanumeric() { e.het = false; e.tu.het(); if let Some(t) = &mut e.toan { t.xoa_het(); } }
         if !e.tu.dang() { e.dau = (e.toan.clone(), e.text.clone(), e.at); } let Some(r) = e.tu.nhan(c, ms, hoa) else { return self.type_char(c) }; VNI.store(e.tu.vni, Relaxed);
-        let r = if e.toan.as_ref().is_some_and(|t| t.cach) { e.tu.chu() } else { r }; (e.toan, e.text, e.at) = e.dau.clone(); e.err.clear(); e.dirty = true; self.dirty = true; for c in r.chars() { self.type_char(c)?; } Ok(())
+        let r = if e.kind.co_chu() { e.tu.chu_toan() } else { r }; (e.toan, e.text, e.at) = e.dau.clone(); e.err.clear(); e.dirty = true; self.dirty = true; for c in r.chars() { self.type_char(c)?; } Ok(())
     }
     /// Một ký tự từ phím bấm trên ô, hoặc từ `type_key`.
     pub unsafe fn type_char(&mut self, c: char) -> Result<()> {
@@ -82,7 +89,7 @@ impl App {
     }
     pub unsafe fn draw_entry(&mut self) -> Result<()> {
         // bộ gõ có sẵn của Windows gom cả từ rồi mới gửi, nên tắt nó trong ô toán
-        let tat = self.entry.as_ref().is_some_and(|e| e.kind == Ask::HoaPt || e.toan.as_ref().is_some_and(|t| !t.cach)); if IME_TAT.swap(tat, Relaxed) != tat { use windows::Win32::UI::Input::Ime::*; let _ = ImmAssociateContextEx(self.hwnd, HIMC::default(), if tat { 0 } else { IACE_DEFAULT }); }
+        let tat = self.entry.as_ref().is_some_and(|e| e.kind == Ask::HoaPt || (e.toan.is_some() && !e.kind.co_chu())); if IME_TAT.swap(tat, Relaxed) != tat { use windows::Win32::UI::Input::Ime::*; let _ = ImmAssociateContextEx(self.hwnd, HIMC::default(), if tat { 0 } else { IACE_DEFAULT }); }
         let dinh = self.top(); let Some(e) = &mut self.entry else { return Ok(()) }; if !e.dirty { return Ok(()); } e.dirty = false; let s = self.s;
         // ---- ô công thức: dàn chữ, khung cao dần theo phân số ----
         let mut fonts: Vec<(u32, bool, windows::Win32::Graphics::DirectWrite::IDWriteTextFormat, f32)> = vec![]; let g = &self.g;

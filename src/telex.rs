@@ -20,6 +20,11 @@ impl Tu {
     pub fn het(&mut self) { *self = Tu { vni: self.vni, ..Default::default() }; }
     /// Chữ như bộ gõ đang thấy, dùng cho ô có cả chữ tiếng Việt.
     pub fn chu(&self) -> String { self.v.iter().collect() }
+    /// Ô có cả chữ: "góc", "chiếu" giữ dấu; AS, SA, A1 là tên điểm và ax, y1 là biểu thức nên lấy lại phím đã bấm.
+    pub fn chu_toan(&self) -> String {
+        let (b, m, _) = tach(&self.v); let ten = !b.is_empty() && b.iter().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()); let phim: String = self.r.iter().collect();
+        if (ten || (b.len() == 1 && m.is_empty()) || matches!(phim.as_str(), "sin" | "tan" | "sqrt" | "abs" | "max")) && self.v != self.r { if ten { phim.to_uppercase() } else { phim } } else { self.chu() }
+    }
     pub fn dang(&self) -> bool { !self.v.is_empty() }
     /// Phím đã sinh ra dấu này. Kiểu gõ không báo ra ngoài, nên nhận theo chữ: trong công thức không ai bấm f, r, j để bỏ dấu.
     fn phim_dau(&mut self, b: &[char], t: usize, hoa: bool) -> char {
@@ -96,6 +101,10 @@ mod tests {
             assert_eq!(qua(k, false, kiem, &mut Tu::default(), false), k, "Telex, kiểm tra chính tả {kiem}"); } }
         for k in ["y=cosx", "y=sinx", "y=sin2x-cos2x", "y=x^2-3x+2", "y=tan3x", "y=tan5x", "y=sin22x", "y=sin11x+a33", "y=sin2x+tan4x", "y=e2", "y=log2", "y=sin2x+a1"] { assert_eq!(qua(k, true, false, &mut Tu::default(), false), k, "VNI"); }
         for k in ["FeS+O2", "CaSO4", "CuSO4+NaOH"] { assert_eq!(qua(k, false, false, &mut Tu::default(), true), k); } for k in ["CO2+H2O", "Fe2O3+CO", "FeSO4", "NaNO3"] { assert_eq!(qua(k, true, false, &mut Tu::default(), true), k); }
+    }
+    #[test] fn words_keep_their_marks_but_names_do_not() {
+        let q = |k: &str, vni: bool| { let mut n = Tu::moi(vni); let mut o = String::new(); let mut cu = String::new(); let mut ms = 0; for i in 1..=k.len() { ms += 120; let m = hien(&k[..i], vni, false); let g = m.chars().zip(cu.chars()).take_while(|(a, b)| a == b).count(); for _ in g..cu.chars().count() { n.nhan('\u{8}', ms, false); } for c in m.chars().skip(g) { n.nhan(c, ms, false); } cu = m; o = n.chu_toan(); } o };
+        for (k, v, w) in [("gosc", false, "góc"), ("go1c", true, "góc"), ("AS", false, "AS"), ("SAX", false, "SAX"), ("A1", true, "A1"), ("ax", false, "ax"), ("y2", true, "y2"), ("asp", false, "áp"), ("AB", false, "AB")] { assert_eq!(q(k, v), w, "{k}"); }
     }
     /// Đổi kiểu gõ giữa chừng.
     #[test] fn switching_between_vni_and_telex() {
