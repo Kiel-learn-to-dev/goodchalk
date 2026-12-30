@@ -168,3 +168,23 @@ fn haworth(s: &str, du: bool, pen: Pen) -> Vec<Seg> {
     }
     b.out
 }
+
+#[cfg(test)]
+mod thu {
+    use super::*;
+    const PEN: Pen = Pen { color: 0, base: 3.4, feel: crate::Feel { contrast: 0.6, direction: false, kind: 0 } };
+    #[test]
+    fn moi_chat_trong_bang_deu_ve_duoc() {
+        let mut n = 0;
+        for kieu in [Kieu::Khung, Kieu::Gon, Kieu::Du] { for pt in [false, true] { let c = Cach { kieu, vong: true, pt };
+            for t in (0..LOP.len()).flat_map(cua_lop).chain(POLYMER.iter().map(|p| p.0)) { let v = ve(t, c, PEN).unwrap_or_else(|e| panic!("{t}: {e}")); assert!(!v.is_empty() && v.iter().all(|g| g.a[0].is_finite() && g.b[1].is_finite()), "{t}"); n += 1; }
+        } }
+        assert!(n > 1200, "{n}");
+    }
+    #[test]
+    fn chuoi_la_thi_khong_sap() {
+        for t in ["", "-", "Gly-", "Gly-Xyz", "[", "[]", "nylon", "C1CC", "((", "é", "[Cu", "Gly-Ala-Val-Gly-Ala-Val-Gly-Ala"] { let _ = ve(t, Cach { kieu: Kieu::Gon, vong: true, pt: true }, PEN); let _ = ten(t); let _ = lop_cua(t); }
+    }
+    #[test]
+    fn moi_chat_nam_dung_mot_nhom() { for c in CHAT { assert_eq!((0..LOP.len()).filter(|&l| cua_lop(l).contains(&c.0)).count(), 1, "{}", c.0); } }
+}

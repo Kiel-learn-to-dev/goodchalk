@@ -154,7 +154,7 @@ impl Board {
 /// Xoay các điểm gốc của hình sống; trả về những nút phải dựng lại.
 pub fn xoay_hinh(g: &mut crate::geo::Geo, nodes: &[u32], m: &Cung) -> Vec<bool> {
     let mut q: Vec<u32> = nodes.iter().flat_map(|&n| g.roots(n)).collect(); q.sort_unstable(); q.dedup(); for &i in &q { let f = g.n[i as usize].f; g.n[i as usize].f = m.at(f); }
-    let d = g.affected(&q); for (n, d) in g.n.iter_mut().zip(&d) { if *d && n.k == crate::geo::K::OnCirc { n.f[0] += m.a; } } d
+    let d = g.affected(&q); for (n, d) in g.n.iter_mut().zip(&d) { if *d && n.k == crate::geo::K::OnCirc { n.f[0] += m.a; } if *d && n.k == crate::geo::K::Ly { crate::ly::xoay(n, m.a); } } d
 }
 
 #[cfg(test)]
