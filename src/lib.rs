@@ -3,13 +3,14 @@
 
 pub mod bpt; pub mod congthuc; pub mod dung;
 pub mod chu; pub mod hinhmau; pub mod hoa; pub mod huuco; pub mod dongphan; pub mod hopchat; pub mod phuc; pub mod mau; pub mod nguyento; pub mod lewis; pub mod oxihoa; pub mod ly; pub mod ly_ve;
-pub mod de;
+pub mod de; pub mod bieudo; pub mod lg; pub mod tichphan;
 pub mod oxy; pub mod oxy_doc; pub mod geo; pub mod khong_gian;
 pub mod dong; pub mod dothi; pub mod nan;
 pub mod oxyz; pub mod oxyz_lenh;
 pub mod mopdf; pub mod pdf; pub mod sound;
 pub mod store;
 pub mod telex; pub mod tex; pub mod trucso;
+pub mod phanung; pub mod nhiethoa; pub mod tocdo; pub mod dienhoa; pub mod chuando;
 use std::rc::Rc;
 use geo::{Geo, NONE};
 

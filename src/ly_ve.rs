@@ -96,7 +96,7 @@ pub fn so_lieu(l: usize, v: &[f32]) -> Vec<String> {
         5 | 6 | 19 => { let (a, t, p) = (v[1], v[2], if l == 6 { v[3] } else { v[0] }); let q = TAU * v[4] / t + p; let om = TAU / t; let mut o = vec![format!("x = {}cos({}{}) (cm)", g(a), omega(t), pha(p)), format!("T = {} s;  t = {} s;  x = {} cm", g(t), viet(v[4], 2), viet(a * q.cos(), 2))];
             if l == 6 { o[1] = format!("T = {} s;  t = {} s;  ωt + φ = {} rad;  x = {} cm", g(t), viet(v[4], 2), viet(q, 2), viet(a * q.cos(), 2)); } if l == 19 { o.push(format!("v = {} cm/s;  a = {} cm/s²", g(-om * a * q.sin()), g(-om * om * a * q.cos()))); } o }
         7 | 23 => { let mut o = vec![format!("λ = {} cm;  T = {} s;  v = λ/T = {} cm/s", g(v[2]), viet(v[3], 3), g(v[2] / v[3]))]; if l == 7 { o[0] = format!("A = {} cm;  {}", g(v[1]), o[0]); } o }
-        8 | 22 => { let la = 4.0 * v[0] / phan(l, v[2]); vec![format!("ℓ = {} cm;  {} bụng, {} nút", g(v[0]), v[2], if l == 8 { v[2] + 1.0 } else { v[2] }), format!("λ = {} cm;  f = {} Hz;  v = λf = {} m/s", g(la), g(v[4]), g(la * v[4] / 100.0))] }
+        8 | 22 => { let la = 4.0 * v[0] / phan(l, v[2]); vec![format!("ℓ = {} cm;  {} bụng, {} nút", g(v[0]), v[2].round(), if l == 8 { v[2].round() + 1.0 } else { v[2].round() }), format!("λ = {} cm;  f = {} Hz;  v = λf = {} m/s", g(la), g(v[4]), g(la * v[4] / 100.0))] }
         9 => { let (d1, d2) = ((v[4] + v[0] / 2.0).hypot(v[5]), (v[4] - v[0] / 2.0).hypot(v[5])); let k = (d2 - d1) / v[3]; let r = (k - k.round()).abs(); let (dau, so, loai) = if r < 0.04 { (if r < 0.005 { '=' } else { '≈' }, k.round(), ": cực đại") } else if r > 0.46 { (if r > 0.495 { '=' } else { '≈' }, k.floor() + 0.5, ": cực tiểu") } else { ('=', k, "") }; vec![format!("λ = {} cm;  d₁ = {} cm;  d₂ = {} cm;  d₂ − d₁ {dau} {}λ{loai}", g(v[3]), c(d1), c(d2), viet(so, 2))] }
         10 => { let i = khoang_van(v); let k = v[5].abs() / i; let r = (k - k.round()).abs(); let loai = if r < 0.04 { if k < 0.5 { ": vân sáng trung tâm".into() } else { format!(": vân sáng bậc {}", k.round()) } } else if r > 0.46 { format!(": vân tối thứ {}", (k + 0.5).round()) } else { String::new() };
             vec![format!("λ = {} nm;  a = {} mm;  D = {} m", g(v[4]), viet(v[3], 2), viet(v[0], 2)), format!("i = λD/a = {} mm;  x = {} mm = {}i{loai}", viet(i, 2), viet(v[5], 2), viet(v[5] / i, 2))] }
@@ -108,7 +108,7 @@ pub fn so_lieu(l: usize, v: &[f32]) -> Vec<String> {
         20 => { let (t, w) = (0.5 * v[3] * (v[0] / 100.0).powi(2), 0.5 * v[3] * (v[2] / 100.0).powi(2)); vec![format!("x = {} cm;  Wđ = {} mJ;  Wt = {} mJ;  W = {} mJ", viet(v[0], 2), nl(w - t, w), nl(t, w), nl(w, w))] }
         21 => vec![format!("A = {} cm;  T = {} s;  sau mỗi chu kì biên độ giảm {}%", g(v[1]), g(v[2]), viet(v[5], 0))],
         24 => vec![format!("f₀ = {} Hz;  f = {} Hz{}", c(v[0]), c(v[2]), if (v[2] - v[0]).abs() < 0.05 { ": cộng hưởng" } else { "" })],
-        _ => { let i = v[3] / (v[0] + v[4]); vec![format!("U = E − Ir = {} V;  I = E/(R + r) = {} A", g(v[0] * i), g(i)), format!("E = {} V;  r = {} Ω;  R = {} Ω", c(v[3]), c(v[4]), c(v[0]))] }
+        _ => { let i = v[3] / (v[0] + v[4]); vec![format!("U = E − Ir = {} V;  I = E/(R + r) = {} A", g(v[0] * i), g(i)), format!("E = {} V;  r = {} Ω;  R = {} Ω", viet(v[3], 2), viet(v[4], 2), viet(v[0], 2))] }
     }
 }
 /// Năng lượng ra mJ; động năng, thế năng, cơ năng làm tròn như nhau.

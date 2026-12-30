@@ -16,20 +16,24 @@ pub enum Ask { PdfPages, System, Ham, Bien, Khung, /// hệ bất phương trìn
     DongPhan, /// hình tọa độ phẳng
     Oxy, /// số đo của hình Lý
     Ly, /// tọa độ và phương trình trong Oxyz
-    Xyz }
+    Xyz, /// góc lượng giác, diện tích, khối tròn xoay
+    Goc, DienTich, TronXoay, /// số liệu biểu đồ, sơ đồ cây, Ven
+    Cot, NhomSo, Hop, Cay, Ven, /// năng lượng, tốc độ, cân bằng, điện hóa, chuẩn độ
+    PhanUng }
 impl Ask {
     /// Ô chỉ có công thức hóa học: nhận đúng phím đã bấm dù bộ gõ tiếng Việt đang bật.
-    pub fn hoa(self) -> bool { matches!(self, Ask::HoaPt | Ask::DongPhan) }
+    pub fn hoa(self) -> bool { matches!(self, Ask::HoaPt | Ask::DongPhan | Ask::PhanUng) }
     /// Ô toán có cả chữ tiếng Việt như "góc", "tiếp tuyến".
     pub fn co_chu(self) -> bool { matches!(self, Ask::Oxy | Ask::Xyz | Ask::Ly) }
-    pub fn toan(self) -> bool { matches!(self, Ask::System | Ask::Ham | Ask::Bien | Ask::Oxy | Ask::Mot | Ask::Xyz | Ask::Ly) }
+    pub fn toan(self) -> bool { matches!(self, Ask::System | Ask::Ham | Ask::Bien | Ask::Oxy | Ask::Mot | Ask::Xyz | Ask::Ly | Ask::Goc | Ask::DienTich | Ask::TronXoay) }
     /// Các hàng phím bấm. `⌫` xóa, `↵` xuống dòng. Ở ô toán: dấu cách là khe hở, dấu chấm là chỗ trống, chữ khoanh tròn là khuôn (xem `Soan::go`).
-    fn keys(self) -> &'static [&'static str] { match self { Ask::PdfPages => &["12345⌫", "67890-,"], Ask::System => &["xyⒻ 789 +⌫", "≤≥√ 456 -↵", "<>( 123 *◀", "=;) 0,. .▶"], Ask::Ham => &["xyⒻ²Ⓟ 789 +[⌫", "√ⓇⒷ() 456 -]↵", "ⓢⓒⓣⓞⒺ 123 *;◀", "Ⓛⓖⓛeπ 0,= ..▶"], Ask::Bien => &["xyⒻ²Ⓟ 789 +[⌫", "√ⓇⒷ() 456 -].", "ⓢⓒⓣⓞⒺ 123 *;◀", "Ⓛⓖⓛeπ 0,= ..▶"],
+    fn keys(self) -> &'static [&'static str] { match self { Ask::PdfPages => &["12345⌫", "67890-,"], Ask::System => &["xyⒻ 789 +⌫", "≤≥√ 456 -↵", "<>( 123 *◀", "=;) 0,. .▶"], Ask::Ham | Ask::DienTich | Ask::TronXoay => &["xyⒻ²Ⓟ 789 +[⌫", "√ⓇⒷ() 456 -]↵", "ⓢⓒⓣⓞⒺ 123 *;◀", "Ⓛⓖⓛeπ 0,= ..▶"], Ask::Bien => &["xyⒻ²Ⓟ 789 +[⌫", "√ⓇⒷ() 456 -].", "ⓢⓒⓣⓞⒺ 123 *;◀", "Ⓛⓖⓛeπ 0,= ..▶"],
         Ask::Xyz => &["ABCDM√ 789 (⌫", "duvPQO 456 )↵", "xyzt=: 123 +◀", ";,⊥∥[] 0Ⓕ² -▶"],
         Ask::Ly => &["789 +⌫", "456 -π", "123 Ⓕ=", "0,; ◀▶"],
-        Ask::Oxy => &["xyⒻ²√ 789 +⌫", "()tⓅ: 456 -↵", "ABCMI 123 =◀", "duvEH 0,; *▶"], Ask::Mot => &["xⒻ² 789 +⌫", "≤≥√ 456 -↵", "<>( 123 *◀", ".;) 0,. .▶"], Ask::Khung => &["789x:⌫", "456y;↵", "1230-,/π"], Ask::HoaPt => &["CHONSPKFI⌫", "ABMZaeglnu", "0123456789", "+→⇌|()[]^v", "°,x-ridst "], Ask::DongPhan => &["CHONFBIPS⌫", "0123456789", "[]()+-aclr", "AMZdegnotu"], Ask::HuuCo => &["qwertyuiop⌫", "asdfghjkl-", "zxcvbnm, ", "CONBFS=#()", "0123456789"] } }
+        Ask::Oxy => &["xyⒻ²√ 789 +⌫", "()tⓅ: 456 -↵", "ABCMI 123 =◀", "duvEH 0,; *▶"], Ask::Mot => &["xⒻ² 789 +⌫", "≤≥√ 456 -↵", "<>( 123 *◀", ".;) 0,. .▶"], Ask::Khung => &["789x:⌫", "456y;↵", "1230-,/π"], Ask::HoaPt => &["CHONSPKFI⌫", "ABMZaeglnu", "0123456789", "+→⇌|()[]^v", "°,x-ridst "], Ask::PhanUng => &["CHONSKaeg789⌫", "FIMnuZAls456↵", "ltPBrdq()123-", ":,→⇌+=^ 0/v"], Ask::DongPhan => &["CHONFBIPS⌫", "0123456789", "[]()+-aclr", "AMZdegnotu"], Ask::HuuCo => &["qwertyuiop⌫", "asdfghjkl-", "zxcvbnm, ", "CONBFS=#()", "0123456789"],
+        Ask::Goc => &["π°Ⓕ√ 789 +⌫", "ⓢⓒⓣⓞ 456 -↵", "x=() 123 *◀", "αⓅ.. 0,. .▶"], Ask::Cot => &["12345%⌫", "67890,↵", ":;ABC◀▶"], Ask::NhomSo => &["12345[⌫", "67890)↵", ",;:-(◀▶"], Ask::Hop => &["12345 ⌫", "67890,↵", ":;ABC◀▶"], Ask::Cay => &["PABCD12345⌫", "()|'=67890↵", "SN:;/,% ◀▶"], Ask::Ven => &["ABCU12345⌫", "∩∪\\'67890↵", ":;?={}()⊂◀▶"] } }
     /// Nhiều dòng thì Enter là xuống dòng, xong bấm nút hoặc Ctrl+Enter.
-    fn lines(self) -> usize { match self { Ask::Oxy | Ask::Xyz => 14, Ask::System | Ask::Mot => 8, Ask::Ham => 6, Ask::Khung => 2, _ => 1 } }
+    fn lines(self) -> usize { match self { Ask::Oxy | Ask::Xyz => 14, Ask::System | Ask::Mot => 8, Ask::Cot | Ask::NhomSo | Ask::Cay | Ask::Ven => 9, Ask::Hop => 5, Ask::Ham | Ask::Goc | Ask::DienTich | Ask::TronXoay | Ask::PhanUng => 6, Ask::Khung => 2, _ => 1 } }
 }
 pub struct Entry { pub kind: Ask, pub p: Panel, title: String, hint: String, pub text: Vec<char>, at: usize, err: String, pub keys: Vec<Btn>, pub dirty: bool, /// ô công thức, hình đã dàn và chiều cao khung gõ
     pub toan: Option<Soan>, hinh: Hinh, goc: [f32; 2], cao: f32, /// Ctrl+A: phím sau thay cả ô
@@ -55,10 +59,10 @@ impl App {
     /// Xếp phím và dựng tấm nền cho khung gõ cao `box_h`.
     unsafe fn xep(&self, kind: Ask, box_h: f32) -> Result<(Panel, Vec<Btn>)> {
         let s = self.s; let toan = kind.toan(); let (kw, kh) = (52.0, 44.0); let rows = kind.keys(); let rong = |r: &str| r.chars().map(|c| if toan && c == ' ' { 10.0 } else { kw }).sum::<f32>(); let cols = rows.iter().map(|r| rong(r)).fold(kw, f32::max);
-        let w = (cols + 28.0).max(if kind == Ask::HoaPt { 760.0 } else if toan { 620.0 } else { 440.0 }); let y0 = 44.0 + box_h + 30.0; let h = y0 + rows.len() as f32 * kh + 62.0;
+        let w = (cols + 28.0).max(if matches!(kind, Ask::HoaPt | Ask::PhanUng) { 760.0 } else if toan { 620.0 } else { 440.0 }); let y0 = 44.0 + box_h + 30.0; let h = y0 + rows.len() as f32 * kh + 62.0;
         let mut keys = vec![]; let x0 = (w - cols) / 2.0; let mut add = |x: f32, y: f32, w: f32, h: f32, a: Act, l: String| keys.push(Btn { r: [x * s, y * s, (x + w) * s, (y + h) * s], a, label: l });
         for (j, r) in rows.iter().enumerate() { let mut x = x0; for c in r.chars() { if toan && c == ' ' { x += 10.0; continue; } if !(toan && c == '.') { add(x, y0 + j as f32 * kh, kw - 4.0, kh - 4.0, Act::Type(c), match c { '↵' => "Dòng".into(), '⌫' => "Xóa".into(), ' ' => "Cách".into(), '-' if kind != Ask::PdfPages => "−".into(), '*' => "×".into(), '◀' => "←".into(), '▶' => "→".into(), c => c.to_string() }); } x += kw; } }
-        add(w - 240.0, h - 50.0, 106.0, 38.0, Act::EntryEnd(false), "Thôi".into()); add(w - 126.0, h - 50.0, 112.0, 38.0, Act::EntryEnd(true), "Xong".into());
+        add(w - 240.0, h - 50.0, 106.0, 38.0, Act::EntryEnd(false), "Hủy".into()); add(w - 126.0, h - 50.0, 112.0, 38.0, Act::EntryEnd(true), "Xong".into());
         if kind == Ask::HoaPt && self.lab.la_lewis() { add(14.0, h - 50.0, 132.0, 38.0, Act::LabCho(false), "Mũi tên S → O".into()); add(152.0, h - 50.0, 132.0, 38.0, Act::LabCho(true), "Nối đôi S = O".into()); }
         Ok((self.g.panel(w * s, h * s)?, keys))
     }
@@ -68,8 +72,8 @@ impl App {
     pub fn tu_het(&mut self) { if let Some(e) = &mut self.entry { e.tu.het(); } }
     /// Một ký tự từ bàn phím, có thể đã qua bộ gõ tiếng Việt. Ô toán nhận lại đúng phím đã bấm; ô có chữ tiếng Việt thì giữ dấu.
     pub unsafe fn type_key(&mut self, c: char, ms: u32) -> Result<()> {
-        let Some(e) = &mut self.entry else { return Ok(()) }; let hoa = e.kind.hoa(); if !hoa && e.toan.is_none() { return self.type_char(c); }
-        if e.het && c.is_alphanumeric() { e.het = false; e.tu.het(); if let Some(t) = &mut e.toan { t.xoa_het(); } }
+        let Some(e) = &mut self.entry else { return Ok(()) }; let hoa = e.kind.hoa(); e.tu.ten = e.kind == Ask::HuuCo; if !hoa && !e.tu.ten && e.toan.is_none() { return self.type_char(c); }
+        if e.het && c.is_alphanumeric() { e.het = false; e.tu.het(); if let Some(t) = &mut e.toan { t.xoa_het(); } else { e.text.clear(); e.at = 0; } }
         if !e.tu.dang() { e.dau = (e.toan.clone(), e.text.clone(), e.at); } let Some(r) = e.tu.nhan(c, ms, hoa) else { return self.type_char(c) }; VNI.store(e.tu.vni, Relaxed);
         let r = if e.kind.co_chu() { e.tu.chu_toan() } else { r }; (e.toan, e.text, e.at) = e.dau.clone(); e.err.clear(); e.dirty = true; self.dirty = true; for c in r.chars() { self.type_char(c)?; } Ok(())
     }
@@ -77,16 +81,18 @@ impl App {
     pub unsafe fn type_char(&mut self, c: char) -> Result<()> {
         let Some(e) = &mut self.entry else { return Ok(()) }; e.err.clear(); e.dirty = true; self.dirty = true;
         if let Some(t) = &mut e.toan { if c == '\u{1}' { e.het = true; return Ok(()); } if std::mem::take(&mut e.het) && !matches!(c, '\u{1b}' | '\n' | '\r' | '◀' | '▶') { t.xoa_het(); if matches!(c, '\u{8}' | '⌫') { return Ok(()); } } match c { '\u{8}' | '⌫' => t.xoa(), '\u{1b}' => return self.entry_end(false), '\n' => return self.entry_end(true), '\r' | '↵' => if e.kind.lines() == 1 { return self.entry_end(true); } else { t.xuong_dong(); }, '◀' => t.dich(-1), '▶' => t.dich(1), '\t' => t.go(' '), c => t.go(c) } return Ok(()); }
+        if c == '\u{1}' { e.het = !e.text.is_empty(); return Ok(()); } if std::mem::take(&mut e.het) && (!c.is_control() || matches!(c, '\u{8}')) && !matches!(c, '◀' | '▶' | '↵') { e.text.clear(); e.at = 0; if matches!(c, '\u{8}' | '⌫') { return Ok(()); } }
         match c {
             '\u{8}' | '⌫' => if e.at > 0 { e.at -= 1; e.text.remove(e.at); }, '\u{1b}' => return self.entry_end(false), '\n' => return self.entry_end(true),
             '\r' | '↵' => { if e.kind.lines() == 1 { return self.entry_end(true); } if e.text.iter().filter(|c| **c == '\n').count() + 1 < e.kind.lines() { e.text.insert(e.at, '\n'); e.at += 1; } }
             '=' if e.at > 0 && matches!(e.text[e.at - 1], '<' | '>') => e.text[e.at - 1] = if e.text[e.at - 1] == '<' { '≤' } else { '≥' },
-            c if !c.is_control() && e.text.len() < 400 => { e.text.insert(e.at, c); e.at += 1; } _ => {}
+            '◀' => e.at = e.at.saturating_sub(1), '▶' => e.at = (e.at + 1).min(e.text.len()), c if !c.is_control() && e.text.len() < 400 => { e.text.insert(e.at, c); e.at += 1; } _ => {}
         }
         Ok(())
     }
     pub fn entry_key(&mut self, k: u16) { if matches!(k, 0x23..=0x28 | 0x2E) { self.tu_het(); } let Some(e) = &mut self.entry else { return };
         if let Some(t) = &mut e.toan { if matches!(k, 0x23..=0x28 | 0x2E) && std::mem::take(&mut e.het) && k == 0x2E { t.xoa_het(); e.dirty = true; self.dirty = true; return; } match k { 0x25 => t.dich(-1), 0x27 => t.dich(1), 0x24 => t.dau_dong(), 0x23 => t.cuoi_dong(), 0x2E => t.xoa_sau(), 0x26 => t.len_xuong(&e.hinh, false), 0x28 => t.len_xuong(&e.hinh, true), _ => return } e.dirty = true; self.dirty = true; return; }
+        if matches!(k, 0x23..=0x28 | 0x2E) && std::mem::take(&mut e.het) && k == 0x2E { e.text.clear(); e.at = 0; e.dirty = true; self.dirty = true; return; }
         let line = |e: &Entry, i: usize| e.text[..i].iter().rposition(|c| *c == '\n').map_or(0, |p| p + 1); match k { 0x25 => e.at = e.at.saturating_sub(1), 0x27 => e.at = (e.at + 1).min(e.text.len()), 0x24 => e.at = line(e, e.at), 0x23 => e.at = e.text[e.at..].iter().position(|c| *c == '\n').map_or(e.text.len(), |p| e.at + p), 0x2E => if e.at < e.text.len() { e.text.remove(e.at); }, 0x26 => { let a = line(e, e.at); if a > 0 { let b = line(e, a - 1); e.at = (b + e.at - a).min(a - 1); } } 0x28 => if let Some(p) = e.text[e.at..].iter().position(|c| *c == '\n') { let c = e.at - line(e, e.at); let b = e.at + p + 1; let end = e.text[b..].iter().position(|c| *c == '\n').map_or(e.text.len(), |p| b + p); e.at = (b + c).min(end); }, _ => return } e.dirty = true; self.dirty = true; }
     pub unsafe fn entry_end(&mut self, ok: bool) -> Result<()> {
         let Some(e) = &mut self.entry else { return Ok(()) }; let (kind, t) = (e.kind, e.toan.as_ref().map_or_else(|| e.text.iter().collect::<String>(), |t| t.chuoi()));
@@ -95,7 +101,7 @@ impl App {
     }
     pub unsafe fn draw_entry(&mut self) -> Result<()> {
         // bộ gõ có sẵn của Windows gom cả từ rồi mới gửi, nên tắt nó trong ô toán
-        let tat = self.entry.as_ref().is_some_and(|e| e.kind.hoa() || (e.toan.is_some() && !e.kind.co_chu())); if IME_TAT.swap(tat, Relaxed) != tat { use windows::Win32::UI::Input::Ime::*; let _ = ImmAssociateContextEx(self.hwnd, HIMC::default(), if tat { 0 } else { IACE_DEFAULT }); }
+        let tat = self.entry.as_ref().is_some_and(|e| e.kind.hoa() || e.kind == Ask::HuuCo || (e.toan.is_some() && !e.kind.co_chu())); if IME_TAT.swap(tat, Relaxed) != tat { use windows::Win32::UI::Input::Ime::*; let _ = ImmAssociateContextEx(self.hwnd, HIMC::default(), if tat { 0 } else { IACE_DEFAULT }); }
         let dinh = self.top(); let Some(e) = &mut self.entry else { return Ok(()) }; if !e.dirty { return Ok(()); } e.dirty = false; let s = self.s;
         // ---- ô công thức: dàn chữ, khung cao dần theo phân số ----
         let mut fonts: Vec<(u32, bool, windows::Win32::Graphics::DirectWrite::IDWriteTextFormat, f32)> = vec![]; let g = &self.g;
@@ -119,8 +125,8 @@ impl App {
         self.g.draw(&e.p, |p| {
             p.round([0.0, 0.0, w, h], 5.0 * s, [0.6, 0.62, 0.65, 1.0]); p.round([1.0, 1.0, w - 1.0, h - 1.0], 4.5 * s, BAR); p.text(&e.title, &mid, [16.0 * s, 13.0 * s, w - 10.0, 40.0 * s], TXT);
             p.round([14.0 * s, 40.0 * s, w - 14.0 * s, 40.0 * s + box_h], 2.0 * s, ACC); p.round([14.0 * s + 1.5, 40.0 * s + 1.5, w - 14.0 * s - 1.5, 40.0 * s + box_h - 1.5], 2.0 * s, [1.0; 4]);
-            if e.het { p.round([e.goc[0] - 3.0 * s, e.goc[1], e.goc[0] + e.hinh.w + 3.0 * s, e.goc[1] + e.hinh.h], 2.0 * s, SEL); }
-            if e.toan.is_none() { for (i, l) in e.text.split(|c| *c == '\n').enumerate() { let t: String = l.iter().collect(); let y = (45.0 + 28.0 * i as f32) * s; p.text(&t, &big, [24.0 * s, y, w - 18.0 * s, y + 28.0 * s], TXT); }
+            if e.het && e.toan.is_some() { p.round([e.goc[0] - 3.0 * s, e.goc[1], e.goc[0] + e.hinh.w + 3.0 * s, e.goc[1] + e.hinh.h], 2.0 * s, SEL); }
+            if e.toan.is_none() { for (i, l) in e.text.split(|c| *c == '\n').enumerate() { let t: String = l.iter().collect(); let y = (45.0 + 28.0 * i as f32) * s; if e.het { p.round([20.0 * s, y - 1.0 * s, w - 20.0 * s, y + 27.0 * s], 0.0, SEL); } p.text(&t, &big, [24.0 * s, y, w - 18.0 * s, y + 28.0 * s], TXT); }
             let y = (47.0 + 28.0 * row) * s; p.poly(&[[cx + 1.0, y], [cx + 1.0, y + 23.0 * s]], 1.6 * s, ACC); }
             let (t, c) = if e.err.is_empty() { (&e.hint, SUB) } else { (&e.err, [0.75, 0.12, 0.1, 1.0]) }; p.text(t, &small, [16.0 * s, 45.0 * s + box_h, w - 10.0, 70.0 * s + box_h], c);
             for b in &e.keys { let r = b.r; let ok = b.a == Act::EntryEnd(true); p.round(r, 3.0 * s, LINE); p.round([r[0] + 1.0, r[1] + 1.0, r[2] - 1.0, r[3] - 1.0], 2.5 * s, if ok { ACC } else if matches!(b.a, Act::Type('⌫' | '↵')) || b.a == Act::LabCho(bangphan::lewis::noi_doi()) { SEL } else { [1.0; 4] }); let m = (r[1] + r[3]) / 2.0; if e.toan.is_some() && matches!(b.a, Act::Type(c) if Soan::mau(c).is_some()) { continue; } p.text(&b.label, if matches!(b.a, Act::Type(c) if !matches!(c, '⌫' | '↵')) { &key } else { &word }, [r[0], m - 12.0 * s, r[2], m + 14.0 * s], if ok { [1.0; 4] } else { TXT }); }

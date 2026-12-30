@@ -56,6 +56,7 @@ const AMIN: &[(&str, &str)] = &[("gly", ""), ("ala", "CH3"), ("val", "CH(CH3)2")
 fn trong_bang(s: &str, b: &'static [(&'static str, &'static str, &'static str)]) -> Option<&'static (&'static str, &'static str, &'static str)> {
     let q = huuco::gon(&crate::chu::compose(s)); if q.is_empty() { return None; } if let Some(c) = b.iter().find(|c| huuco::gon(c.0) == q) { return Some(c); }
     b.iter().find(|c| { let w: Vec<&str> = c.1.split(' ').filter(|w| !w.is_empty()).collect(); (0..w.len()).any(|i| (i + 1..=w.len()).any(|j| huuco::gon(&w[i..j].join("")) == q && !["to", "tinh", "bot", "mach", "vong", "duong", "nhua", "thuoc", "thuy", "huu", "co"].contains(&q.as_str()))) })
+        .or_else(|| crate::chu::compose(s).to_lowercase().strip_prefix("tơ ").map(String::from).or_else(|| s.strip_prefix("to ").map(String::from)).and_then(|r| trong_bang(&r, b)))
 }
 /// Đọc chuỗi peptide như Gly-Ala-Val.
 fn peptide(s: &str) -> Option<String> {
@@ -77,6 +78,10 @@ pub fn ve(s: &str, c: Cach, pen: Pen) -> Result<Vec<Seg>, String> {
 /// Tên trong bảng của chất vừa nhập; None nếu nhập bằng SMILES hay công thức.
 pub fn ten(s: &str) -> Option<&'static str> { [DUONG, BEO, POLYMER].iter().find_map(|b| trong_bang(s, b)).map(|q| q.0).or_else(|| huuco::tim(s).and_then(|m| CHAT.iter().find(|c| c.2 == m)).map(|c| c.0)) }
 /// Chất vừa nhập là polymer.
+/// Tên bấm bằng bộ gõ tiếng Việt mà còn nguyên phím dấu: `tow capron`, `ruwowuj etylic`, `to7 capron`.
+pub fn bo_phim(s: &str) -> String {
+    s.to_lowercase().split_whitespace().map(|w| { let mut q = w.replace("aa", "a").replace("ee", "e").replace("oo", "o").replace("dd", "d").replace('w', ""); if w.starts_with(|c: char| c.is_alphabetic()) && !w.contains('-') { q.retain(|c| !c.is_ascii_digit()); } if q.len() > 2 && q.ends_with(['s', 'f', 'r', 'x', 'j']) { q.pop(); } q }).collect::<Vec<_>>().join(" ")
+}
 pub fn la_polymer(s: &str) -> bool { trong_bang(s, POLYMER).is_some() }
 /// Nhóm trong `LOP` của chất vừa nhập.
 pub fn lop_cua(s: &str) -> usize { let t = ten(s); if let Some(l) = t.and_then(|t| (0..LOP.len()).find(|l| cua_lop(*l).contains(&t))) { return l; } if peptide(s).is_some() { 5 } else { huuco::lop(s) } }
@@ -181,6 +186,8 @@ mod thu {
         } }
         assert!(n > 1200, "{n}");
     }
+    #[test]
+    fn ten_con_phim_dau() { for (a, b) in [("tow capron", "Tơ capron"), ("to7 capron", "Tơ capron"), ("ruwowuj etylic", "rượu etylic"), ("tow nilon-6,6", "tơ nilon-6,6"), ("dduwowngf mias", "đường mía")] { assert!(ten(b).is_some(), "{b}"); assert_eq!(ten(&bo_phim(a)), ten(b), "{a}"); } }
     #[test]
     fn chuoi_la_thi_khong_sap() {
         for t in ["", "-", "Gly-", "Gly-Xyz", "[", "[]", "nylon", "C1CC", "((", "é", "[Cu", "Gly-Ala-Val-Gly-Ala-Val-Gly-Ala"] { let _ = ve(t, Cach { kieu: Kieu::Gon, vong: true, pt: true }, PEN); let _ = ten(t); let _ = lop_cua(t); }
