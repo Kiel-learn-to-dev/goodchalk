@@ -9,7 +9,7 @@ pub mod dong; pub mod dothi; pub mod nan;
 pub mod oxyz; pub mod oxyz_lenh;
 pub mod mopdf; pub mod pdf; pub mod sound;
 pub mod store;
-pub mod telex; pub mod tex; pub mod trucso;
+pub mod telex; pub mod ten; pub mod tex; pub mod trucso;
 pub mod phanung; pub mod nhiethoa; pub mod tocdo; pub mod dienhoa; pub mod chuando;
 use std::rc::Rc;
 use geo::{Geo, NONE};
@@ -180,6 +180,8 @@ impl Xf { pub fn at(&self, p: [f32; 2]) -> [f32; 2] { [self.k * p[0] + self.d[0]
 /// Bảng: vật chỉ được thêm vào cuối, sửa là ẩn bản cũ và thêm bản mới. Lưới ô giúp tìm vật gần đầu tẩy.
 #[derive(Default)]
 pub struct Board {
+    /// tên điểm viết tay đã gắn vào đâu: từ một nét ra cả chữ và chỗ gắn
+    pub ten: std::collections::HashMap<u32, (Rc<Vec<u32>>, ten::Neo)>,
     pub segs: Vec<Seg>, pub strokes: Vec<Stroke>, pub alive: usize, pub geo: Rc<Geo>, pub log: Vec<Log>,
     grid: std::collections::HashMap<(i32, i32), Vec<u32>>, undo: Vec<Op>, redo: Vec<Op>, pub bottom: f32,
 }

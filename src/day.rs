@@ -76,8 +76,21 @@ impl App {
     /// Núm xoay phía trên khung chọn, sát thanh công cụ thì xuống dưới.
     pub(super) fn num_xoay(&self) -> P { let b = self.b.bounds(&self.sel); let y = b.y0 - self.px(40.0); [(b.x0 + b.x1) / 2.0, if self.screen([0.0, y])[1] < self.top() + 12.0 * self.s { b.y1 + self.px(40.0) } else { y }] }
     pub(super) fn xoay_anh(&self, c: P, a: f32, overs: &mut Vec<Over>, imgs: &mut Vec<(u32, Rect, View)>) {
-        let m = dong::Cung { c, a, d: [0.0; 2] }; let (g, im) = self.groups(self.sel.iter().copied()); for (mut s, c, k) in g { for q in &mut s { q.a = m.at(q.a); q.b = m.at(q.b); } overs.push((s, c, k, self.v)); }
+        // hình sống dựng lại từng nút, nên chữ và tên điểm vẫn đứng thẳng trong lúc xoay
+        let m = dong::Cung { c, a, d: [0.0; 2] }; let g0 = &self.b.geo; let mut roi: Vec<u32> = self.ten.iter().flat_map(|t| t.ids.iter().copied()).collect();
+        if self.sel.iter().any(|&i| self.b.node_of(i).is_some()) || !self.ten.is_empty() { let (g1, d) = self.b.xoay_thu(&self.sel, &m); Self::nodes(&g1, |i| d[i], self.v, overs); roi.extend(g0.n.iter().zip(&d).filter(|(n, d)| **d && n.item != NONE).map(|(n, _)| n.item)); self.ten_ve(&bangphan::ten::dat(&self.b, &self.ten, g0, &g1, &d, &m, &self.sel), overs); }
+        let (g, im) = self.groups(self.sel.iter().copied().filter(|i| !roi.contains(i))); for (mut s, c, k) in g { for q in &mut s { q.a = m.at(q.a); q.b = m.at(q.b); } overs.push((s, c, k, self.v)); }
         for (i, r) in im { let (w, h) = ((r.x1 - r.x0) / 2.0, (r.y1 - r.y0) / 2.0); let q = m.at([r.x0 + w, r.y0 + h]); imgs.push((i, Rect { x0: q[0] - w, y0: q[1] - h, x1: q[0] + w, y1: q[1] + h }, self.v)); }
+    }
+    // ---- tên điểm viết tay đi theo hình ----
+    /// Vừa nhấc một hình lên để kéo: nhấc luôn những chữ thuộc về hình đó.
+    pub(super) fn ten_nhac(&mut self) { let t = match &self.drag { Drag::Geo { g0, dirty, .. } | Drag::Truc { g0, dirty, .. } => bangphan::ten::tim(&self.b, g0, dirty, &[]), _ => return }; for &i in t.iter().flat_map(|t| &t.ids) { let r = self.b.hide(i); self.g.invalidate(&r, self.v.zoom); } self.ten = t; }
+    fn ten_ve(&self, v: &[dong::Cung], overs: &mut Vec<Over>) { for (t, m) in self.ten.iter().zip(v) { for (mut s, c, k) in self.groups(t.ids.iter().copied()).0 { for q in &mut s { q.a = m.at(q.a); q.b = m.at(q.b); } overs.push((s, c, k, self.v)); } } }
+    pub(super) fn ten_anh(&self, g0: &Geo, g: &Geo, d: &[bool], overs: &mut Vec<Over>) { self.ten_ve(&bangphan::ten::dat(&self.b, &self.ten, g0, g, d, &dong::Cung { c: [0.0; 2], a: 0.0, d: [0.0; 2] }, &[]), overs) }
+    /// Đặt chữ xuống chỗ mới, cùng bước hoàn tác với hình. `g` trống là hình không đổi.
+    pub(super) fn ten_ha(&mut self, t: &[bangphan::ten::Ten], g: Option<(&Geo, &Geo, &[bool])>, op: &mut Op) {
+        for i in t.iter().flat_map(|t| &t.ids) { let r = self.b.show(*i); self.g.invalidate(&r, self.v.zoom); } let Some((g0, g, d)) = g else { return };
+        let v = bangphan::ten::dat(&self.b, t, g0, g, d, &dong::Cung { c: [0.0; 2], a: 0.0, d: [0.0; 2] }, &[]); let r = self.b.doi_ten(t, &v, op).1; self.redraw(&r);
     }
     /// Khoanh đáp án: chạm thì vòng ôm lấy chữ dưới bút, kéo thì vòng ôm cả vùng kéo.
     pub(super) unsafe fn khoanh(&mut self, a: P, b: P) -> Result<()> {
@@ -171,7 +184,7 @@ impl App {
     fn truc_dat(&mut self, ax: u32, r: [f32; 4], st: P, u: f32) {
         let mut g = (*self.b.geo).clone(); let pos = g.eval(); let mut o = pos[ax as usize]; let u = u.min((PAGE_W - 60.0) / (r[1] - r[0])).min(2400.0 / (r[3] - r[2])); let mut f = [o[0] + r[0] * u, o[1] - r[3] * u, o[0] + r[1] * u, o[1] - r[2] * u];
         let dx = if f[0] < 30.0 { 30.0 - f[0] } else if f[2] > PAGE_W - 30.0 { PAGE_W - 30.0 - f[2] } else { 0.0 }; let dy = (30.0 - f[1]).max(0.0); for i in 0..2 { f[2 * i] += dx; f[2 * i + 1] += dy; } o = [o[0] + dx, o[1] + dy];
-        let d = g.set_axes(ax, o, f, u, st); let r = self.b.set_geo(g, &d, Op::default()); self.redraw(&r); self.d.truc = Some(ax);
+        let g0 = (*self.b.geo).clone(); let d = g.set_axes(ax, o, f, u, st); let t = bangphan::ten::tim(&self.b, &g0, &d, &[]); let mut op = Op::default(); self.ten_ha(&t, Some((&g0, &g, &d)), &mut op); let r = self.b.set_geo(g, &d, op); self.redraw(&r); self.d.truc = Some(ax);
     }
     unsafe fn truc_nut(&mut self, k: u8) -> Result<()> {
         if k == 0 { self.d.chinh = !self.d.chinh; self.got.clear(); if self.d.chinh && self.truc_nay().is_none() { self.d.chinh = false; self.note = "Chưa có hệ trục".into(); } return self.open_strip(); }

@@ -180,7 +180,8 @@ pub struct App {
     pub hwnd: HWND, pub g: Gpu, b: Board, v: View, freq: f64, hz: f32, pub s: f32,
     /// Trang đang mở nằm ở `b`; chỗ của nó trong `l.pages` để trống cho tới khi đổi trang.
     l: Lesson, p: usize, saver: Option<Saver>, stale: Vec<u32>, glide_y: f32, glide_f: f32, glide_t: i64, thumbs: std::collections::HashMap<u32, Tex>, thumb_dirty: bool, last_edit: i64,
-    tool: Tool, lock: bool, shape: T, line: u8, got: Vec<u32>, erase: u8, lasso: bool, sel: Vec<u32>, clip: Vec<(u8, u8, u32, Rect, Vec<Seg>)>, clip_seq: u32, gear: Gear, laser: Vec<(P, i64)>, hover: Option<P>,
+    tool: Tool, lock: bool, shape: T, line: u8, got: Vec<u32>, erase: u8, lasso: bool, sel: Vec<u32>, /// tên điểm viết tay đang đi theo hình được nhấc
+    ten: Vec<bangphan::ten::Ten>, clip: Vec<(u8, u8, u32, Rect, Vec<Seg>)>, clip_seq: u32, gear: Gear, laser: Vec<(P, i64)>, hover: Option<P>,
     slots: [Slot; 10], cur: usize, pub pop: Option<Panel>, pbtns: Vec<Btn>, pop_dirty: bool, drag: Drag,
     btns: Vec<Btn>, seps: Vec<[f32; 3]>, bar: Panel, hud: Panel, strip: Option<Panel>, sbtns: Vec<Btn>, side: Option<Panel>, side_on: bool, side_y: f32, side_add: Btn,
     msg: Option<(Panel, String)>, ui: bool, pub bar_dirty: bool, hud_dirty: bool, hud_t: i64, stats: bool, note: String,
@@ -1027,6 +1028,8 @@ impl App {
     fn lift(&mut self) {
         let g = self.b.geo.clone(); let mut roots = vec![]; for &i in &self.sel { if let Some(n) = self.b.node_of(i) { roots.extend(g.roots(n)); } }
         if !roots.is_empty() { let d = g.affected(&roots); for (n, d) in g.n.iter().zip(&d) { if *d && n.vis && n.item != NONE && !self.sel.contains(&n.item) { self.sel.push(n.item); } } }
+        // tên điểm viết tay cạnh hình thì nhấc theo hình
+        let d = if roots.is_empty() { vec![false; g.n.len()] } else { g.affected(&roots) }; self.ten = bangphan::ten::tim(&self.b, &g, &d, &self.sel); for i in self.ten.iter().flat_map(|t| &t.ids) { if !self.sel.contains(i) { self.sel.push(*i); } }
         for k in 0..self.sel.len() { let r = self.b.hide(self.sel[k]); self.g.invalidate(&r, self.v.zoom); }
     }
     fn unlift(&mut self, ids: &[u32]) { for &i in ids { let r = self.b.show(i); self.g.invalidate(&r, self.v.zoom); } }
@@ -1085,6 +1088,7 @@ impl App {
     unsafe fn up(&mut self) -> Result<()> {
         if matches!(self.drag, Drag::Ink(..) | Drag::Arc { .. } | Drag::Erase { .. }) { if let Some(s) = &self.snd { s.send(Cmd::Lift); } }
         if !matches!(self.drag, Drag::RulerMove(..) | Drag::RulerTurn(_)) { self.hits.clear(); }
+        let ten = std::mem::take(&mut self.ten);
         if let Drag::Ink(..) = self.drag { self.ink_done()?; } else { match std::mem::replace(&mut self.drag, Drag::None) {
             Drag::None => return Ok(()),
             Drag::Erase { off, on, .. } => { let r = self.b.commit_erase(off, on); self.redraw(&r); } Drag::Slider(_) => { save_slots(&self.slots); }
@@ -1092,8 +1096,8 @@ impl App {
             Drag::Space(a, b) => if (b - a).abs() > 4.0 { let r = self.b.insert_space(a, b - a); self.redraw(&r); self.g.drop_tiles(); if !self.lock { self.set_tool(Tool::Pen)?; } },
             Drag::Lasso(v) => { let mut b = Rect::EMPTY; for p in &v { b.join(&Rect { x0: p[0], y0: p[1], x1: p[0], y1: p[1] }); } let small = b.x1 - b.x0 < self.px(8.0) && b.y1 - b.y0 < self.px(8.0); self.sel = if small { self.b.top_at(v[0], self.px(10.0)).into_iter().collect() } else { self.b.inside(&v) }; self.open_strip()?; }
             Drag::SelMove { from, now, scale } => { let x = self.sel_xf(from, now, scale); let ids = std::mem::take(&mut self.sel); self.unlift(&ids); if dist(from, now) > 1.0 { let (n, r) = self.b.transform(&ids, x, false, None); self.sel = n; self.redraw(&r); } else { self.sel = ids; } }
-            Drag::Turn { c, a, .. } => { let ids = std::mem::take(&mut self.sel); self.unlift(&ids); if a.abs() > 0.003 { let (n, r) = self.b.xoay(&ids, c, a); self.sel = n; self.redraw(&r); } else { self.sel = ids; } }
-            Drag::Truc { g0, g, dirty, moved, .. } => { let ids: Vec<u32> = g0.n.iter().zip(&dirty).filter(|(n, d)| **d && n.item != NONE && n.vis).map(|(n, _)| n.item).collect(); self.unlift(&ids); if moved { let r = self.b.set_geo(g, &dirty, Op::default()); self.redraw(&r); } }
+            Drag::Turn { c, a, .. } => { let ids = std::mem::take(&mut self.sel); self.unlift(&ids); if a.abs() > 0.003 { let (n, r) = self.b.xoay(&ids, c, a, &ten); self.sel = n; self.redraw(&r); } else { self.sel = ids; } }
+            Drag::Truc { g0, g, dirty, moved, .. } => { let ids: Vec<u32> = g0.n.iter().zip(&dirty).filter(|(n, d)| **d && n.item != NONE && n.vis).map(|(n, _)| n.item).collect(); self.unlift(&ids); let mut op = Op::default(); self.ten_ha(&ten, moved.then_some((&g0, &g, &dirty)), &mut op); if moved { let r = self.b.set_geo(g, &dirty, op); self.redraw(&r); } }
             Drag::Mark(a, b) => self.khoanh(a, b)?, Drag::Che(_) => if self.d.che.is_some_and(|y| self.screen([0.0, y])[1] > self.g.h as f32 - self.hud.h - 6.0 * self.s) { self.d.che = None; self.bar_dirty = true; },
             Drag::Shape { a, pa, now } => {
                 let pos = self.b.geo.eval(); let b = self.aim(&pos, now, self.px(18.0));
@@ -1104,9 +1108,9 @@ impl App {
                     if let Some(k) = hit { let mut g = (*self.b.geo).clone(); let w = self.geo_line(); g.flip(k, w, now); self.geo_commit(g); } else if self.shape.solid() { let mut g = (*self.b.geo).clone(); let f = |p: P| Snap::New(K::Free, [0; 4], p); make(&mut g, self.shape, f([now[0] - 230.0, now[1] - 230.0]), f([now[0] + 230.0, now[1] + 230.0]), 0, self.pen()); self.geo_commit(g); self.shape = T::Spin; self.bar_dirty = true; self.cursor(); } else { self.note = format!("{}: kéo dài hơn", hint(self.shape, 0)); } } else { let mut g = (*self.b.geo).clone(); make(&mut g, self.shape, a, b, self.geo_line(), self.pen()); self.geo_commit(g); if self.shape.solid() { self.shape = T::Spin; self.bar_dirty = true; self.cursor(); } else if !self.lock && self.tool != Tool::Solid { self.set_tool(Tool::Pen)?; } }
             }
             Drag::Geo { g0, mut g, mut dirty, moved, trail, run, id: vat, whole, from, .. } => {
-                if run.is_some() && self.run_hold { self.run_hold = false; self.drag = Drag::Geo { g0, g, dirty, moved, trail, run, id: self.run_id, whole: false, from: [0.0; 2] }; return Ok(()); }
+                if run.is_some() && self.run_hold { self.run_hold = false; self.ten = ten; self.drag = Drag::Geo { g0, g, dirty, moved, trail, run, id: self.run_id, whole: false, from: [0.0; 2] }; return Ok(()); }
                 let mut op = Op::default(); let pen = self.pen(); for (_, v) in &trail { let len: f32 = v.windows(2).map(|w| dist(w[0], w[1])).sum(); if len < 6.0 { continue; } let pts: Vec<Pt> = v.iter().map(|q| Pt { x: q[0], y: q[1], p: 0.5 }).collect(); let s = stroke_from(&pts, (pen.base * 0.7).max(1.0), Feel { direction: false, ..pen.feel }); let i = self.b.put(pen.color, pen.feel.kind, &s, None); op.on.push(i); let r = self.b.strokes[i as usize].bbox; self.redraw(&[r]); }
-                let ids: Vec<u32> = g0.n.iter().zip(&dirty).filter(|(n, d)| **d && n.item != NONE && n.vis).map(|(n, _)| n.item).collect(); self.unlift(&ids); if moved && !whole && self.tool == Tool::Oxyz { self.xyz_tha(&g0, &mut g, vat, &mut dirty, &mut op); } if moved { let r = self.b.set_geo(g, &dirty, op); self.redraw(&r); } else if self.tool == Tool::Stat { self.bd_cham(vat, from); } }
+                let ids: Vec<u32> = g0.n.iter().zip(&dirty).filter(|(n, d)| **d && n.item != NONE && n.vis).map(|(n, _)| n.item).collect(); self.unlift(&ids); if moved && !whole && self.tool == Tool::Oxyz { self.xyz_tha(&g0, &mut g, vat, &mut dirty, &mut op); } self.ten_ha(&ten, moved.then_some((&g0, &g, &dirty)), &mut op); if moved { let r = self.b.set_geo(g, &dirty, op); self.redraw(&r); } else if self.tool == Tool::Stat { self.bd_cham(vat, from); } }
             Drag::Arc { b, mut s, .. } => if !s.is_empty() { s.push(b.tail()); let q = self.pen(); let id = self.b.add(q.color, q.feel.kind, &s); self.g.commit(&self.b, id, &self.v)?; self.grow(); },
             Drag::Side(..) => if let Some(h) = self.hover.take() { let a = self.side_add.r; if h[1] >= a[1] && h[1] <= a[3] && h[0] >= a[0] { return self.act(Act::AddPage); } if let Some(p) = (0..self.l.pages.len()).find(|&p| { let r = self.thumb_rect(p); h[1] >= r[1] && h[1] <= r[3] }) { return self.act(Act::Page(p)); } },
             _ => {}
@@ -1116,7 +1120,7 @@ impl App {
     unsafe fn event(&mut self, e: Ev) -> Result<()> {
         match e {
             Ev::Down(_) if matches!(self.drag, Drag::Geo { run: Some(_), .. }) => { self.run_hold = false; self.up()?; }
-            Ev::Down(i) => { if !matches!(self.drag, Drag::None) { self.up()?; } self.down(i)? }
+            Ev::Down(i) => { if !matches!(self.drag, Drag::None) { self.up()?; } self.down(i)?; self.ten_nhac(); }
             Ev::Hover(x, y) => if matches!(self.drag, Drag::None) { if let Some(s) = &self.snd { s.wake(); } if self.tool == Tool::Gear && self.bench.is_none() { self.hover_leg(x, y); } },
             Ev::Move(i) => if matches!(self.drag, Drag::None) { } else if self.bench.is_none() { self.moved(i)? },
             Ev::Up => if self.bench.is_none() { self.up()? },
@@ -1337,9 +1341,9 @@ impl App {
         match &self.drag {
             Drag::Shape { a, now, .. } => { let old = &self.b.geo; let pos = old.eval(); let b = self.aim(&pos, *now, self.px(18.0)); let mut g = (**old).clone(); let n = g.n.len(); make(&mut g, self.shape, *a, b, self.geo_line(), self.pen()); Self::nodes(&g, |i| i >= n, v, &mut overs); if !matches!(b, Snap::New(K::Free, ..)) { ring = Some(old.snap_pos(&pos, b)); } }
             Drag::Lab(a, b) => { let q = self.pen(); overs.push((self.lab_segs(*a, *b), q.color, q.feel.kind, v)); }
-            Drag::Geo { g, dirty, trail, .. } => { let pen = self.pen(); for (_, t) in trail { if t.len() > 1 { let pts: Vec<Pt> = t.iter().map(|q| Pt { x: q[0], y: q[1], p: 0.5 }).collect(); overs.push((stroke_from(&pts, (pen.base * 0.7).max(1.0), Feel { direction: false, ..pen.feel }), pen.color, pen.feel.kind, v)); } } Self::nodes(g, |i| dirty[i], v, &mut overs) }
+            Drag::Geo { g0, g, dirty, trail, .. } => { self.ten_anh(g0, g, dirty, &mut overs); let pen = self.pen(); for (_, t) in trail { if t.len() > 1 { let pts: Vec<Pt> = t.iter().map(|q| Pt { x: q[0], y: q[1], p: 0.5 }).collect(); overs.push((stroke_from(&pts, (pen.base * 0.7).max(1.0), Feel { direction: false, ..pen.feel }), pen.color, pen.feel.kind, v)); } } Self::nodes(g, |i| dirty[i], v, &mut overs) }
             Drag::SelMove { from, now, scale } => { let w = shift(self.sel_xf(*from, *now, *scale)); let (g, im) = self.groups(self.sel.iter().copied()); overs.extend(g.into_iter().map(|q| (q.0, q.1, q.2, w))); imgs.extend(im.into_iter().map(|q| (q.0, q.1, w))); }
-            Drag::Truc { g, dirty, .. } => Self::nodes(g, |i| dirty[i], v, &mut overs),
+            Drag::Truc { g0, g, dirty, .. } => { self.ten_anh(g0, g, dirty, &mut overs); Self::nodes(g, |i| dirty[i], v, &mut overs) }
             Drag::Turn { c, a, .. } => self.xoay_anh(*c, *a, &mut overs, &mut imgs),
             Drag::Ink(_, _, c, _) => if let Some(n) = &self.d.nan { overs.push((n.net.clone(), *c, self.pen().feel.kind, v)); },
             _ => {}
@@ -1477,7 +1481,7 @@ pub unsafe fn run() -> Result<()> {
         entry: None, typed: Default::default(), load: Loader::new(hwnd), bad: vec![], thumb_ok: vec![], asked: vec![], lesson: 0, board_pdf: !std::fs::read_to_string(pdf_conf()).is_ok_and(|t| t.trim() == "giay"), pdf: None, edge: false, letter: b'A', bat: !std::fs::read_to_string(bat_conf()).is_ok_and(|t| t.trim() == "tat"), tip: std::fs::read_to_string(tip_conf()).ok().and_then(|t| t.trim().parse().ok()).filter(|k| *k < 3).unwrap_or(0), trace: vec![], run_id: 0, run_hold: false,
         hwnd, g, b: Board::default(), v: View { ox: 0.0, oy: 0.0, zoom: 1.0, page_h: PAGE_H0 }, freq: fr as f64, hz: refresh(hwnd), s: GetDpiForWindow(hwnd).max(96) as f32 / 96.0,
         want: None, exp: None, tex: load_tex(), l: Lesson::default(), p: 0, saver: None, stale: vec![], glide_y: 0.0, glide_f: 0.0, glide_t: 0, thumbs: Default::default(), thumb_dirty: false, last_edit: 0,
-        tool: Tool::Pen, lock: false, shape: T::Seg, line: 0, got: vec![], erase: 0, lasso: true, sel: vec![], clip: vec![], clip_seq: 0, gear: Gear { ruler: None, pro: None, comp: None }, laser: vec![], hover: None,
+        tool: Tool::Pen, lock: false, shape: T::Seg, line: 0, got: vec![], erase: 0, lasso: true, sel: vec![], ten: vec![], clip: vec![], clip_seq: 0, gear: Gear { ruler: None, pro: None, comp: None }, laser: vec![], hover: None,
         slots: load_slots(), cur: 1, pop: None, pbtns: vec![], pop_dirty: false, drag: Drag::None,
         btns: vec![], seps: vec![], bar, hud, strip: None, sbtns: vec![], side: None, side_on: true, side_y: 0.0, side_add: Btn { r: [0.0; 4], a: Act::AddPage, label: String::new() },
         msg: None, ui: true, bar_dirty: true, hud_dirty: true, hud_t: 0, stats: false, note: String::new(),
