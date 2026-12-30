@@ -172,7 +172,8 @@ pub fn ve(g: &Geo, ax: u32, pos: &[P], h: &Ham, k: &KhaoSat, pen: Pen, dash: u8,
     }
     if phan == 2 && !k.wave { for (x, m) in &k.moc { if *m == Moc::Ho { continue; } let y = h.tai(*x); let p = at(*x, y); if !inside(p) { continue; } let z = at(0.0, 0.0); let r = pen.base * 1.4 + 1.2; o.push(vec![Seg { a: p, b: p, r: [r, r], d: [1.0; 2] }]);
         if (p[1] - z[1]).abs() > 12.0 && (p[0] - z[0]).abs() > 12.0 { o.push(ke(thin, &[p, [p[0], z[1]]], 1)); o.push(ke(thin, &[p, [z[0], p[1]]], 1)); } } }
-    o.retain(|s| !s.is_empty()); o
+    // hàm dao động quá nhanh thì dừng ở mức bảng còn vẽ mượt
+    let mut n = 0; o.retain_mut(|s| { s.truncate(20000usize.saturating_sub(n)); n += s.len(); !s.is_empty() }); o
 }
 
 /// Hàm và kết quả khảo sát, nhớ lại để kéo hệ trục không phải khảo sát lại mỗi khung hình.
