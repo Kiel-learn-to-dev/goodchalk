@@ -77,7 +77,7 @@ impl Tu {
         if t == 0 && m.is_empty() {
             // bộ gõ trả lại nguyên phím (từ không có trong tiếng Việt), hoặc bấm dấu hai lần để bỏ dấu
             // sin22, O11: bấm số hai lần thì bộ gõ chỉ để lại một số, nhưng người dùng cần cả hai
-            if self.v == r0 && r0.last().is_some_and(|k| k.is_ascii_digit()) { let mut r = r0; r.extend(self.v.last()); self.doi = true; return r; }
+            if self.chac != Some(false) && self.v == r0 && r0.last().is_some_and(|k| k.is_ascii_digit()) { let mut r = r0; r.extend(self.v.last()); self.doi = true; return r; }
             let dau = |a: &[char], b: &[char]| a.len() >= b.len() && a.iter().zip(b).all(|(x, y)| x.eq_ignore_ascii_case(y)); if dau(&self.v, &r0) || dau(&r0, &self.v) { return self.v.clone(); }
             if b.starts_with(&b0) && b.len() > b0.len() { let k = b[b0.len()]; return if r0.last() == Some(&k) { co(None, b0.len() + 1) } else { co(None, b0.len()) }; } return b;
         }
@@ -124,6 +124,11 @@ impl Go {
     pub fn moi(vni: bool, kieu: Option<bool>, may: bool) -> Go { let m = |k: bool| Tu { vni: k, chac: Some(k), ..Default::default() }; Go { doan: Tu::moi(kieu.unwrap_or(vni)), t: m(false), v: m(true), kieu, may, luc: 0 } }
     pub fn het(&mut self) { self.doan.het(); self.t.het(); self.v.het(); }
     pub fn ten(&mut self, k: bool) { self.doan.ten = k; self.t.ten = k; self.v.ten = k; }
+    /// Bấm dấu cách mà từ lạ thì bộ gõ trả lại nguyên phím rồi mới gửi dấu cách: KIO3 không phải là bấm số 3 hai lần.
+    /// Trả về từ đã sửa để ghi lại.
+    pub fn tra_lai(&mut self, c: char, ms: u32) -> Option<String> {
+        if c.is_alphanumeric() || c == '\u{8}' || !self.v.doi || self.kieu == Some(false) || ms.wrapping_sub(self.v.lc) > LIEN / 2 { return None; } self.v.doi = false; self.v.r.pop(); if self.kieu.is_none() && self.t.r != self.v.r { return None; } Some(self.v.r.iter().collect())
+    }
     /// Như `Tu::nhan`, cho ô công thức (`hoa`) và ô tên chất.
     pub fn nhan(&mut self, c: char, ms: u32, hoa: bool) -> Option<Doc> {
         // phím dấu của kiểu này tới nguyên vẹn ngay sau chữ đang có dấu thì bộ gõ đang ở kiểu kia
@@ -179,17 +184,19 @@ mod tests {
     /// Bấm `k` qua bộ gõ giả vào ô công thức; trả về chữ trong ô và các chỗ phải hỏi lại.
     fn bam(k: &str, vni: bool, kiem: bool, kieu: Option<bool>, ten: bool) -> (String, Vec<String>) {
         let mut n = Go::moi(false, kieu, kieu.is_some()); n.ten(ten); let (mut o, mut hoi) = (String::new(), vec![]); let (mut tu, mut cu) = (String::new(), String::new()); let (mut dau, mut ms) = (0, 0u32); let mut kia = None;
-        for c in k.chars() { ms += 120; let mut gui = vec![]; if c.is_ascii_alphanumeric() { tu.push(c); let m = hien(&tu, vni, kiem); let q = m.chars().zip(cu.chars()).take_while(|(a, b)| a == b).count(); for _ in q..cu.chars().count() { gui.push('\u{8}'); } gui.extend(m.chars().skip(q)); cu = m; } else { tu.clear(); cu.clear(); hoi.extend(kia.take()); gui.push(c); }
-            for g in gui { ms += 1; if !n.doan.dang() { dau = o.len(); } match n.nhan(g, ms, !ten) { Some(r) => { o.truncate(dau); o += &r.tu; kia = r.kia; } None => o.push(g) } } }
-        hoi.extend(kia); (o, hoi)
+        for c in k.chars() { ms += 120; let mut gui = vec![]; if c.is_ascii_alphanumeric() { tu.push(c); let m = hien(&tu, vni, kiem); let q = m.chars().zip(cu.chars()).take_while(|(a, b)| a == b).count(); for _ in q..cu.chars().count() { gui.push('\u{8}'); } gui.extend(m.chars().skip(q)); cu = m; } else {
+                // từ lạ: trả lại nguyên phím trước dấu cách
+                if kiem && tu.len() > 3 && cu != tu { let q = tu.chars().zip(cu.chars()).take_while(|(a, b)| a == b).count(); for _ in q..cu.chars().count() { gui.push('\u{8}'); } gui.extend(tu.chars().skip(q)); } tu.clear(); cu.clear(); gui.push(c); }
+            for g in gui { ms += 1; if let Some(w) = n.tra_lai(g, ms) { o.truncate(dau); o += &w; } if !g.is_alphanumeric() && g != '\u{8}' { hoi.extend(kia.take()); } if !n.doan.dang() { dau = o.len(); } match n.nhan(g, ms, !ten) { Some(r) => { o.truncate(dau); o += &r.tu; kia = r.kia; } None => o.push(g) } } }
+        hoi.extend(kia); (o.trim_end().into(), hoi)
     }
     const DE_DINH: &[&str] = &["NaF", "LiF", "KF", "HF", "CaF2", "BaF2", "AgF", "AlF3", "FeF3", "FeS", "FeS2", "CaS", "Na2S", "As", "As2O3", "Cs", "Os", "Xe", "XeF2", "XeF4", "Ar", "Er", "Ir", "Na2SO4", "Fe2O3", "Fe3O4", "Al2O3", "CO2", "SO2", "SO3", "NO2", "N2O5", "H2SO4", "NaNO3", "Ca2", "NaBr", "CaBr2", "FeBr3", "AlBr3", "KIO3", "HIO4", "OF2", "SOF2", "NaOH", "CH3COOH", "CH3COONa", "HCOOH", "C6H12O6", "C12H22O11", "KMnO4", "K2Cr2O7", "P2O5", "TiO2", "SiO2", "BeF2", "I2", "I3", "COS", "NaAsO2", "GaAs", "Li2O", "Li2S", "NiS", "CoS", "CoF3", "UF6", "UO2F2"];
     #[test] fn biet_kieu_go_thi_dung_het() {
-        let mut sai = vec![]; for k in DE_DINH { for (vni, kiem) in [(false, false), (false, true), (true, false), (true, true)] { for ten in [false, true] { let q = bam(k, vni, kiem, Some(vni), ten); if q != (k.to_string(), vec![]) { sai.push(format!("{k} vni {vni} kiem {kiem} ten {ten}: {q:?}")); } } } } assert!(sai.is_empty(), "{} {sai:#?}", sai.len());
+        let mut sai = vec![]; for k in DE_DINH { for (vni, kiem) in [(false, false), (false, true), (true, false), (true, true)] { for ten in [false, true] { let q = bam(&format!("{k} "), vni, kiem, Some(vni), ten); if q != (k.to_string(), vec![]) { sai.push(format!("{k} vni {vni} kiem {kiem} ten {ten}: {q:?}")); } } } } assert!(sai.is_empty(), "{} {sai:#?}", sai.len());
     }
     /// Chưa biết kiểu gõ: hoặc ra đúng, hoặc phải hỏi và một trong hai cách đọc là đúng.
     #[test] fn chua_biet_kieu_go_thi_khong_sai_ma_im() {
-        let mut sai = vec![]; for k in DE_DINH { for (vni, kiem) in [(false, false), (false, true), (true, false), (true, true)] { for ten in [false, true] { let (o, hoi) = bam(k, vni, kiem, None, ten); if o != *k && !hoi.iter().any(|h| h == k) { sai.push(format!("{k} vni {vni} kiem {kiem} ten {ten}: {o} {hoi:?}")); } } } } assert!(sai.is_empty(), "{} {sai:#?}", sai.len());
+        let mut sai = vec![]; for k in DE_DINH { for (vni, kiem) in [(false, false), (false, true), (true, false), (true, true)] { for ten in [false, true] { let (o, hoi) = bam(&format!("{k} "), vni, kiem, None, ten); if o != *k && !hoi.iter().any(|h| h == k) { sai.push(format!("{k} vni {vni} kiem {kiem} ten {ten}: {o} {hoi:?}")); } } } } assert!(sai.is_empty(), "{} {sai:#?}", sai.len());
         assert_eq!(bam("NaF", false, false, None, false).1.len(), 1); assert_eq!(bam("NaF", false, false, Some(false), false), ("NaF".into(), vec![]));
     }
     #[test] fn ten_chat_khi_biet_hay_chua_biet_kieu_go() {

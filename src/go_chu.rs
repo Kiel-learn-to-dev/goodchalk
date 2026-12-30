@@ -88,6 +88,7 @@ impl App {
         let Some(e) = &mut self.entry else { return Ok(()) }; let hoa = e.kind.hoa(); let ten = e.kind == Ask::HuuCo; e.tu.ten(ten); if !hoa && !ten && e.toan.is_none() { return self.type_char(c); }
         if e.het && c.is_alphanumeric() { e.het = false; e.tu.het(); if let Some(t) = &mut e.toan { t.xoa_het(); } else { e.text.clear(); e.at = 0; } }
         if !e.tu.doan.dang() { e.dau = (e.toan.clone(), e.text.clone(), e.at); }
+        if hoa || ten { if let Some(w) = e.tu.tra_lai(c, ms) { (e.toan, e.text, e.at) = e.dau.clone(); for c in w.chars() { self.type_char(c)?; } } } let Some(e) = &mut self.entry else { return Ok(()) };
         let r = if hoa || ten { let Some(d) = e.tu.nhan(c, ms, hoa) else { return self.type_char(c) }; dat_kieu(e.tu.kieu, e.tu.may); let r = if e.kind == Ask::PhanUng { e.tu.viet_hoa().unwrap_or(d.tu) } else { d.tu }; let p = e.dau.2; e.ngo.retain(|q| q.0 != p); if let Some(k) = d.kia { e.ngo.push((p, r.clone(), k)); } r }
             else { let Some(r) = e.tu.doan.nhan(c, ms, hoa) else { return self.type_char(c) }; VNI.store(e.tu.doan.vni, Relaxed); if e.kind.co_chu() { e.tu.doan.chu_toan() } else { r } };
         (e.toan, e.text, e.at) = e.dau.clone(); e.err.clear(); e.dirty = true; self.dirty = true; for c in r.chars() { self.type_char(c)?; } self.ngo_nut(); Ok(())
