@@ -984,7 +984,7 @@ impl App {
             }
             self.pop = None; self.dirty = true; let lab = std::mem::take(&mut self.lab.pop); self.lab.dong = lab && i.y > self.bar.h && i.y <= self.top(); let xyz = std::mem::take(&mut self.xyz.pop); self.bar_dirty |= xyz; self.xyz.dong = xyz && i.y > self.bar.h && i.y <= self.top();
             // chạm ra bảng chỉ để đóng, không để lại chấm phấn
-            if i.y > self.bar.h && !self.lab.dong && !self.xyz.dong || self.btns.iter().any(|b| b.a == Act::Slot(self.cur as u8) && i.x >= b.r[0] && i.x <= b.r[2]) { return Ok(()); }
+            if i.y > self.bar.h && !self.lab.dong && !self.xyz.dong || self.btns.iter().any(|b| b.a == Act::Slot(self.cur as u8) && i.x >= b.r[0] && i.x <= b.r[2] && i.y >= b.r[1] && i.y <= b.r[3]) { return Ok(()); }
         }
         if self.ui {
             let hit = |v: &[Btn], x: f32, y: f32| v.iter().find(|b| x >= b.r[0] && x <= b.r[2] && y >= b.r[1] && y <= b.r[3]).map(|b| b.a);
