@@ -36,9 +36,11 @@ Nghe thử tiếng phấn: `cargo run --release --example nghe_thu -- thu-muc` g
 Bài lưu ở Documents\Bảng phấn. Cài đặt bút và tiếng: %LOCALAPPDATA%\BangPhan-but.txt, BangPhan-tieng.txt.
 
 ## Các bản
+- 0.7: phương pháp tọa độ Oxy và Oxyz, ô nhập công thức dùng chung (nhận cả khi bật UniKey), hệ bất phương trình một ẩn trên trục số, mặt phẳng trong hình khối, hướng dẫn sử dụng PDF (`huong-dan/`)
+- 0.6.1: con trỏ nhỏ, tự đặt tên điểm, màu bảng, bắt điểm bật tắt, nét mịn hơn, chỉnh hệ trục
 - 0.6: mở PDF và viết lên, lưu PDF và PNG, đề LaTeX, gạch miền nghiệm, quỹ tích, hình khối và thiết diện, đồ thị hàm số, bảng biến thiên, căn dòng, nắn hình, tấm che, đồng hồ, dụng cụ Lý Hóa, công thức hữu cơ
 - 0.5: tiếng phấn từ bản thu thật, con trỏ nhỏ chúc xuống, các trang cuộn liền và tự thêm trang, compa vạch cung, thước tựa điểm, 4 kiểu nét cho từng bút
 - 0.4: tiếng phấn, tự lưu, nhiều trang, chọn, tẩy đoạn, chèn dòng, ảnh, laser, 25 công cụ hình, thước, thước đo độ, compa, con trỏ viên phấn
 - 0.2: 5 loại đầu bút, 30 màu, thanh trượt cỡ nét
 
-Chưa có: đổi tên điểm, trải hình khối, ghi hình buổi dạy.
+Chưa có: trải hình khối, ghi hình buổi dạy.

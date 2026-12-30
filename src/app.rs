@@ -434,9 +434,11 @@ impl App {
         // số âm: khoảng ngăn nhóm phía trước nút
         for i in 0..10 { items.push((Act::Slot(i), "", if i == 0 { -34.0 } else { 34.0 })); }
         items.extend([(Act::Tool(Tool::Eraser), "Tẩy", -52.0), (Act::Tool(Tool::Select), "Chọn", 52.0), (Act::Tool(Tool::Space), "Chèn dòng", 66.0), (Act::Tool(Tool::Shape), "Hình", -52.0), (Act::Tool(Tool::Solid), "Hình khối", 60.0), (Act::Tool(Tool::Plot), "Đồ thị", 52.0), (Act::Tool(Tool::Oxy), "Oxy", 46.0), (Act::Tool(Tool::Oxyz), "Oxyz", 48.0), (Act::Tool(Tool::Lab), "Lý Hóa", 52.0), (Act::Tool(Tool::Gear), "Dụng cụ", 58.0), (Act::Tool(Tool::Teach), "Dạy", 48.0), (Act::Image, "Ảnh, PDF", 58.0), (Act::Tool(Tool::Laser), "Laser", -52.0), (Act::Sound, "Tiếng", 52.0), (Act::Hide, "Ẩn (Tab)", 60.0)]);
-        let gap = 17.0 * s; let (mut x, mut y) = (8.0 * s, 4.0 * s); let maxw = self.g.w as f32 - 8.0 * s; self.seps.clear();
+        let (mut x, mut y) = (8.0 * s, 4.0 * s); let maxw = self.g.w as f32 - 8.0 * s; self.seps.clear();
+        // thiếu chút ít bề rộng thì co nút lại cho vừa một hàng
+        let k = ((maxw - x - 1.0) / items.iter().map(|i| (i.2.abs() + if i.2 < 0.0 { 17.0 } else { 0.0 }) * s).sum::<f32>()).min(1.0); let k = if k < 0.9 { 1.0 } else { k }; let gap = 17.0 * s * k;
         for (a, l, w) in items {
-            let new = w < 0.0; let w = w.abs() * s;
+            let new = w < 0.0; let w = w.abs() * s * k;
             if x + w + if new { gap } else { 0.0 } > maxw { x = 8.0 * s; y += h + 2.0 * s; }
             else if new { self.seps.push([x + gap / 2.0, y + 9.0 * s, y + h - 9.0 * s]); x += gap; }
             self.btns.push(Btn { r: [x, y, x + w, y + h], a, label: l.to_string() }); x += w;
