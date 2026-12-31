@@ -66,14 +66,17 @@ pub fn dash_of(style: u8, base: f32) -> [f32; 4] {
 }
 /// Đang ở vạch hay khoảng trống, và còn bao xa thì đổi.
 fn dash_at(c: &[f32; 4], s: f32) -> (bool, f32) { let mut t = s % c.iter().sum::<f32>(); for (i, l) in c.iter().enumerate() { if t < *l { return (i % 2 == 0, l - t); } t -= l; } (true, 0.01) }
-pub struct Builder { cyc: [f32; 4], run: f32, dash: bool, base: f32, feel: Feel, pts: Vec<Pt>, dir: [f32; 2], last: Option<([f32; 2], f32, f32)>, raw: Pt }
+pub struct Builder { /// theo điểm mới bao nhiêu phần: vị trí, lực nhấn
+    theo: (f32, f32), cyc: [f32; 4], run: f32, dash: bool, base: f32, feel: Feel, pts: Vec<Pt>, dir: [f32; 2], last: Option<([f32; 2], f32, f32)>, raw: Pt }
 
 impl Builder {
     pub fn new(base: f32, feel: Feel, p: Pt) -> Self {
-        Builder { cyc: [0.0; 4], run: 0.0, dash: false, base, feel, pts: vec![p], dir: [0.0; 2], last: None, raw: p }
+        Builder { theo: (0.72, 0.45), cyc: [0.0; 4], run: 0.0, dash: false, base, feel, pts: vec![p], dir: [0.0; 2], last: None, raw: p }
     }
     /// Dựng lại từ điểm `p`, giữ đầu bút và kiểu nét.
-    fn moi(&self, p: Pt) -> Self { Builder { dash: self.dash, cyc: self.cyc, ..Builder::new(self.base, self.feel, p) } }
+    fn moi(&self, p: Pt) -> Self { Builder { theo: self.theo, dash: self.dash, cyc: self.cyc, ..Builder::new(self.base, self.feel, p) } }
+    /// Điểm vào đã khử rung sẵn thì đi sát theo, không làm mềm thêm.
+    fn sat(mut self) -> Self { self.theo = (1.0, 0.8); self }
     /// Bản sao để vẽ thử phần cuối; chỉ cần vài điểm gần nhất.
     fn moi_ban(&self) -> Self { Builder { pts: self.pts[self.pts.len().saturating_sub(3)..].to_vec(), ..*self } }
     pub fn dashed(mut self, style: u8) -> Self { self.dash = style > 0; self.cyc = dash_of(style, self.base); self }
@@ -102,7 +105,7 @@ impl Builder {
         if (raw.x - self.raw.x).hypot(raw.y - self.raw.y) < 0.35 { self.raw.p = self.raw.p.max(raw.p); return; }
         self.raw = raw;
         // làm mượt nhẹ để bớt rung mà không kéo trễ thấy được
-        let n = Pt { x: l.x + (raw.x - l.x) * 0.72, y: l.y + (raw.y - l.y) * 0.72, p: l.p + (raw.p - l.p) * 0.45 };
+        let n = Pt { x: l.x + (raw.x - l.x) * self.theo.0, y: l.y + (raw.y - l.y) * self.theo.0, p: l.p + (raw.p - l.p) * self.theo.1 };
         let len = (n.x - l.x).hypot(n.y - l.y).max(1e-3);
         let g = (len / 24.0).min(1.0);
         let g = if self.pts.len() == 1 { 1.0 } else { g.max(0.08) };

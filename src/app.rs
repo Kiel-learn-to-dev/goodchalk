@@ -90,8 +90,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRE
                     if GetPointerPenInfoHistory(id, &mut n, Some(v.as_mut_ptr())).is_err() { v[0] = one; n = 1; }
                     match m {
                         WM_POINTERDOWN => post(Ev::Down(pen_in(h, &one))),
-                        WM_POINTERUP => post(Ev::Up),
-                        _ => { let on = |i: &POINTER_PEN_INFO| i.pointerInfo.pointerFlags.0 & POINTER_FLAG_INCONTACT.0 != 0; for i in v[..(n as usize).min(v.len())].iter().rev() { if on(i) { post(Ev::Move(pen_in(h, i))); } } if !on(&one) { let q = pen_in(h, &one); post(Ev::Hover(q.x, q.y)); } }
+                        _ => { let on = |i: &POINTER_PEN_INFO| i.pointerInfo.pointerFlags.0 & POINTER_FLAG_INCONTACT.0 != 0; for i in v[..(n as usize).min(v.len())].iter().rev() { if on(i) { post(Ev::Move(pen_in(h, i))); } } if m == WM_POINTERUP { post(Ev::Up); } else if !on(&one) { let q = pen_in(h, &one); post(Ev::Hover(q.x, q.y)); } }
                     }
                     return LRESULT(0);
                 }
@@ -105,7 +104,8 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRE
             if wp.0 & 0x3 != 0 { for i in chuot_giua(h, l, wp.0 & 0x2 != 0) { post(Ev::Move(i)); } } else if wp.0 & 0x10 != 0 { post(Ev::MidMove(lo(l), hi(l))); } else { post(Ev::Hover(lo(l), hi(l))); }
             return LRESULT(0);
         }
-        WM_LBUTTONUP | WM_RBUTTONUP => { let _ = ReleaseCapture(); post(Ev::Up); return LRESULT(0); }
+        // nhấc bút nhanh thì đoạn cuối chưa kịp báo, lấy nốt rồi mới kết thúc nét
+        WM_LBUTTONUP | WM_RBUTTONUP => { let _ = ReleaseCapture(); let (c, d) = (CHUOT.with(|c| c.get()), diem_man()); if (c.0, c.1) != (d.0, d.1) { for i in chuot_giua(h, l, m == WM_RBUTTONUP) { post(Ev::Move(i)); } } post(Ev::Up); return LRESULT(0); }
         WM_MBUTTONUP => { let _ = ReleaseCapture(); post(Ev::MidUp); return LRESULT(0); }
         WM_MOUSEWHEEL => { let mut p = POINT { x: lo(l) as i32, y: hi(l) as i32 }; let _ = ScreenToClient(h, &mut p); post(Ev::Wheel(((wp.0 >> 16) & 0xffff) as i16 as f32 / 120.0, wp.0 & 0x8 != 0, p.x as f32, p.y as f32)); return LRESULT(0); }
         WM_KEYDOWN => { post(Ev::Key(wp.0 as u16, GetKeyState(VK_CONTROL.0 as i32) < 0)); return LRESULT(0); }
