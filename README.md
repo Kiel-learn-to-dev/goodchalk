@@ -19,6 +19,7 @@ Nghe thử tiếng phấn: `cargo run --release --example nghe_thu -- thu-muc` g
 - `src/tomau.rs`: tô góc, tô vùng kín (nút `K::To`, nét loại `TO` luôn nằm dưới các nét khác); `src/to_ui.rs`: nút Tô màu
 - `src/congthuc.rs`: ô soạn công thức (phân số, số mũ, căn, chỉ số hiện đúng dạng khi gõ), ra vào bằng chuỗi một dòng; `src/go_chu.rs` là phần vẽ và bàn phím nhỏ
 - `src/dothi.rs`: đọc công thức hàm số, khảo sát, vẽ đồ thị và bảng biến thiên. Đồ thị là hình `K::Func` trong `geo.rs`, có cha là hệ trục nên tự vẽ lại khi bấm Chỉnh trục
+- `src/nhan.rs`: nhận hình chóp, lăng trụ vẽ bằng từng đoạn rồi dựng thành khối; `src/anh.rs`: cắt, xoay điểm ảnh; `src/chon.rs`: nút Chọn, cỡ tẩy, lời nhắc cạnh bút
 - `src/day.rs`: phần của app cho ba khối trên, cùng tấm che, khoanh đáp án, đồng hồ đếm ngược
 - `src/sound.rs`: ghép tiếng phấn từ bản thu thật trong `assets/` (CC0, xem `assets/NGUON.txt`) theo tốc độ, lực, loại đầu; `src/audio.rs`: đưa ra loa bằng WASAPI
 - `src/tex.rs`: đọc mã LaTeX thành câu hỏi, phương án, bảng, công thức; `src/tex/tikz.rs`: đọc hình TikZ, tkz-euclide, trục pgfplots
@@ -47,6 +48,7 @@ Bài lưu ở Documents\Bảng phấn. Cài đặt bút và tiếng: %LOCALAPPDA
 
 ## Các bản
 - 0.8.1: nét phấn mịn hơn; công cụ đang chọn được giữ nguyên, có nút Viết tay; kéo đỉnh để mở rộng khối; hình phẳng kéo theo khung, luôn ngay ngắn; hướng dẫn nhanh cho từng công cụ; thanh trượt âm lượng.
+- 0.8.3: thiết diện trên hình chóp, lăng trụ tự vẽ; tô mặt phẳng theo điểm; tách đoạn thẳng, đường thẳng; xoay trên bảng, xoay 3D, cắt ảnh trong nút Chọn; thanh cỡ tẩy
 - 0.8.2: nét viết giữ đủ đầu, cuối nét và độ thanh đậm; khử răng cưa không làm đổi dáng chữ.
 - 0.8: lượng giác, tích phân, tròn xoay, thống kê, sơ đồ cây, biểu đồ Ven; hình Lý kéo được; bảng tuần hoàn, Lewis, thăng bằng electron, đồng phân, phức chất, điện hóa, orbital, phân tử xoay; tô góc, tô vùng; độ đậm nhạt của nét; tên viết tay đi theo hình; mở lại đúng bài khi gặp lỗi
 - 0.7: phương pháp tọa độ Oxy và Oxyz, ô nhập công thức dùng chung (nhận cả khi bật UniKey), hệ bất phương trình một ẩn trên trục số, mặt phẳng trong hình khối, hướng dẫn sử dụng PDF (`huong-dan/`)

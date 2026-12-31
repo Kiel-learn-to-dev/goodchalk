@@ -67,4 +67,10 @@ float4 ps_ink(float4 pos:SV_Position):SV_Target {
 }
 float4 ps_copy(float4 pos:SV_Position):SV_Target { return t0.Load(int3(pos.xy-rect.xy,0)); }
 
-float4 ps_img(float4 pos:SV_Position):SV_Target { return t0.Sample(smp,(pos.xy-rect.xy)/(rect.zw-rect.xy)); }
+// color: nửa bề ngang, nửa bề cao của ảnh, cos và sin của góc đang xoay
+float4 ps_img(float4 pos:SV_Position):SV_Target {
+  float2 p=pos.xy-(rect.xy+rect.zw)*0.5; p=float2(p.x*color.z+p.y*color.w, p.y*color.z-p.x*color.w);
+  float2 uv=p/(color.xy*2)+0.5; float4 c=t0.Sample(smp,uv);
+  if (color.w!=0) { float2 e=saturate(color.xy-abs(p)+0.5); c*=e.x*e.y; }
+  return c;
+}

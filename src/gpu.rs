@@ -249,7 +249,7 @@ impl Gpu {
     unsafe fn ink_tile(&self, k: (i32, i32), t: &Tex, b: &Board, ids: &[u32], v: &View) {
         let o = [(k.0 * TILE) as f32, (k.1 * TILE) as f32];
         let im = b.strokes[ids[0] as usize].img;
-        if im != NONE { self.image(&t.rtv, TILE, TILE, im, &b.strokes[ids[0] as usize].bbox, &View { ox: o[0], oy: o[1], ..*v }); return; }
+        if im != NONE { self.image(&t.rtv, TILE, TILE, im, &b.strokes[ids[0] as usize].bbox, &View { ox: o[0], oy: o[1], ..*v }, 0.0); return; }
         let mut c = self.cb0(o, v, TILE, TILE); let mut bb = Rect::EMPTY;
         for &i in ids { let q = b.strokes[i as usize].bbox; bb = Rect { x0: bb.x0.min(q.x0), y0: bb.y0.min(q.y0), x1: bb.x1.max(q.x1), y1: bb.y1.max(q.y1) }; }
         let r = |x: f32, o: f32| (x * v.zoom - o).clamp(0.0, TILE as f32);
@@ -262,9 +262,11 @@ impl Gpu {
         self.to(&t.rtv, TILE, TILE);
         self.quad(&self.ps_ink, &self.bover, &[Some(self.tile_mask.srv.clone()), None, Some(self.grain.clone())]);
     }
-    unsafe fn image(&self, to: &ID3D11RenderTargetView, w: i32, h: i32, im: u32, r: &Rect, v: &View) {
+    unsafe fn image(&self, to: &ID3D11RenderTargetView, w: i32, h: i32, im: u32, r: &Rect, v: &View, a: f32) {
         let t = match self.imgs.get(&im) { Some(t) => t, None => { self.missed.set(true); let Some(t) = self.imgs.get(&(im | SMALL)) else { return }; t } }; t.used.set(self.frame);
-        let mut c = self.cb0([v.ox, v.oy], v, w, h); c.rect = [r.x0 * v.zoom - v.ox, r.y0 * v.zoom - v.oy, r.x1 * v.zoom - v.ox, r.y1 * v.zoom - v.oy]; self.cbuf(c);
+        let mut c = self.cb0([v.ox, v.oy], v, w, h); c.rect = [r.x0 * v.zoom - v.ox, r.y0 * v.zoom - v.oy, r.x1 * v.zoom - v.ox, r.y1 * v.zoom - v.oy];
+        // ảnh đang xoay: khung vẽ nới ra cho đủ, điểm ảnh lấy theo góc
+        let q = c.rect; let (w2, h2) = ((q[2] - q[0]) / 2.0, (q[3] - q[1]) / 2.0); c.color = [w2, h2, a.cos(), a.sin()]; if a != 0.0 { let (o, k) = ([(q[0] + q[2]) / 2.0, (q[1] + q[3]) / 2.0], bangphan::anh::khung(w2, h2, a)); c.rect = [o[0] - k.0, o[1] - k.1, o[0] + k.0, o[1] + k.1]; } self.cbuf(c);
         self.to(to, w, h); self.quad(&self.ps_img, &self.bover, &[Some(t.srv.clone())]);
     }
     // ---- ảnh ----
@@ -284,6 +286,9 @@ impl Gpu {
         let mut sum: usize = self.imgs.values().map(|i| i.bytes).sum(); while sum > IMG_CAP { let Some((&k, i)) = self.imgs.iter().filter(|(k, i)| **k != id && i.used.get() + 2 < self.frame).min_by_key(|(_, i)| i.used.get()) else { break }; sum -= i.bytes; self.imgs.remove(&k); }
         for t in self.tiles.values_mut().chain(self.sheets.values_mut().flat_map(|s| s.tiles.values_mut())) { if t.miss { t.valid = false; } } Ok(())
     }
+    /// Điểm ảnh của một ảnh trong bài, và nén điểm ảnh thành PNG hoặc JPEG.
+    pub unsafe fn giai(&self, data: &[u8]) -> Result<(u32, u32, Vec<u8>)> { decode(&self.wic, data, 4096) }
+    pub unsafe fn goi(&self, w: u32, h: u32, px: &[u8], png: bool) -> Result<Vec<u8>> { pack(&self.wic, w, h, px, png) }
     /// Nén lại thành PNG, dùng cho ảnh chụp từ bộ nhớ tạm.
     pub unsafe fn to_png(&self, data: &[u8]) -> Result<Vec<u8>> { encode(&self.wic, &source(&self.wic, data, 4096)?, true) }
     /// Hình trong đề: nét đen nền trắng thì thành phấn trên bảng, ảnh chụp thì giữ nguyên. Trả về (dữ liệu, rộng, cao).
@@ -304,7 +309,7 @@ impl Gpu {
         let v = View { ox: 0.0, oy: 0.0, zoom: w / PAGE_W, page_h: 1e6 }; let r = Rect { x0: 0.0, y0: 0.0, x1: PAGE_W, y1: h / v.zoom };
         self.cbuf(self.cb0([0.0; 2], &v, TILE, TILE)); self.to(&t.rtv, TILE, TILE); self.quad(&self.ps_board, &self.bnone, &[]);
         let mut ids = vec![]; b.query(&r, &mut ids); b.xep(&mut ids); let mut g: Vec<((u8, u8), Vec<Seg>)> = vec![];
-        for i in ids { let s = &b.strokes[i as usize]; if s.img != NONE { self.image(&t.rtv, TILE, TILE, s.img, &s.bbox, &v); continue; }
+        for i in ids { let s = &b.strokes[i as usize]; if s.img != NONE { self.image(&t.rtv, TILE, TILE, s.img, &s.bbox, &v, 0.0); continue; }
             let q = &b.segs[s.first as usize..(s.first + s.count) as usize]; let k = (s.color, s.kind); let o = match g.iter().position(|x| x.0 == k) { Some(i) => i, None => { g.push((k, vec![])); g.len() - 1 } };
             // ảnh chỉ rộng hơn trăm điểm: gộp các đoạn nối nhau cho nhẹ, trang dày nét không làm khựng tay viết
             let o = &mut g[o].1; let mut i = 0; while i < q.len() { let mut j = i; while j + 1 < q.len() && j - i < 3 && q[j + 1].a == q[j].b { j += 1; } o.push(Seg { a: q[i].a, b: q[j].b, r: [q[i].r[0], q[j].r[1]], d: [q[i].d[0], q[j].d[1]] }); i = j + 1; } }
@@ -381,7 +386,7 @@ impl Gpu {
         self.ctx.RSSetScissorRects(Some(&[RECT { left: 0, top: 0, right: w, bottom: h }]));
     }
     /// Vẽ một khung. Trả về true nếu còn ô chưa dựng xong.
-    pub unsafe fn frame(&mut self, b: &Board, v: &View, wet: Option<(&[Seg], Vec<Seg>, u8, u8)>, overs: &[Over], imgs: &[(u32, Rect, View)], panels: &[Quad], samples: &[Over], prefetch: bool, sides: &[(u32, &Board, View)]) -> Result<bool> {
+    pub unsafe fn frame(&mut self, b: &Board, v: &View, wet: Option<(&[Seg], Vec<Seg>, u8, u8)>, overs: &[Over], imgs: &[(u32, Rect, View, f32)], panels: &[Quad], samples: &[Over], prefetch: bool, sides: &[(u32, &Board, View)]) -> Result<bool> {
         self.frame += 1; let cur = self.sheet; let mut more = false; let mut parts = vec![];
         let (m, r) = self.ready(b, v, prefetch)?; more |= m;
         for (u, q, sv) in sides { self.select(*u)?; let (m, r) = self.ready(q, sv, false)?; more |= m; parts.push((*u, *sv, r)); } self.select(cur)?; self.begin();
@@ -396,7 +401,7 @@ impl Gpu {
 
         self.to(&back, w, h); self.ctx.ClearRenderTargetView(&back, &unit(face().out));
         self.blit(v, r); for (u, sv, r) in parts { self.select(u)?; self.blit(&sv, r); } self.select(cur)?;
-        for (i, r, iv) in imgs { self.image(&back, w, h, *i, r, iv); }
+        for (i, r, iv, a) in imgs { self.image(&back, w, h, *i, r, iv, *a); }
         for (l, c, k, ov) in overs { let mut bb = Rect::EMPTY; for s in l { bb.add_seg(s); } self.over(l, bb, *c, *k, ov, None); }
         if let Some((segs, tail, color, kind)) = wet { let mut bb = Rect::EMPTY; for s in segs { bb.add_seg(s); } for s in &tail { bb.add_seg(s); } self.over(&tail, bb, color, kind, v, Some(self.wet.as_ref().unwrap().srv.clone())); }
         self.paste(panels, samples, v);

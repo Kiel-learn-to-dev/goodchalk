@@ -53,20 +53,41 @@ fn quat(g: &Geo, id: u32, pos: &[P], sp: Option<&Space>) -> Option<Quat> {
 pub fn ban_kinh(g: &Geo, id: u32, w: P) -> f32 { let sp = g.has_space().then(|| g.space()); let Some(q) = quat(g, id, &g.eval(), sp.as_ref()) else { return CO[1] }; let e = sub(w, q.o); let k = cross(q.a, q.b); if k.abs() < 1.0 { return CO[1]; } let (x, y) = (cross(e, q.b) / k * q.la, cross(q.a, e) / k * q.lb); (x * x + y * y + 2.0 * x * y * q.t.cos()).max(0.0).sqrt().clamp(16.0, 1500.0) }
 
 // ---- mô tả vùng ----
-/// Canh: các đường thẳng bao quanh theo thứ tự, đỉnh là giao của hai đường liền nhau (đường 1, 2 của hệ trục là Ox, Oy). Loang: loang từ điểm bên trong tới các nét này. Cat: thiết diện.
+/// Diem: đa giác qua các điểm đã chọn (số 1 là điểm ẩn đặt riêng cho phần tô). Canh: các đường thẳng bao quanh theo thứ tự, đỉnh là giao của hai đường liền nhau (đường 1, 2 của hệ trục là Ox, Oy). Loang: loang từ điểm bên trong tới các nét này. Cat: thiết diện.
 #[derive(Debug, Clone, PartialEq)]
-enum Vung { Canh(Vec<(u32, u8)>), Loang(Vec<u32>), Cat(u32) }
+enum Vung { Diem(Vec<(u32, u8)>), Canh(Vec<(u32, u8)>), Loang(Vec<u32>), Cat(u32) }
 impl Vung {
-    fn doc(t: &str) -> Option<Vung> { let mut w = t.split(' '); let k = w.next()?; let v: Option<Vec<(u32, u8)>> = w.map(|s| match s.strip_suffix('x') { Some(q) => q.parse().ok().map(|q| (q, 1)), None => match s.strip_suffix('y') { Some(q) => q.parse().ok().map(|q| (q, 2)), None => s.parse().ok().map(|q| (q, 0)) } }).collect(); let v = v?; match k { "to-canh" => Some(Vung::Canh(v)), "to-loang" => Some(Vung::Loang(v.into_iter().map(|q| q.0).collect())), "to-cat" => Some(Vung::Cat(v.first()?.0)), _ => None } }
-    fn viet(&self) -> String { match self { Vung::Canh(v) => v.iter().fold("to-canh".into(), |s, q| format!("{s} {}{}", q.0, ["", "x", "y"][q.1 as usize])), Vung::Loang(v) => v.iter().fold("to-loang".into(), |s, q| format!("{s} {q}")), Vung::Cat(i) => format!("to-cat {i}") } }
-    fn nut(&self) -> Vec<u32> { match self { Vung::Canh(v) => v.iter().map(|q| q.0).collect(), Vung::Loang(v) => v.clone(), Vung::Cat(i) => vec![*i] } }
+    fn doc(t: &str) -> Option<Vung> { let mut w = t.split(' '); let k = w.next()?; let v: Option<Vec<(u32, u8)>> = w.map(|s| match s.strip_suffix('x') { Some(q) => q.parse().ok().map(|q| (q, 1)), None => match s.strip_suffix('y') { Some(q) => q.parse().ok().map(|q| (q, 2)), None => s.parse().ok().map(|q| (q, 0)) } }).collect(); let v = v?; match k { "to-diem" => Some(Vung::Diem(v)), "to-canh" => Some(Vung::Canh(v)), "to-loang" => Some(Vung::Loang(v.into_iter().map(|q| q.0).collect())), "to-cat" => Some(Vung::Cat(v.first()?.0)), _ => None } }
+    fn viet(&self) -> String { match self { Vung::Diem(v) => v.iter().fold("to-diem".into(), |s, q| format!("{s} {}{}", q.0, ["", "x", "y"][q.1 as usize])), Vung::Canh(v) => v.iter().fold("to-canh".into(), |s, q| format!("{s} {}{}", q.0, ["", "x", "y"][q.1 as usize])), Vung::Loang(v) => v.iter().fold("to-loang".into(), |s, q| format!("{s} {q}")), Vung::Cat(i) => format!("to-cat {i}") } }
+    fn nut(&self) -> Vec<u32> { match self { Vung::Diem(v) | Vung::Canh(v) => v.iter().map(|q| q.0).collect(), Vung::Loang(v) => v.clone(), Vung::Cat(i) => vec![*i] } }
+}
+/// Mô tả vùng sau khi các nút đổi số; None nếu có nút không còn ở hình mới.
+pub(crate) fn doi_so(t: &str, m: &HashMap<u32, u32>) -> Option<String> { let f = |i: &u32| m.get(i).copied(); let c = |v: &[(u32, u8)]| v.iter().map(|q| f(&q.0).map(|i| (i, q.1))).collect::<Option<Vec<_>>>(); Some(match Vung::doc(t)? { Vung::Diem(v) => Vung::Diem(c(&v)?), Vung::Canh(v) => Vung::Canh(c(&v)?), Vung::Loang(v) => Vung::Loang(v.iter().map(f).collect::<Option<Vec<_>>>()?), Vung::Cat(i) => Vung::Cat(f(&i)?) }.viet()) }
+// ---- tô mặt phẳng qua các điểm chọn lần lượt ----
+/// Các điểm của phần tô `id`, theo thứ tự đi quanh.
+pub fn cac_diem(g: &Geo, id: u32) -> Option<Vec<u32>> { let n = g.n.get(id as usize).filter(|n| n.k == K::To && n.vis && n.i[3] != NONE)?; match Vung::doc(g.tx.get(n.i[3] as usize)?)? { Vung::Diem(v) => Some(v.into_iter().map(|q| q.0).collect()), _ => None } }
+/// Thứ tự đi quanh: giữ thứ tự đã chọn, chỉ xếp lại khi các cạnh cắt nhau.
+fn xep(v: &mut [(u32, u8)], pos: &[P]) {
+    let n = v.len(); let p = |k: usize| pos[v[k % n].0 as usize]; let cat = (0..n).any(|i| (i + 2..n).any(|j| { if (j + 1) % n == i { return false; } let (a, b, c, d) = (p(i), p(i + 1), p(j), p(j + 1)); let s = |a: P, b: P, c: P| cross(sub(b, a), sub(c, a)); s(a, b, c) * s(a, b, d) < 0.0 && s(c, d, a) * s(c, d, b) < 0.0 })); if !cat { return; }
+    let m = v.iter().fold([0.0; 2], |a, q| add(a, pos[q.0 as usize], 1.0 / n as f32)); v.sort_by(|a, b| { let g = |q: &(u32, u8)| { let u = sub(pos[q.0 as usize], m); u[1].atan2(u[0]) }; g(a).total_cmp(&g(b)) });
+}
+/// Tô đa giác qua các chỗ `v`. `cu`: phần tô đang làm dở, thêm điểm vào đó. Trả về hình mới và nút của phần tô.
+pub fn to_diem(g0: &Geo, v: &[Snap], cu: Option<u32>, pen: Pen) -> Option<(Geo, u32)> {
+    let mut g = g0.clone(); let mut d: Vec<(u32, u8)> = match cu { Some(id) => { cac_diem(g0, id)?; match Vung::doc(&g0.tx[g0.n[id as usize].i[3] as usize])? { Vung::Diem(v) => v, _ => return None } } None => vec![] };
+    for s in v { let q = match *s { Snap::At(i) => (i, 0), Snap::New(K::Free, _, f) => { g.n.push(Node { k: K::Free, i: [0; 4], f, pen, line: 0, name: 0, item: NONE, vis: false }); (g.n.len() as u32 - 1, 1) } Snap::New(k, i, f) => (an(&mut g, k, i, f, pen), 1) }; if !d.iter().any(|e| e.0 == q.0) { d.push(q); } }
+    if d.len() < 3 { return None; } let pos = g.eval(); if d.iter().any(|q| !co(pos[q.0 as usize])) { return None; } xep(&mut d, &pos); if dien_tich(&d.iter().map(|q| pos[q.0 as usize]).collect::<Vec<_>>()).abs() < 200.0 { return None; }
+    let i = [d[0].0, d[1].0, d[2].0]; let t = Vung::Diem(d); match cu { None => { let k = ghi(&mut g, &t, i, [0.0; 2], pen); Some((g, k)) } Some(id) => { g.tx.push(t.viet()); let k = g.tx.len() as u32 - 1; let n = &mut g.n[id as usize]; n.i = [i[0], i[1], i[2], k]; n.pen = pen; Some((g, id)) } }
 }
 /// Các nét bao quanh một phần tô, ngoài những điểm tựa.
 pub fn phu(g: &Geo, n: &Node) -> Vec<u32> { if n.k != K::To || n.i[3] == NONE { return vec![]; } g.tx.get(n.i[3] as usize).and_then(|t| Vung::doc(t)).map_or(vec![], |v| v.nut().into_iter().filter(|i| (*i as usize) < g.n.len()).collect()) }
 pub fn la_goc(n: &Node) -> bool { n.k == K::To && n.i[3] == NONE }
 /// Mọi nét bao quanh đã bị xóa thì phần tô mất theo.
 pub fn mat(g: &Geo, i: usize) -> bool {
-    let n = &g.n[i]; let p = phu(g, n); if !p.is_empty() { return p.iter().all(|k| !g.n[*k as usize].vis); } if n.f[1] >= TAY || !la_goc(n) { return false; }
+    let n = &g.n[i]; if n.k == K::To && n.i[3] != NONE { if let Some(Vung::Diem(v)) = g.tx.get(n.i[3] as usize).and_then(|t| Vung::doc(t)) {
+        // hình có các điểm này đã bị xóa thì phần tô đi theo; tô ở chỗ trống thì đứng riêng
+        let net = |a: u32| g.n.iter().any(|q| q.vis && !q.k.is_point() && !matches!(q.k, K::To | K::Angle | K::Right | K::Tick | K::Coord | K::Nhan) && (Geo::deps(q).contains(&a) || q.k == K::Cut && g.n[a as usize].k == K::CutPt)); let thay = |a: u32| { let n = &g.n[a as usize]; n.name != 0 && n.vis };
+        let tua: Vec<u32> = v.iter().flat_map(|q| match (q.1, g.n[q.0 as usize].k) { (1, K::Free) => vec![], (1, _) => Geo::deps(&g.n[q.0 as usize]).to_vec(), _ => vec![q.0] }).collect(); return !tua.is_empty() && !tua.iter().any(|a| net(*a) || thay(*a)); } }
+    let p = phu(g, n); if !p.is_empty() { return p.iter().all(|k| !g.n[*k as usize].vis); } if n.f[1] >= TAY || !la_goc(n) { return false; }
     ![n.i[0], n.i[2]].iter().any(|a| g.n.iter().any(|q| q.vis && !q.k.is_point() && !matches!(q.k, K::To | K::Angle | K::Right | K::Tick | K::Coord | K::Nhan) && Geo::deps(q).contains(a)) || g.n[*a as usize].k == K::Off && g.n.iter().any(|q| q.vis && q.k == K::Axes && q.i[0] == g.n[*a as usize].i[0]))
 }
 fn duong(g: &Geo, w: (u32, u8), pos: &[P]) -> Option<(P, P)> {
@@ -82,6 +103,7 @@ fn giua(g: &Geo, n: &Node, pos: &[P]) -> P {
 fn bien(g: &Geo, n: &Node, pos: &[P]) -> Vec<Vec<P>> {
     let Some(v) = g.tx.get(n.i[3] as usize).and_then(|t| Vung::doc(t)) else { return vec![] }; if v.nut().iter().any(|i| *i as usize >= g.n.len()) { return vec![]; }
     match v {
+        Vung::Diem(v) => { let v: Vec<P> = v.iter().map(|q| pos[q.0 as usize]).collect(); if v.iter().all(|p| co(*p)) { vec![v] } else { vec![] } }
         Vung::Canh(v) => dinh(g, &v, pos).into_iter().collect(), Vung::Cat(i) => g.mat_cat(i, pos).into_iter().collect(),
         Vung::Loang(v) => { let s = giua(g, n, pos); if !co(s) { return vec![]; } let l = lien(g); let mut t = Tuong::default(); for i in v { t.nut(&l, i, pos); } let mut r = Rect::EMPTY; for s in &t.v { r.join(&khung(&[s.0, s.1])); } if r.is_empty() { return vec![]; } loang(&t.v, s, r).map_or(vec![], |k| k.bien) }
     }
@@ -305,6 +327,16 @@ mod tests {
     fn goc(b: &mut Board, w: P) -> Option<u32> { let (g, k) = to_goc(b, w, R, 66.0, PEN)?; b.set_geo(g, &[], Op::default()); Some(k) }
     fn mo_ta(b: &Board, k: u32) -> Vung { Vung::doc(&b.geo.tx[b.geo.n[k as usize].i[3] as usize]).unwrap() }
 
+    #[test] fn a_plane_through_picked_points_follows_the_solid() {
+        set_auto_name(false); let mut g = Geo::default(); let k = solid(&mut g, T::Pyr4, [400.0, 300.0], [1000.0, 900.0], PEN); let mut b = Board::default(); b.set_geo(g, &[], Op::default()); let g = b.geo.clone(); let v: Vec<u32> = (0..g.n.len() as u32).filter(|&i| g.n[i as usize].line == TOP).collect(); let e = g.n.iter().position(|n| n.k == K::Seg).unwrap() as u32; let c = Geo::deps(&g.n[e as usize]).to_vec();
+        let at = |i: usize| Snap::At(v[i]); assert!(to_diem(&g, &[at(0), at(1)], None, PEN).is_none()); let (g1, t) = to_diem(&g, &[at(0), Snap::New(K::Mid, [c[0], c[1], 0, 0], [0.0; 2]), at(4)], None, PEN).unwrap(); b.set_geo(g1, &[], Op::default()); let s3 = s_nut(&b, t); assert!(s3 > 1000.0, "{s3}");
+        // điểm thứ tư nới phần tô, xoay khối thì phần tô phải vẽ lại, Ctrl+Z về ba điểm
+        let (g2, t2) = to_diem(&b.geo, &[at(2)], Some(t), PEN).unwrap(); assert_eq!(t, t2); let mut d = vec![false; g2.n.len()]; d[t as usize] = true; b.set_geo(g2, &d, Op::default()); assert_eq!(cac_diem(&b.geo, t).unwrap().len(), 4); let mut g3 = (*b.geo).clone(); let r = g3.drag(k, [0.0; 2], [120.0, 30.0]); assert!(g3.affected(&r)[t as usize]); b.undo(); assert_eq!(cac_diem(&b.geo, t).unwrap().len(), 3);
+        // xóa hết khối thì phần tô mất theo
+        let it: Vec<u32> = b.geo.n.iter().filter(|n| n.k == K::Seg && n.vis).map(|n| n.item).collect(); for i in &it { b.hide(*i); } b.commit_erase(it, vec![]); assert!(!b.geo.n[t as usize].vis);
+        // chọn ở chỗ trống, chọn chéo thứ tự vẫn ra tứ giác kín
+        let (g, t) = to_diem(&Geo::default(), &[tu([0.0, 0.0]), tu([300.0, 300.0]), tu([300.0, 0.0]), tu([0.0, 300.0])], None, PEN).unwrap(); let mut o = vec![]; build(&g, t, &g.eval(), &mut o); gan(phu_kin(&o), 90000.0, 0.08); let mut h = g.clone(); h.orphan(); assert!(h.n[t as usize].vis);
+    }
     #[test] fn sector_sits_in_the_clicked_angle_and_follows() {
         let mut b = hinh(&[[400.0, 900.0], [1200.0, 900.0], [400.0, 300.0]], &[(0, 1), (1, 2), (2, 0)]); let k = goc(&mut b, [440.0, 860.0]).unwrap(); let n = b.geo.n[k as usize].clone(); assert_eq!(n.i[1], 0); gan(s_nut(&b, k), 66.0 * 66.0 * std::f32::consts::FRAC_PI_4, 0.12);
         // kéo đỉnh B xuống: góc thành tù, quạt đi theo

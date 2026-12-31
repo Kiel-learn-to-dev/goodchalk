@@ -75,12 +75,12 @@ impl App {
     }
     /// Núm xoay phía trên khung chọn, sát thanh công cụ thì xuống dưới.
     pub(super) fn num_xoay(&self) -> P { let b = self.b.bounds(&self.sel); let y = b.y0 - self.px(40.0); [(b.x0 + b.x1) / 2.0, if self.screen([0.0, y])[1] < self.top() + 12.0 * self.s { b.y1 + self.px(40.0) } else { y }] }
-    pub(super) fn xoay_anh(&self, c: P, a: f32, overs: &mut Vec<Over>, imgs: &mut Vec<(u32, Rect, View)>) {
+    pub(super) fn xoay_anh(&self, c: P, a: f32, overs: &mut Vec<Over>, imgs: &mut Vec<(u32, Rect, View, f32)>) {
         // hình sống dựng lại từng nút, nên chữ và tên điểm vẫn đứng thẳng trong lúc xoay
         let m = dong::Cung { c, a, d: [0.0; 2] }; let g0 = &self.b.geo; let mut roi: Vec<u32> = self.ten.iter().flat_map(|t| t.ids.iter().copied()).collect();
         if self.sel.iter().any(|&i| self.b.node_of(i).is_some()) || !self.ten.is_empty() { let (g1, d) = self.b.xoay_thu(&self.sel, &m); Self::nodes(&g1, |i| d[i], self.v, overs); roi.extend(g0.n.iter().zip(&d).filter(|(n, d)| **d && n.item != NONE).map(|(n, _)| n.item)); self.ten_ve(&bangphan::ten::dat(&self.b, &self.ten, g0, &g1, &d, &m, &self.sel), overs); }
         let (g, im) = self.groups(self.sel.iter().copied().filter(|i| !roi.contains(i))); for (mut s, c, k) in g { for q in &mut s { q.a = m.at(q.a); q.b = m.at(q.b); } overs.push((s, c, k, self.v)); }
-        for (i, r) in im { let (w, h) = ((r.x1 - r.x0) / 2.0, (r.y1 - r.y0) / 2.0); let q = m.at([r.x0 + w, r.y0 + h]); imgs.push((i, Rect { x0: q[0] - w, y0: q[1] - h, x1: q[0] + w, y1: q[1] + h }, self.v)); }
+        for (i, r) in im { let (w, h) = ((r.x1 - r.x0) / 2.0, (r.y1 - r.y0) / 2.0); let q = m.at([r.x0 + w, r.y0 + h]); imgs.push((i, Rect { x0: q[0] - w, y0: q[1] - h, x1: q[0] + w, y1: q[1] + h }, self.v, a)); }
     }
     // ---- tên điểm viết tay đi theo hình ----
     /// Vừa nhấc một hình lên để kéo: nhấc luôn những chữ thuộc về hình đó.

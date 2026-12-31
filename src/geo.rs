@@ -487,10 +487,10 @@ pub fn corners(g: &mut Geo, ax: u32, pen: Pen) -> Vec<u32> {
 
 /// Công cụ hình. Nhóm đầu kéo từ điểm này sang điểm kia, nhóm sau chạm lần lượt.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum T { Seg, Circle, Tri, Iso, Equi, RightTri, Square, Rect, Rhomb, Para, Trap, Hexa, Circle3, Tangent, Perp, Parallel, Mid, Alt, Med, Bis, InC, OutC, MarkR, MarkA, MarkE, Move, Axes, Half, Dot, Trace, Locus, Run, Pyr3, Pyr4, Pyr3P, Pyr4P, Tetra, Prism, Box, Cube, Cone, Cyl, Ball, Spin, Cut, Drop, Flip, Plane, Name,
+pub enum T { Seg, Circle, Tri, Iso, Equi, RightTri, Square, Rect, Rhomb, Para, Trap, Hexa, Circle3, Tangent, Perp, Parallel, Mid, Alt, Med, Bis, InC, OutC, MarkR, MarkA, MarkE, Move, Axes, Half, Dot, Trace, Locus, Run, Pyr3, Pyr4, Pyr3P, Pyr4P, Tetra, Prism, Box, Cube, Cone, Cyl, Ball, Spin, Cut, Drop, Flip, Plane, Name, Line,
     /// Tọa độ phẳng (oxy.rs): sáu cái đầu kéo, còn lại chạm.
     OVec, ODg, OTron, OElip, OHyp, OPara, ODiem, OCp, OPt, OTong, OHieu, OGoc, OKc, OViTri, OSong, OVg, OTruc, OPhan, OTron3, OTt, OTieu, OChuan, OBan, OPtr, OMove }
-impl T { pub fn drags(self) -> bool { (self as u8) < T::Circle3 as u8 || matches!(self, T::Axes | T::Half | T::OVec | T::ODg | T::OTron | T::OElip | T::OHyp | T::OPara) || self.solid() }
+impl T { pub fn drags(self) -> bool { (self as u8) < T::Circle3 as u8 || matches!(self, T::Line | T::Axes | T::Half | T::OVec | T::ODg | T::OTron | T::OElip | T::OHyp | T::OPara) || self.solid() }
     pub fn solid(self) -> bool { (self as u8) >= T::Pyr3 as u8 && (self as u8) <= T::Ball as u8 } }
 
 /// Dựng một hình kéo từ `a` tới `b`.
@@ -519,6 +519,19 @@ pub fn make(g: &mut Geo, t: T, a: Snap, b: Snap, line: u8, pen: Pen) {
         T::Hexa => { let mut v = vec![b]; for i in 1..6 { v.push(g.push(K::Rot, [a, b, 0, 0], [-(i as f32) * FRAC_PI_3, 1.0], pen)); } g.n[a as usize].name = 0; ring(g, &v); if g.n[a as usize].k == K::Free { g.name(a, b'O'); } }
         _ => {}
     }
+}
+
+/// Đường thẳng đặt đâu cũng được. Đi sát điểm có sẵn thì qua đúng điểm đó; qua hai điểm thì kéo hình đường thẳng chạy theo.
+pub fn duong_thang(g: &mut Geo, a: P, b: P, rad: f32, line: u8, pen: Pen) -> Option<u32> {
+    let l = dist(a, b); if !(l > 1.0) { return None; } let pos = g.eval(); let u = norm(sub(b, a)); let t = |p: P| dot(sub(p, a), u); let du = 45.0;
+    let gan: Vec<(f32, u32)> = if rad > 0.0 { (0..g.n.len()).filter(|&i| g.n[i].vis && g.n[i].k.is_point() && pos[i][0].is_finite() && t(pos[i]) > -rad && t(pos[i]) < l + rad).map(|i| (cross(u, sub(pos[i], a)).abs(), i as u32)).filter(|q| q.0 < rad).collect() } else { vec![] };
+    let mut doi: Option<(f32, u32, u32)> = None; for (x, p) in gan.iter().enumerate() { for q in &gan[x + 1..] { let d = dist(pos[p.1 as usize], pos[q.1 as usize]); if d > 50.0 && doi.is_none_or(|k| d > k.0) { doi = Some((d, p.1, q.1)); } } }
+    let (p, q) = if let Some((d, x, y)) = doi {
+        let (x, y) = if t(pos[x as usize]) <= t(pos[y as usize]) { (x, y) } else { (y, x) }; let k = |i: u32, e: P| (dist(pos[i as usize], e).max(du)) / d; let (m, n) = (k(x, a), k(y, b)); (g.push(K::Par, [x, x, y, 0], [-m, 0.0], pen), g.push(K::Par, [y, x, y, 0], [n, 0.0], pen))
+    } else if let Some(&(_, i)) = gan.iter().min_by(|a, b| a.0.total_cmp(&b.0)) {
+        let o = pos[i as usize]; let (x, y) = (dist(o, a), dist(o, b)); let (xa, kia) = if x > y { (a, y) } else { (b, x) }; let f = g.push(K::Free, [0; 4], xa, pen); (f, g.push(K::Par, [i, f, i, 0], [kia.max(du) / dist(o, xa).max(1.0), 0.0], pen))
+    } else { (g.push(K::Free, [0; 4], a, pen), g.push(K::Free, [0; 4], b, pen)) };
+    Some(g.seg(p, q, line, pen))
 }
 
 /// Hình khép kín kéo theo khung, luôn ngay ngắn. Riêng tam giác cân, đều và hình vuông kéo từ điểm có sẵn đến điểm có sẵn thì đó là một cạnh, và đường tròn bắt đầu tại điểm có sẵn thì điểm ấy là tâm.
@@ -553,12 +566,13 @@ pub fn tap(g: &mut Geo, t: T, p: P, rad: f32, line: u8, pen: Pen, got: &mut Vec<
         T::Dot => { let i = g.point(s, pen, true); let _ = i; true }
         T::Flip => { let Some(l) = g.seg_at(&pos, p, rad * 1.5) else { return false }; g.flip(l, line, p); true }
         T::Cut => {
-            if matches!(s, Snap::New(K::Free | K::Grid, ..)) { return false; } need_pt(g, got); let mut u = got.clone(); u.sort_unstable(); u.dedup(); if u.len() < got.len() { got.pop(); }
-            if got.len() == 3 { let v = [got[0], got[1], got[2]]; got.clear(); return cut(g, v, pen); } true
+            if matches!(s, Snap::New(K::Free | K::Grid, ..)) { return false; } let i = g.point(s, pen, true); if got.contains(&i) { return bao_loi("Điểm này đã chọn. Chọn điểm khác"); } got.push(i);
+            // không dựng được thì giữ hai điểm đầu, chỉ chọn lại điểm thứ ba
+            if got.len() == 3 { let v = [got[0], got[1], got[2]]; let ok = cut(g, v, pen); if ok { got.clear(); } else { got.pop(); } return ok; } true
         }
         T::Plane => {
             if matches!(s, Snap::New(K::Free | K::Grid, ..)) { return false; } let i = g.point(s, pen, false); if !got.contains(&i) { got.push(i); }
-            if got.len() == 3 { let v = [got[0], got[1], got[2]]; got.clear(); return them_mat(g, v, pen); } true
+            if got.len() == 3 { let v = [got[0], got[1], got[2]]; let ok = them_mat(g, v, pen); if ok { got.clear(); } else { got.pop(); bao_loi("Ba điểm phải nằm trên cùng một khối và không thẳng hàng. Chọn lại điểm thứ ba"); } return ok; } true
         }
         T::Drop => {
             if matches!(s, Snap::New(K::Free | K::Grid, ..)) { return false; } need_pt(g, got); if got.len() < 4 { return true; } let v = [got[0], got[1], got[2], got[3]]; got.clear(); let h = g.push(K::Drop, v, z, pen); let q = g.eval(); if !q[h as usize][0].is_finite() { return false; }
@@ -623,6 +637,22 @@ mod tests {
     fn fr(x: f32, y: f32) -> Snap { Snap::New(K::Free, [0; 4], [x, y]) }
     fn near(a: f32, b: f32) { assert!((a - b).abs() < 0.05 * a.abs().max(1.0) * 0.1 + 0.05, "{a} {b}"); }
     fn shape(t: T) -> Geo { let mut g = Geo::default(); make(&mut g, t, fr(100.0, 400.0), fr(500.0, 420.0), 0, PEN); g }
+    #[test] fn a_line_goes_anywhere_and_through_the_points_on_its_way() {
+        let mut g = Geo::default(); let s = duong_thang(&mut g, [10.0, 10.0], [500.0, 90.0], 16.0, 0, PEN).unwrap(); let p = g.eval(); let e = |g: &Geo, s: u32| { let p = g.eval(); (p[g.n[s as usize].i[0] as usize], p[g.n[s as usize].i[1] as usize]) }; assert_eq!((e(&g, s), p.len()), (([10.0, 10.0], [500.0, 90.0]), 3));
+        // đi gần hai điểm thì qua đúng hai điểm, chìa ra hai đầu, kéo điểm thì đường chạy theo
+        let mut g = Geo::default(); let (a, b) = (g.point(fr(200.0, 205.0), PEN, false), g.point(fr(400.0, 292.0), PEN, false)); let s = duong_thang(&mut g, [100.0, 150.0], [600.0, 400.0], 16.0, 0, PEN).unwrap(); let off = |g: &Geo| { let p = g.eval(); let (x, y) = e(g, s); let d = |q: P| cross(norm(sub(y, x)), sub(q, x)).abs(); d(p[a as usize]).max(d(p[b as usize])) }; assert!(off(&g) < 0.1); let (x, y) = e(&g, s); assert!(x[0] < 130.0 && y[0] > 570.0, "{x:?} {y:?}"); g.n[b as usize].f = [420.0, 500.0]; assert!(off(&g) < 0.1);
+        // một điểm; tắt bắt điểm thì đặt đúng chỗ kéo
+        let mut g = Geo::default(); let a = g.point(fr(300.0, 208.0), PEN, false); let s = duong_thang(&mut g, [100.0, 200.0], [600.0, 200.0], 16.0, 0, PEN).unwrap(); let (x, y) = e(&g, s); assert!(cross(norm(sub(y, x)), sub(g.eval()[a as usize], x)).abs() < 0.1); let n = g.n.len(); duong_thang(&mut g, [100.0, 200.0], [600.0, 200.0], 0.0, 0, PEN); assert_eq!(e(&g, n as u32 + 2).0, [100.0, 200.0]);
+    }
+    #[test] fn a_bad_third_point_keeps_the_first_two() {
+        let mut g = Geo::default(); set_auto_name(false); solid(&mut g, T::Pyr4, [400.0, 300.0], [1000.0, 900.0], PEN); let v: Vec<u32> = (0..g.n.len() as u32).filter(|&i| g.n[i as usize].line == crate::khong_gian::TOP).collect(); let p = g.eval(); let n = g.n.len(); let day: Vec<u32> = v.iter().copied().filter(|i| f32::from_bits(g.n[*i as usize].i[1]) < 0.0 || g.n[*i as usize].k == K::Sum).collect(); let s = *v.iter().find(|i| !day.contains(i)).unwrap(); let mut got = vec![];
+        let mut t = |g: &mut Geo, q: P, got: &mut Vec<u32>| tap(g, T::Cut, q, 10.0, 0, PEN, got); assert!(t(&mut g, p[day[1] as usize], &mut got) && t(&mut g, p[day[2] as usize], &mut got)); let _ = loi(); assert!(!t(&mut g.clone(), p[day[0] as usize], &mut got)); assert!(loi().contains("cùng nằm trên một mặt")); assert_eq!(got.len(), 2); assert!(t(&mut g, p[s as usize], &mut got) && got.is_empty() && g.n.len() > n && g.n.iter().any(|n| n.k == K::Cut));
+    }
+    #[test] fn solids_turn_in_the_plane_of_the_board() {
+        let mut g = Geo::default(); solid(&mut g, T::Box, [400.0, 300.0], [1000.0, 900.0], PEN); let p = g.eval(); let m = crate::dong::Cung { c: [500.0, 500.0], a: 0.7, d: [0.0; 2] }; let s = g.n.iter().position(|n| n.k == K::Seg).unwrap() as u32; crate::dong::xoay_hinh(&mut g, &[s], &m); let q = g.eval(); for i in 0..p.len() { if g.n[i].k.is_point() && p[i][0].is_finite() { assert!(dist(m.at(p[i]), q[i]) < 0.1, "{i}"); } }
+        // kéo đỉnh sau khi nghiêng thì đỉnh vẫn theo bút
+        let k = (0..g.n.len() as u32).find(|&i| g.n[i as usize].k == K::P3 && g.n[i as usize].i[3] == 1).unwrap(); let u = [-0.7f32.sin() * -60.0, -60.0 * 0.7f32.cos()]; let to = add(q[k as usize], u, 1.0); g.drag(k, to, u); assert!(dist(g.eval()[k as usize], to) < 3.0, "{:?} {to:?}", g.eval()[k as usize]);
+    }
     #[test] fn closed_shapes_fill_the_dragged_frame_from_any_corner() {
         let fr = |x: f32, y: f32| Snap::New(K::Free, [0; 4], [x, y]);
         for t in [T::Circle, T::Tri, T::Iso, T::Equi, T::RightTri, T::Square, T::Rect, T::Rhomb, T::Para, T::Trap, T::Hexa] { for (a, b) in [([100.0, 200.0], [500.0, 480.0]), ([500.0, 480.0], [100.0, 200.0]), ([500.0, 200.0], [100.0, 480.0]), ([100.0, 200.0], [400.0, 205.0]), ([100.0, 200.0], [103.0, 500.0])] {

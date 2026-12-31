@@ -152,7 +152,7 @@ mod tests {
         for (t, _, v) in cu() { for goc in [0.3f32, 0.9, 1.57, 2.5, -2.0, 3.1] {
             let mut b = hinh(t); ghi_ten(&mut b); let g0 = b.geo.clone(); let geo: Vec<u32> = g0.n.iter().filter(|n| n.item != NONE && n.vis).map(|n| n.item).collect(); let mot = &geo[geo.len() - 1..]; // chỉ chạm vào một nét của hình, không khoanh chữ
             let d = g0.affected(&g0.roots(b.node_of(mot[0]).unwrap())); let k = tim(&b, &g0, &d, &geo); let mut ids = geo.clone(); ids.extend(k.iter().flat_map(|t| t.ids.clone())); let cu: Vec<Vec<Seg>> = k[0].ids.iter().map(|i| b.net(*i).to_vec()).collect();
-            let truoc = song(&b); let (moi, _) = b.xoay(&ids, [1100.0, 1060.0], goc, &k); let p = b.geo.eval(); assert_eq!(b.alive, truoc.len(), "{t:?}");
+            let truoc = song(&b); let (moi, _) = b.xoay(&ids, [1100.0, 1060.0], goc, &k, &[]); let p = b.geo.eval(); assert_eq!(b.alive, truoc.len(), "{t:?}");
             // chữ không nghiêng, không đổi cỡ
             for (s, i) in cu.iter().zip(&moi) { let n = b.net(*i); let d = sub(n[0].a, s[0].a); assert!(s.iter().zip(n).all(|(a, c)| dist(sub(c.b, a.b), d) < 0.01), "{t:?}"); }
             let mut at = 0; for q in &k { let m = &moi[at..at + q.ids.len()]; at += q.ids.len(); let c = tam(&b, m); let Neo::Dinh(i) = q.neo else { panic!() }; let l = dist(c, p[i as usize]); assert!(l < 85.0, "{t:?} {goc}: {l}"); assert!(p.iter().enumerate().all(|(j, r)| !v.iter().any(|w| w.0 == j as u32) || dist(*r, c) > l - 0.1), "{t:?}: gần đỉnh khác hơn");
@@ -188,7 +188,7 @@ mod tests {
     }
     #[test] fn hand_drawn_figures_carry_their_names_too() {
         let mut b = Board::default(); let v = [[900.0, 900.0], [1300.0, 900.0], [1050.0, 600.0], [900.0, 900.0]]; let i = net(&mut b, &v); let a = viet(&mut b, "A", [865.0, 925.0], 34.0); let c = viet(&mut b, "C", [1050.0, 565.0], 34.0); viet(&mut b, "x = 2", [1500.0, 700.0], 34.0); let g = b.geo.clone();
-        let k = tim(&b, &g, &[], &[i]); assert_eq!(k.len(), 2); let mut ids = vec![i]; ids.extend(a.iter().chain(&c)); let n = b.alive; let (m, _) = b.xoay(&ids, [1050.0, 800.0], 1.2, &k); assert_eq!((b.alive, m.len()), (n, ids.len()));
+        let k = tim(&b, &g, &[], &[i]); assert_eq!(k.len(), 2); let mut ids = vec![i]; ids.extend(a.iter().chain(&c)); let n = b.alive; let (m, _) = b.xoay(&ids, [1050.0, 800.0], 1.2, &k, &[]); assert_eq!((b.alive, m.len()), (n, ids.len()));
         let w = Cung { c: [1050.0, 800.0], a: 1.2, d: [0.0; 2] }; let mut at = 0; for q in &k { let c = tam(&b, &m[at..at + q.ids.len()]); at += q.ids.len(); assert!(dist(c, w.at(q.v)) < 60.0); }
     }
     #[test] fn edge_labels_and_marks() {

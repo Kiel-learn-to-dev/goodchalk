@@ -142,14 +142,14 @@ impl Board {
     }
     /// Hình sống sau khi xoay nhóm `ids`, và những nút đổi theo.
     pub fn xoay_thu(&self, ids: &[u32], m: &Cung) -> (crate::geo::Geo, Vec<bool>) { let v: Vec<u32> = ids.iter().filter_map(|&i| self.node_of(i)).collect(); let mut g = (*self.geo).clone(); let d = xoay_hinh(&mut g, &v, m); (g, d) }
-    /// Xoay cả nhóm quanh một điểm. Hình sống xoay cả hình; ảnh chỉ dời chỗ, không nghiêng. `ten` là tên điểm viết tay: đi theo hình mà vẫn đứng thẳng.
-    pub fn xoay(&mut self, ids: &[u32], c: P, a: f32, ten: &[crate::ten::Ten]) -> (Vec<u32>, Vec<Rect>) {
+    /// Xoay cả nhóm quanh một điểm. Hình sống xoay cả hình. `anh` là những ảnh đã xoay sẵn điểm ảnh kèm khung mới; ảnh khác chỉ dời chỗ. `ten` là tên điểm viết tay: đi theo hình mà vẫn đứng thẳng.
+    pub fn xoay(&mut self, ids: &[u32], c: P, a: f32, ten: &[crate::ten::Ten], anh: &[(u32, u32, Rect)]) -> (Vec<u32>, Vec<Rect>) {
         let m = Cung { c, a, d: [0.0; 2] }; let (mut op, mut r, mut out, mut geo) = (Op::default(), vec![], vec![], vec![]);
         if !ten.is_empty() { let (g, d) = self.xoay_thu(ids, &m); let v = crate::ten::dat(self, ten, &self.geo.clone(), &g, &d, &m, ids); let q = self.doi_ten(ten, &v, &mut op); out.extend(q.0); r.extend(q.1); }
         for &i in ids {
             if ten.iter().any(|t| t.ids.contains(&i)) { continue; }
             if let Some(n) = self.node_of(i) { geo.push(n); continue; } let s = &self.strokes[i as usize]; let (col, k, img, b) = (s.color, s.kind, s.img, s.bbox); let v: Vec<Seg> = self.net(i).iter().map(|g| Seg { a: m.at(g.a), b: m.at(g.b), ..*g }).collect();
-            let im = if img == NONE { None } else { let q = m.at([cx(&b), cy(&b)]); let (w, h) = (wd(&b) / 2.0, ht(&b) / 2.0); Some((img, Rect { x0: q[0] - w, y0: q[1] - h, x1: q[0] + w, y1: q[1] + h })) }; r.push(self.hide(i)); op.off.push(i); let n = self.put(col, k, &v, im); r.push(self.strokes[n as usize].bbox); op.on.push(n); out.push(n);
+            let im = if let Some(q) = anh.iter().find(|q| q.0 == i) { Some((q.1, q.2)) } else if img == NONE { None } else { let q = m.at([cx(&b), cy(&b)]); let (w, h) = (wd(&b) / 2.0, ht(&b) / 2.0); Some((img, Rect { x0: q[0] - w, y0: q[1] - h, x1: q[0] + w, y1: q[1] + h })) }; r.push(self.hide(i)); op.off.push(i); let n = self.put(col, k, &v, im); r.push(self.strokes[n as usize].bbox); op.on.push(n); out.push(n);
         }
         if geo.is_empty() { self.push_op(op); return (out, r); }
         let mut g = (*self.geo).clone(); let d = xoay_hinh(&mut g, &geo, &m); r.extend(self.set_geo(g, &d, op)); out.extend(self.geo.n.iter().enumerate().filter(|(i, n)| (d[*i] || geo.contains(&(*i as u32))) && n.item != NONE && n.vis).map(|(_, n)| n.item)); (out, r)
@@ -158,7 +158,9 @@ impl Board {
 /// Xoay các điểm gốc của hình sống; trả về những nút phải dựng lại.
 pub fn xoay_hinh(g: &mut crate::geo::Geo, nodes: &[u32], m: &Cung) -> Vec<bool> {
     let mut q: Vec<u32> = nodes.iter().flat_map(|&n| g.roots(n)).collect(); q.sort_unstable(); q.dedup(); for &i in &q { let f = g.n[i as usize].f; g.n[i as usize].f = m.at(f); }
-    let d = g.affected(&q); for (n, d) in g.n.iter_mut().zip(&d) { if *d && n.k == crate::geo::K::OnCirc { n.f[0] += m.a; } if *d && n.k == crate::geo::K::Ly { crate::ly::xoay(n, m.a); } } d
+    let d = g.affected(&q); for (n, d) in g.n.iter_mut().zip(&d) { if *d && n.k == crate::geo::K::OnCirc { n.f[0] += m.a; } if *d && n.k == crate::geo::K::Ly { crate::ly::xoay(n, m.a); } }
+    // khối không gian: tâm dời theo, cả hình nghiêng đi một góc; hệ trục Oxyz thì vẫn đứng
+    for i in 0..g.n.len() { if g.n[i].k == crate::geo::K::Base && q.contains(&g.n[i].i[0]) && g.oxyz_of(i as u32).is_none() { let n = &mut g.n[i]; n.i[1] = (f32::from_bits(n.i[1]) + m.a).to_bits(); } } d
 }
 
 #[cfg(test)]
@@ -204,7 +206,7 @@ mod tests {
     #[test] fn letter_e_is_not_an_equals_sign() { let mut b = Board::default(); viet(&mut b, "ABE", 160.0, 300.0, 0.0, 0.0, 1); let l = dong(&b, &alive(&b)); assert_eq!(dau_bang(&b, &l[0]), None); }
     #[test] fn turning_keeps_figures_alive() {
         let mut b = Board::default(); let pen = Pen { color: 0, base: 3.0, feel: F }; let mut g = Geo::default(); make(&mut g, T::Equi, Snap::New(K::Free, [0; 4], [800.0, 800.0]), Snap::New(K::Free, [0; 4], [1000.0, 800.0]), 0, pen); b.set_geo(g, &[], Op::default()); viet(&mut b, "AB", 700.0, 700.0, 0.0, 0.0, 1);
-        let ids = alive(&b); let p0 = b.geo.eval(); let c = [900.0, 750.0]; let (n, _) = b.xoay(&ids, c, 0.7, &[]); assert_eq!(n.len(), ids.len()); let m = Cung { c, a: 0.7, d: [0.0; 2] }; for (p, q) in p0.iter().zip(b.geo.eval()) { if p[0] != 0.0 { assert!(dist(m.at(*p), q) < 0.1); } } b.undo(); assert_eq!(alive(&b), ids); assert_eq!(b.geo.eval(), p0);
+        let ids = alive(&b); let p0 = b.geo.eval(); let c = [900.0, 750.0]; let (n, _) = b.xoay(&ids, c, 0.7, &[], &[]); assert_eq!(n.len(), ids.len()); let m = Cung { c, a: 0.7, d: [0.0; 2] }; for (p, q) in p0.iter().zip(b.geo.eval()) { if p[0] != 0.0 { assert!(dist(m.at(*p), q) < 0.1); } } b.undo(); assert_eq!(alive(&b), ids); assert_eq!(b.geo.eval(), p0);
     }
     #[test] fn whole_page_is_fast() { let mut b = Board::default(); crate::fill(&mut b, 3000, 60.0, F); let t = std::time::Instant::now(); let m = can(&b, &alive(&b), true, None); b.doi(&m); assert!(t.elapsed().as_millis() < 3000, "{:?}", t.elapsed()); }
 }
